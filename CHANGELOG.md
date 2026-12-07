@@ -5,7 +5,7 @@ The changes in each release of orange3-cloud.
 ## Unreleased
 
 - A Cloud widget's time and cost no longer include time its job spent on the machine waiting while another widget's steps were replayed, which that widget's time and cost already include.
-- The taxi demo's timings are from a new run on a Medium machine: about 45 minutes and $0.60 for the whole workflow, 33 minutes of it cross-validation. The previous run's explanation that Test & Score's time included waiting for the steps before it was wrong: its time is the cross-validation's own.
+- The taxi demo's timings and screenshots are from a new run on a Medium machine: 33 minutes for the whole workflow, 24 of them cross-validation, and $0.46 for the machine. A run just before it on the same machine type took 44 minutes and $0.61, so the docs give both. The 1.0.3 docs' explanation that Test & Score's time included waiting for the steps before it was wrong: its time is the cross-validation's own.
 
 ## 1.0.3
 

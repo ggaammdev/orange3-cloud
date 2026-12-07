@@ -38,7 +38,7 @@ The add-on works the same way on Google Cloud, AWS and Azure: the same machine s
 
 ## Quick start: a year of New York taxi trips
 
-The [taxi demo](docs/demo-taxi.md) explores and models every yellow taxi trip in New York City in 2025, 48.7 million of them: when people tip and how much, how distance and fare go together, what kinds of trips there are, and whether a trip paid by card gets a tip. On a laptop with 16 GB of memory, Orange runs out of memory before it has loaded the year. On a Medium cloud machine, every view of all 48.7 million trips is ready after about 11 minutes, and the whole workflow, cross-validation included, takes about 45 minutes and costs about $0.60.
+The [taxi demo](docs/demo-taxi.md) explores and models every yellow taxi trip in New York City in 2025, 48.7 million of them: when people tip and how much, how distance and fare go together, what kinds of trips there are, and whether a trip paid by card gets a tip. On a laptop with 16 GB of memory, Orange runs out of memory before it has loaded the year. On a Medium cloud machine, every view of all 48.7 million trips is ready after 9 to 11 minutes, and the whole workflow, cross-validation included, takes 35 to 45 minutes and costs $0.45 to $0.60.
 
 1. **Set up your cloud** once: follow steps 1 to 5 of its setup guide (see "[Choose a cloud](#choose-a-cloud)"), up to the setup check in Cloud settings. It takes about 15 minutes. If the check says that your vCPU quota is too low for Medium, request more as the guide explains, or start with Small and the January workflow (step 2).
 2. **Open the workflow.** Download [examples/taxi-demo.ows](examples/taxi-demo.ows) ("Download raw file" on GitHub) and open it with **File → Open** in Orange. The Cloud widgets say they aren't connected yet.
@@ -49,7 +49,7 @@ The [taxi demo](docs/demo-taxi.md) explores and models every yellow taxi trip in
 
    ![The Cloud settings dialog with Google Cloud chosen](docs/images/cloud-settings-gcp.png)
 
-4. **Let it run.** As soon as the machine is connected, Cloud File makes it read the twelve monthly files from the website of New York City's Taxi and Limousine Commission and load them as one table, in about a minute. Nothing goes through your computer. Orange's own Feature Constructor and Select Rows add the hour, weekday, duration and tip percentage and drop impossible trips; the machine replays their steps on all rows, which takes about 7.5 minutes. The Cloud viewers, Cloud k-Means and Cloud Test & Score then compute on the result, each on the machine.
+4. **Let it run.** As soon as the machine is connected, Cloud File makes it read the twelve monthly files from the website of New York City's Taxi and Limousine Commission and load them as one table, in about a minute. Nothing goes through your computer. Orange's own Feature Constructor and Select Rows add the hour, weekday, duration and tip percentage and drop impossible trips; the machine replays their steps on all rows, which takes 6 to 7.5 minutes. The Cloud viewers, Cloud k-Means and Cloud Test & Score then compute on the result, each on the machine.
 5. **Look at the results.** Open **Tips by Hour**, **Distance and Fare** or **Kinds of Trips** to see what all the trips show. Cloud Test & Score cross-validates logistic regression and a random forest on the 30 million card trips in about half an hour. Each Cloud widget shows how long the machine computed and what it cost.
 
    ![Tips by Hour: the tip percentage of 30.2 million card trips by the hour](docs/images/taxi-tips-by-hour.png)
@@ -61,9 +61,9 @@ The [taxi demo](docs/demo-taxi.md) explores and models every yellow taxi trip in
 | Laptop (M1, 16 GB) | January, 3.5 million | 49 s | 3 min 23 s | 0.715 / 0.719 |
 | Laptop (M1, 16 GB) | 4 months, 15.2 million | 4 min 20 s | 17 min 11 s (swapping) | 0.711 / 0.715 |
 | Laptop (M1, 16 GB) | the year, 48.7 million | out of memory | not possible | – |
-| Cloud, Medium | the year, 48.7 million | 51 s | 44 min 0 s | 0.749 / 0.752 |
+| Cloud, Medium | the year, 48.7 million | 39 s | 32 min 41 s | 0.749 / 0.751 |
 
-The cloud machine ran on Google Cloud for 46 minutes in all, start included, for about $0.61. [docs/demo-taxi.md](docs/demo-taxi.md) has the details of these timings, what each widget shows, and screenshots.
+The cloud machine ran on Google Cloud for 35 minutes in all, start included, for about $0.46. Machines of the same type aren't always equally fast: in the run before, the machine ran for 46 minutes, about $0.61. [docs/demo-taxi.md](docs/demo-taxi.md) has the details of these timings, what each widget shows, and screenshots.
 
 ## Far beyond a laptop: 11 million rows
 
