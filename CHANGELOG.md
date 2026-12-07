@@ -2,6 +2,11 @@
 
 The changes in each release of orange3-cloud.
 
+## Unreleased
+
+- A Cloud widget's time and cost no longer include time its job spent on the machine waiting while another widget's steps were replayed, which that widget's time and cost already include.
+- The taxi demo's timings are from a new run on a Medium machine: about 45 minutes and $0.60 for the whole workflow, 33 minutes of it cross-validation. The previous run's explanation that Test & Score's time included waiting for the steps before it was wrong: its time is the cross-validation's own.
+
 ## 1.0.3
 
 - The Cloud settings dialog fits on a laptop's screen: it is no taller than the screen, its boxes scroll, and its Close and "Notify me" buttons are always visible. Before, its bottom was off the screen unless the window was made full screen.
