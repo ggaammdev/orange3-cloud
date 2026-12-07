@@ -22,6 +22,10 @@ Operations run in a worker thread. They report progress with
 then, and raise :class:`OperationError` to fail with a specific error code.
 Any other exception fails the job with ``job_failed`` and the traceback;
 ``MemoryError`` fails it with ``out_of_memory``.
+
+A job's ``runtime_seconds`` (its time and cost in the add-on) leaves out the
+time an operation spends in :meth:`JobContext.waiting`, waiting for another
+job, whose own runtime already counts that time.
 """
 
 from __future__ import annotations
@@ -31,7 +35,8 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -273,6 +278,8 @@ class JobContext:
         self.objects: dict[str, ObjectInfo] = {}
         #: IDs of earlier jobs' tables dropped with :meth:`release_table`.
         self.released_tables: list[str] = []
+        #: Seconds spent in :meth:`waiting`, left out of the job's runtime.
+        self.waited_seconds = 0.0
         self._last_progress = (0.0, None)
         self._last_sent = 0.0
 
@@ -301,6 +308,16 @@ class JobContext:
         """Raise :class:`JobCancelled` if the job was cancelled."""
         if self.cancelled:
             raise JobCancelled()
+
+    @contextmanager
+    def waiting(self) -> Iterator[None]:
+        """Time spent in this block waiting for another job, which the job's
+        runtime leaves out (the other job's runtime counts it)."""
+        start = time.monotonic()
+        try:
+            yield
+        finally:
+            self.waited_seconds += time.monotonic() - start
 
     # Inputs
 
@@ -439,7 +456,7 @@ def run_operation(
             "objects": {n: i.model_dump(mode="json") for n, i in ctx.objects.items()},
             "released_tables": ctx.released_tables,
             "values": values,
-            "runtime_seconds": time.monotonic() - started,
+            "runtime_seconds": time.monotonic() - started - ctx.waited_seconds,
             "worker": getattr(current_worker(), "address", None),
         }
     except JobCancelled:

@@ -50,7 +50,9 @@ already replayed on the same table (the request's ``prefix_keys`` name
 them); while replaying, a job keeps the table after a step as an extra
 output when a waiting job starts with the same steps and then goes on with
 other ones. So a long first step (Feature Constructor on many rows) runs
-once, and the machine's memory holds one replay at a time. A table kept so
+once, and the machine's memory holds one replay at a time. A job's time
+waiting for its turn is left out of its runtime (the replaying job's counts
+it), so a widget's time and cost don't count another's. A table kept so
 is dropped when a ``derive`` job ends and no other waiting or running one
 starts with its steps, unless a request got it as its result meanwhile
 (:func:`claim_kept`); derived tables that were deleted are forgotten.
@@ -397,8 +399,9 @@ def _turn(ctx: JobContext, parent_id: str, keys: list[str]) -> Iterator[None]:
     try:
         if not _REPLAYING.acquire(blocking=False):
             ctx.progress(0.0, "Waiting for another table to be derived")
-            while not _REPLAYING.acquire(timeout=0.5):
-                ctx.check_cancelled()
+            with ctx.waiting():  # the replaying job's runtime counts it
+                while not _REPLAYING.acquire(timeout=0.5):
+                    ctx.check_cancelled()
         try:
             yield
         finally:

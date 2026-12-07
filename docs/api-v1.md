@@ -106,7 +106,7 @@ The add-on polls `GET /v1/jobs/{id}` until the state is final, then reads `GET /
 - `tables`: new tables on the machine, by output name, as `TableInfo`,
 - `objects`: stored objects (models, distance matrices, evaluation results), by output name, as `ObjectInfo`, downloadable with `GET /v1/objects/{id}`,
 - `values`: small JSON results such as scores,
-- `runtime_seconds`.
+- `runtime_seconds`: the job's own time on the machine. Time it spent waiting for another job isn't in it: a `derive` job waits while another one replays steps, and that job's runtime counts that time.
 
 Large results stay on the machine; the result only references them. Asking for the result of a job that hasn't finished gives `409 conflict`; of a failed or cancelled job, the job's error.
 

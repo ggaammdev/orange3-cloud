@@ -7,6 +7,8 @@ table, then Cloud Test & Score, against the same widgets on the full table.
 import shutil
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -196,6 +198,33 @@ def test_tables_kept_for_waiting_jobs_are_released():
     run("j-c", x2, "kB")
     assert ("t0", "kA") not in derive._DERIVED and ("t0", "kB") in derive._DERIVED
     derive._DERIVED.clear()
+
+
+def test_waiting_for_another_derive_is_not_runtime():
+    """A ``derive`` job's runtime leaves out the time it waited for another
+    one to replay, so the two widgets' times and costs don't both count it."""
+    from orangecontrib.cloud.server.ops import derive
+    from orangecontrib.cloud.server.worker import current_worker, run_operation, worker_store
+
+    current_worker()  # its first import of Dask takes a while, outside the runtime
+    store = worker_store()
+    store.tables["t-wait"] = small_table()
+    steps = dumps([("filter", data_filter.IsDefined())])
+    inputs, params = {"data": "t-wait"}, {"prefix_keys": [], "steps_key": "k-wait"}
+    derive._REPLAYING.acquire()  # another job replays for a second
+    threading.Timer(1.0, derive._REPLAYING.release).start()
+    started, result = time.monotonic(), {}
+    try:
+        result = run_operation(
+            "j-wait", "derive", derive.derive_operation, inputs, params, {"steps": steps}
+        )
+        wall = time.monotonic() - started
+        assert result["ok"], result
+        assert wall - result["runtime_seconds"] > 0.8
+    finally:
+        derive._DERIVED.clear()
+        for table_id in ("t-wait", *(t["id"] for t in result.get("tables", {}).values())):
+            store.tables.pop(table_id, None)
 
 
 class CloudTableTest(base.WidgetTest):
