@@ -90,7 +90,7 @@ With Docker Desktop or OrbStack running, choose **Local (Docker)** in Cloud sett
 
 Start with **Cloud File** and connect its output the way you would connect Orange's File widget:
 
-- **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor, Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
+- **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor (Formula in Orange's toolbox), Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
 - **Steps that learn from the data**, such as normalizing, imputing, discretizing or PCA, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess.
 - **Learners** come from Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...). Don't connect data to them; connect their Learner output to a Cloud widget.
 - **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot and Scatter Plot.
@@ -112,7 +112,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud k-Means, Cloud t-SNE, Cloud MDS | Clustering and embeddings of all rows. |
 | Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |
 
-Each widget's help page (press F1 or click "?" in the widget) explains its options. [docs/supported-widgets.md](docs/supported-widgets.md) lists which of Orange's own 70 widgets work on cloud data, and what to use instead for the ones that don't.
+Each widget's help page (press F1 or click "?" in the widget) explains its options. [docs/supported-widgets.md](docs/supported-widgets.md) lists what each of Orange's own widgets does on cloud data, and what to use instead of the ones that don't work.
 
 ## Costs
 

@@ -5,6 +5,7 @@ The changes in each release of orange3-cloud.
 ## Unreleased
 
 - Steps after a cloud table no longer fail with "ImportError: ('PyQt6', 'PyQt5', …)" once one of Orange's own widgets that color their display by a column, such as Column Statistics, has been connected to the table.
+- [docs/supported-widgets.md](docs/supported-widgets.md) covers every widget of Orange 3.41, also the learner widgets, model viewers and distance widgets it left out.
 
 ## 1.0.4
 

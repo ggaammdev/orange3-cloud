@@ -1,8 +1,9 @@
-"""Orange's own widgets on a cloud table, as docs/supported-widgets.md lists them.
+"""Every one of Orange's own widgets on cloud data, as docs/supported-widgets.md
+lists them.
 
-Each check gives the cloud table (and, where needed, a learner, model,
-distances or results) to one of Orange's widgets, offscreen, and looks at
-what comes out:
+Each check (``CHECKS`` in ``widget_checks.py``) gives the cloud table (and,
+where needed, a learner, model, distances or results) to one of Orange's
+widgets, offscreen, and looks at what comes out:
 
 * "replayed": an output is a cloud table with a new recorded step, the
   machine replays the steps, and the result equals the same widget's output
@@ -14,15 +15,20 @@ what comes out:
 * "stopped": the widget stopped with the add-on's error for statistics
   computed from the placeholder row (``PlaceholderStatisticsError``, which
   names the Cloud widget to use; Orange shows it in its error report),
-* "crash": the widget raised another exception (Orange's error report).
+* "crash": the widget raised another exception (Orange's error report),
+* "works": with a model that Cloud Learner trained and downloaded, the widget
+  shows the same as with a model trained here on the full table,
+* "no input": the widget has no input that could take cloud data.
 
-A learner widget's Learner output must also work in Cloud Test & Score.
+A learner widget's Learner output must also work in Cloud Test & Score, else
+the outcome is "learner fails".
 
 A replayed table that differs from Orange's output on the full table is a
 wrong result. Only checks whose ``outcome`` is "wrong" may give one, and the
-doc lists their widgets as not supported. The default run checks that the doc and the
-checks name the same widgets, that the doc's "replayed" widgets replay and
-that the widgets on Cloud Test & Score's results work;
+doc lists their widgets as not supported. The default run checks that the doc
+and the checks name the same widgets, that none of the installed Orange's
+widgets is missing, that the doc's "replayed" widgets replay and that the
+widgets on the Cloud widgets' outputs work;
 ``-m slow`` checks every widget and prints what each one did.
 """
 
@@ -32,19 +38,20 @@ import copy
 import importlib
 import re
 import sys
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from functools import cache
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
-from AnyQt.QtCore import Qt
-from Orange.classification import TreeLearner
+from Orange.base import Learner, Model
 from Orange.data import Table
-from Orange.widgets.data.owfeatureconstructor import ContinuousDescriptor, DiscreteDescriptor
+from orangecanvas.registry import WidgetRegistry
 from orangewidget.utils.signals import Input, MultiInput, Output
+from orangewidget.workflow.discovery import WidgetDiscovery
 from test_derive import CloudTableTest
+from widget_checks import CHECKS, Check
 
 from orangecontrib.cloud.client.api import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import (
@@ -52,6 +59,8 @@ from orangecontrib.cloud.data.remote_table import (
     is_cloud_table,
     resolve,
 )
+from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 from orangecontrib.cloud.widgets.owcloudtestandscore import OWCloudTestAndScore
 
 DOC = Path(__file__).parents[1] / "docs" / "supported-widgets.md"
@@ -62,298 +71,10 @@ SECTIONS = {
     "replayed": {"replayed"},
     "Preprocess": {"refused", "nothing"},
     "nothing": {"nothing", "crash"},
-    "outputs": {"nothing"},
+    "outputs": {"nothing", "works"},
+    "your computer": {"no input", "nothing"},
     "Not supported": {"nothing", "refused", "crash", "stopped"},
 }
-
-
-@dataclass
-class Check:
-    """How to try one of Orange's widgets on cloud data."""
-
-    widget: str  #: "module.Class" under Orange.widgets
-    #: Sets the widget up after it got its inputs (and commits).
-    configure: Callable[[Any], None] | None = None
-    settings: dict = field(default_factory=dict)  #: stored settings
-    #: Other inputs, by attribute name: (test, data) → {name: value}.
-    extra: Callable[[Any, Table], dict[str, Any]] | None = None
-    #: The outcome of a check, instead of its doc section's; "wrong" only
-    #: this way, for widgets that choose columns from the placeholder's
-    #: values in ways the add-on can't catch.
-    outcome: str | None = None
-    timeout: int = 60000  #: ms to wait for the widget (Orange's Rank stays busy after an error)
-
-
-def _commit(w: Any) -> None:
-    for name in ("commit", "apply", "unconditional_commit"):
-        method = getattr(w, name, None)
-        if method is not None:
-            getattr(method, "now", method)()
-            return
-
-
-# --------------------------------------------------------------------------
-# Set-ups that make Orange's widgets change something (defaults often don't)
-
-
-def _select_columns(w):
-    keep = [v for v in w.used_attrs if v.name != "x3"]
-    del w.used_attrs[:]
-    w.used_attrs.extend(keep)
-    _commit(w)
-
-
-def _select_rows(w):
-    w.remove_all_rows()
-    w.add_row(w.data.domain["x2"], 4, ("8",))  # x2 > 8
-    w.add_row(w.data.domain["id"], 11, ("row1",))  # id doesn't start with "row1"
-    w.conditions_changed()
-    _commit(w)
-
-
-def _feature_constructor(w):
-    w.setDescriptors([
-        ContinuousDescriptor("sum", "x1 + 2 * x2", 3),
-        DiscreteDescriptor("big", "yes if x1 > 12 else no", ("no", "yes"), False),
-    ])  # fmt: skip
-    w.apply()
-
-
-def _edit_domain(*changes):
-    """Edit Domain with ``(column index, transforms)`` changes."""
-
-    def configure(w):
-        from Orange.widgets.data.oweditdomain import TransformRole
-
-        model = w.domain_view.model()
-        for index, transforms in changes:
-            model.setData(model.index(index, 0), transforms, TransformRole)
-        _commit(w)
-
-    return configure
-
-
-def _rename(index, name):
-    from Orange.widgets.data.oweditdomain import Rename
-
-    return index, [Rename(name)]
-
-
-def _merge_red_green(index):
-    """Merge red and green into "warm", rename blue to "bleu"."""
-    from Orange.widgets.data.oweditdomain import CategoriesMapping
-
-    return index, [CategoriesMapping([("red", "warm"), ("green", "warm"), ("blue", "bleu")])]
-
-
-def _merge_all(index):
-    """Merge red, green and blue into one, by hand."""
-    from Orange.widgets.data.oweditdomain import CategoriesMapping
-
-    return index, [CategoriesMapping([(c, "any") for c in ("red", "green", "blue")])]
-
-
-def _as_type(index, kind):
-    """Edit Domain's type change of column ``index`` to ``kind`` (e.g. "AsString")."""
-    from Orange.widgets.data import oweditdomain
-
-    return index, [getattr(oweditdomain, kind)()]
-
-
-def _create_class(w):
-    w.attribute = w.data.domain["color"]
-    w.class_name = "warm"
-    w.active_rules[:] = [["yes", "red"], ["no", ""]]
-    w.update_rules()
-    w.apply()
-
-
-def _aggregate_columns(w):
-    w.variables = [w.data.domain["x1"], w.data.domain["x2"]]
-    _commit(w)
-
-
-def _discretize_settings():
-    from Orange.widgets.data.owdiscretize import Methods, VarHint
-
-    return {"var_hints": {None: VarHint(Methods.EqualFreq, (4,))}, "__version__": 3}
-
-
-def _discretize_equal_width():
-    from Orange.widgets.data.owdiscretize import Methods, VarHint
-
-    return {"var_hints": {None: VarHint(Methods.EqualWidth, (4,))}, "__version__": 3}
-
-
-def _discretize_custom():
-    from Orange.widgets.data.owdiscretize import Methods, VarHint
-
-    return {"var_hints": {None: VarHint(Methods.Custom, ("5, 10",))}, "__version__": 3}
-
-
-def _rank(w):
-    w.nSelected = 2
-    w.setSelectionMethod(w.SelectNBest)
-    _commit(w)
-
-
-#: Orange's Rank with only ReliefF (names: its settings before version 5).
-RANK_RELIEFF = {"selected_methods": {"ReliefF"}, "__version__": 4}
-#: Orange's Purge Domain without removing constant columns.
-PURGE_VALUES = {"removeAttributes": 0, "removeClassAttribute": 0, "removeMetaAttributes": 0}
-
-
-def _color(w):
-    w.disc_model.setData(w.disc_model.index(0, 0), "colour", Qt.ItemDataRole.EditRole)
-    _commit(w)
-
-
-def _learner(t, data):
-    return {"learner": TreeLearner(max_depth=3)}
-
-
-def _model(t, data):
-    return {"predictors": TreeLearner(max_depth=3)(t.full)}
-
-
-def _distances(t, data):
-    from Orange.widgets.unsupervised.owdistances import OWDistances
-
-    w = t.create_widget(OWDistances)
-    t.send_signal(w.Inputs.data, data, widget=w)
-    t.wait_until_finished(w)
-    return {"distances": t.get_output(w.Outputs.distances, widget=w)}
-
-
-def _results(t, data):
-    return {"evaluation_results": t.cloud_results(TreeLearner(max_depth=3))}
-
-
-CHECKS: dict[str, Check] = {
-    # Data
-    "Data Table": Check("data.owtable.OWTable"),
-    "Data Info": Check("data.owdatainfo.OWDataInfo"),
-    "Feature Statistics": Check("data.owfeaturestatistics.OWFeatureStatistics"),
-    "Select Columns": Check("data.owselectcolumns.OWSelectAttributes", _select_columns),
-    "Select Rows": Check("data.owselectrows.OWSelectRows", _select_rows),
-    "Feature Constructor": Check(
-        "data.owfeatureconstructor.OWFeatureConstructor", _feature_constructor
-    ),
-    "Edit Domain": Check(
-        "data.oweditdomain.OWEditDomain", _edit_domain(_rename(0, "first"), _rename(4, "y"))
-    ),
-    "Edit Domain: categories": Check(
-        "data.oweditdomain.OWEditDomain", _edit_domain(_merge_red_green(3))
-    ),
-    "Edit Domain: merge all": Check("data.oweditdomain.OWEditDomain", _edit_domain(_merge_all(3))),
-    # Not "as text" here: Orange 3.39 can't compare its domain (test_value_mappings.py).
-    "Edit Domain: as numeric": Check(
-        "data.oweditdomain.OWEditDomain", _edit_domain(_as_type(3, "AsContinuous"))
-    ),
-    "Edit Domain: as categorical": Check(
-        "data.oweditdomain.OWEditDomain",
-        _edit_domain(_as_type(0, "AsCategorical")),
-        outcome="refused",
-    ),
-    "Edit Domain: text as numeric": Check(
-        "data.oweditdomain.OWEditDomain",
-        _edit_domain(_as_type(5, "AsContinuous")),
-        outcome="refused",
-    ),
-    "Continuize": Check("data.owcontinuize.OWContinuize"),
-    "Color": Check("data.owcolor.OWColor", _color),
-    # Discretize, Rank and Purge Domain: stopped where they compute
-    # distributions or contingencies, else wrong (or refused).
-    "Discretize": Check(
-        "data.owdiscretize.OWDiscretize", settings=_discretize_settings(), outcome="stopped"
-    ),
-    "Discretize: equal width": Check(
-        "data.owdiscretize.OWDiscretize", settings=_discretize_equal_width(), outcome="wrong"
-    ),
-    "Discretize: custom": Check(
-        "data.owdiscretize.OWDiscretize", settings=_discretize_custom(), outcome="refused"
-    ),
-    "Impute": Check("data.owimpute.OWImpute"),
-    "Preprocess": Check(
-        "data.owpreprocess.OWPreprocess",
-        settings={"storedsettings": {"preprocessors": [("orange.preprocess.scale", {})]}},
-    ),
-    # With data connected, a counting step stops it (build the recipe without data).
-    "Preprocess: discretize": Check(
-        "data.owpreprocess.OWPreprocess",
-        settings={"storedsettings": {"preprocessors": [("orange.preprocess.discretize", {})]}},
-        outcome="stopped",
-    ),
-    "Create Class": Check("data.owcreateclass.OWCreateClass", _create_class),
-    "Aggregate Columns": Check("data.owaggregatecolumns.OWAggregateColumns", _aggregate_columns),
-    "Rank": Check("data.owrank.OWRank", _rank, outcome="stopped", timeout=5000),
-    "Rank: ReliefF": Check("data.owrank.OWRank", _rank, RANK_RELIEFF, outcome="wrong"),
-    "Purge Domain": Check("data.owpurgedomain.OWPurgeDomain", outcome="stopped"),
-    "Purge Domain: values": Check(
-        "data.owpurgedomain.OWPurgeDomain", settings=PURGE_VALUES, outcome="refused"
-    ),
-    "Randomize": Check("data.owrandomize.OWRandomize"),
-    "Data Sampler": Check("data.owdatasampler.OWDataSampler"),
-    "Merge Data": Check("data.owmergedata.OWMergeData"),
-    "Concatenate": Check("data.owconcatenate.OWConcatenate"),
-    "Select by Data Index": Check("data.owselectbydataindex.OWSelectByDataIndex"),
-    "Transpose": Check("data.owtranspose.OWTranspose"),
-    "Unique": Check("data.owunique.OWUnique"),
-    "Group By": Check("data.owgroupby.OWGroupBy"),
-    "Pivot Table": Check("data.owpivot.OWPivot"),
-    "Melt": Check("data.owmelt.OWMelt"),
-    "Outliers": Check("data.owoutliers.OWOutliers"),
-    "Correlations": Check("data.owcorrelations.OWCorrelations"),
-    "Neighbors": Check("data.owneighbors.OWNeighbors"),
-    "Create Instance": Check("data.owcreateinstance.OWCreateInstance"),
-    "Save Data": Check("data.owsave.OWSave"),
-    # Visualize
-    "Box Plot": Check("visualize.owboxplot.OWBoxPlot"),
-    "Violin Plot": Check("visualize.owviolinplot.OWViolinPlot"),
-    "Distributions": Check("visualize.owdistributions.OWDistributions"),
-    "Scatter Plot": Check("visualize.owscatterplot.OWScatterPlot"),
-    "Line Plot": Check("visualize.owlineplot.OWLinePlot"),
-    "Bar Plot": Check("visualize.owbarplot.OWBarPlot"),
-    "Heat Map": Check("visualize.owheatmap.OWHeatMap"),
-    "Mosaic Display": Check("visualize.owmosaic.OWMosaicDisplay"),
-    "Sieve Diagram": Check("visualize.owsieve.OWSieveDiagram"),
-    "Linear Projection": Check("visualize.owlinearprojection.OWLinearProjection"),
-    "Venn Diagram": Check("visualize.owvenndiagram.OWVennDiagram"),
-    "Silhouette Plot": Check("visualize.owsilhouetteplot.OWSilhouettePlot"),
-    # Model: the learner widgets
-    "Logistic Regression": Check("model.owlogisticregression.OWLogisticRegression"),
-    "Tree": Check("model.owtree.OWTreeLearner"),
-    "Random Forest": Check("model.owrandomforest.OWRandomForest"),
-    "kNN": Check("model.owknn.OWKNNLearner"),
-    "Naive Bayes": Check("model.ownaivebayes.OWNaiveBayes"),
-    "SVM": Check("model.owsvm.OWSVM"),
-    "Gradient Boosting": Check("model.owgradientboosting.OWGradientBoosting"),
-    "Neural Network": Check("model.owneuralnetwork.OWNNLearner"),
-    "Constant": Check("model.owconstant.OWConstant"),
-    # Evaluate
-    "Test and Score": Check("evaluate.owtestandscore.OWTestAndScore", extra=_learner),
-    "Predictions": Check("evaluate.owpredictions.OWPredictions", extra=_model),
-    "Confusion Matrix": Check("evaluate.owconfusionmatrix.OWConfusionMatrix", extra=_results),
-    "ROC Analysis": Check("evaluate.owrocanalysis.OWROCAnalysis", extra=_results),
-    "Lift Curve": Check("evaluate.owliftcurve.OWLiftCurve", extra=_results),
-    "Calibration Plot": Check("evaluate.owcalibrationplot.OWCalibrationPlot", extra=_results),
-    # Unsupervised
-    # Cloud Distances: test_cloud_distances.py
-    "Distances": Check("unsupervised.owdistances.OWDistances"),
-    # Cloud Hierarchical Clustering: test_cloud_hclust.py
-    "Hierarchical Clustering": Check(
-        "unsupervised.owhierarchicalclustering.OWHierarchicalClustering", extra=_distances
-    ),
-    "k-Means": Check("unsupervised.owkmeans.OWKMeans"),  # Cloud k-Means: test_cloud_kmeans.py
-    "PCA": Check("unsupervised.owpca.OWPCA"),
-    "t-SNE": Check("unsupervised.owtsne.OWtSNE"),  # Cloud t-SNE: test_cloud_tsne.py
-    "MDS": Check("unsupervised.owmds.OWMDS"),  # Cloud MDS: test_cloud_mds.py
-    "Louvain Clustering": Check("unsupervised.owlouvainclustering.OWLouvainClustering"),
-    "DBSCAN": Check("unsupervised.owdbscan.OWDBSCAN"),
-    "Manifold Learning": Check("unsupervised.owmanifoldlearning.OWManifoldLearning"),
-    "Correspondence Analysis": Check("unsupervised.owcorrespondence.OWCorrespondenceAnalysis"),
-}
-
 
 #: Orange's widgets that have a Cloud widget for (part of) their job: the doc points to it.
 CLOUD_VERSIONS = {
@@ -369,6 +90,33 @@ def widget_class(path: str) -> type:
     """Orange's widget class from "module.Class" under Orange.widgets."""
     module, name = path.rsplit(".", 1)
     return getattr(importlib.import_module(f"Orange.widgets.{module}"), name)
+
+
+@cache
+def orange_widgets() -> dict[str, str]:
+    """The installed Orange's widgets, ``{"module.Class" under Orange.widgets:
+    name}``, as Orange's toolbox finds them, without the obsolete ones that it
+    keeps only for old workflows."""
+    registry = WidgetRegistry()
+    points = entry_points(group="orange.widgets")
+    WidgetDiscovery(registry).run([point for point in points if point.value == "Orange.widgets"])
+    paths = {w.qualified_name.removeprefix("Orange.widgets."): w.name for w in registry.widgets()}
+    return {path: name for path, name in paths.items() if not path.startswith("obsolete.")}
+
+
+def installed(name: str) -> bool:
+    """Whether the installed Orange has the widget of check ``name`` (an older
+    one may not have the newest widgets)."""
+    return CHECKS[name].widget in orange_widgets()
+
+
+def doc_lines() -> dict[str, str]:
+    """{widget name: its line in the doc}."""
+    lines = {}
+    for line in DOC.read_text().splitlines():
+        if m := re.match(r"- \*\*(.+?)\*\*", line):
+            lines.update(dict.fromkeys(m.group(1).split(", "), line))
+    return lines
 
 
 def doc_entries() -> dict[str, str]:
@@ -413,11 +161,7 @@ def test_doc_points_to_cloud_widgets():
         owcloudrank,
     )
 
-    entries = {
-        m.group(1): line
-        for line in DOC.read_text().splitlines()
-        if (m := re.match(r"- \*\*(.+?)\*\*", line))
-    }
+    entries = doc_lines()
     widgets = {
         module.__dict__[name].name
         for module in (
@@ -441,10 +185,25 @@ def test_doc_points_to_cloud_widgets():
 class SupportedWidgetsTest(CloudTableTest):
     __test__ = False
 
-    def cloud_results(self, learner):
+    def local_model(self, learner: Learner, data: Table) -> Model:
+        """Cloud Learner's downloaded model for a cloud table; for local data,
+        the model as Orange's learner widgets give it."""
+        if not is_cloud_table(data):
+            model = learner(data)
+            model.instances = data
+            return model
+        w = self.create_widget(OWCloudLearner)
+        self.send_signal(w.Inputs.data, data, widget=w)
+        self.send_signal(w.Inputs.learner, learner, widget=w)
+        self.wait_until_finished(w, timeout=60000)
+        assert w.download(), [str(m) for m in w.Error.active]
+        self.wait_until_finished(w, timeout=60000)
+        return self.get_output(w.Outputs.local_model, widget=w)
+
+    def cloud_results(self, learner, data=None):
         """Cloud Test & Score's results for ``learner`` on the cloud table."""
         w = self.create_widget(OWCloudTestAndScore, stored_settings={"n_folds": 2})
-        self.send_signal(w.Inputs.train_data, self.data, widget=w)
+        self.send_signal(w.Inputs.train_data, data or self.data, widget=w)
         self.send_signal(w.Inputs.learner, learner, 0, widget=w)
         self.wait_until_finished(w, timeout=300000)
         assert not w.Error.active, [str(m) for m in w.Error.active]
@@ -452,6 +211,7 @@ class SupportedWidgetsTest(CloudTableTest):
 
     def run_widget(self, check: Check, data: Table) -> tuple[Any, dict[str, Any]]:
         """The widget after it got ``data`` (and ``check.extra``), and its outputs."""
+        data = check.table(data) if check.table else data
         settings = copy.deepcopy(check.settings) or None  # Orange changes them
         w = self.create_widget(widget_class(check.widget), stored_settings=settings)
         values = {
@@ -478,6 +238,9 @@ class SupportedWidgetsTest(CloudTableTest):
     def observe(self, name: str) -> tuple[str, str]:
         """What widget ``name`` does with the cloud table: the outcome and a note."""
         check = CHECKS[name]
+        if not widget_class(check.widget).get_signals("inputs"):
+            return "no input", "takes no table or model"
+        data = check.table(self.data) if check.table else self.data
         crashes: list[str] = []
         previous = sys.excepthook  # an error in a Qt slot would abort the tests
         sys.excepthook = lambda kind, exc, tb: crashes.append(f"{kind.__name__}: {exc}")
@@ -497,17 +260,27 @@ class SupportedWidgetsTest(CloudTableTest):
             for out, t in tables.items()
         }
         note = f"outputs {kinds}; messages {messages}"
+        if check.shows:
+            here, _ = self.run_widget(check, self.full)
+            return "works" if check.shows(w) == check.shows(here) else "wrong", note
         if outputs.get("learner") is not None:
-            results = self.cloud_results(outputs["learner"])
-            if len(results.actual) != self.N_ROWS:
+            if not self.learner_works(outputs["learner"], data):
                 return "learner fails", note
             note += "; its learner works in Cloud Test & Score"
         new = {
             out: t
             for out, t in tables.items()
-            if is_cloud_table(t) and len(t.steps) > len(self.data.steps)
+            if is_cloud_table(t) and len(t.steps) > len(data.steps)
         }
         return self.replay(check, new, note) if new else ("nothing", note)
+
+    def learner_works(self, learner: Learner, data: Table) -> bool:
+        """Whether the machine can use ``learner``. The machine of these tests
+        has Qt, unlike the real one, which can't unpickle a class of one of
+        Orange's widget modules."""
+        if b"Orange.widgets." in dumps(learner):
+            return False
+        return len(self.cloud_results(learner, data).actual) == self.N_ROWS
 
     def replay(self, check: Check, new: dict[str, Table], note: str) -> tuple[str, str]:
         """Replay the ``new`` cloud outputs and compare them with Orange's
@@ -539,6 +312,21 @@ def test_doc_lists_the_checked_widgets():
     assert wrong and all(documented[name] == "Not supported" for name in wrong)
 
 
+def test_doc_lists_every_orange_widget():
+    """Every widget of the installed Orange is checked, and the doc's entry
+    says its name in that Orange (a new Orange may add or rename widgets)."""
+    checked = {check.widget: name.split(":")[0] for name, check in CHECKS.items()}
+    lines = doc_lines()
+    widgets = orange_widgets()
+    assert len(widgets) > 100
+    missing = {
+        path: name
+        for path, name in widgets.items()
+        if name.lower() not in lines.get(checked.get(path), "").lower()
+    }
+    assert not missing, f"not in docs/supported-widgets.md or not checked: {missing}"
+
+
 class TestReplayed(SupportedWidgetsTest):
     """The doc's "replayed on all rows" widgets replay, with Orange's results,
     and the widgets it lists for the Cloud widgets' outputs work."""
@@ -549,7 +337,7 @@ class TestReplayed(SupportedWidgetsTest):
         sections = doc_entries()
         for name in CHECKS:
             section = sections[name.split(":")[0]]
-            if section in ("replayed", "outputs"):
+            if section in ("replayed", "outputs") and installed(name):
                 self.check_documented(name, section, *self.observe(name))
 
 
@@ -562,7 +350,7 @@ class TestAllWidgets(SupportedWidgetsTest):
     def test_all_widgets(self):
         sections = doc_entries()
         lines, failures = [], []
-        for name in CHECKS:
+        for name in filter(installed, CHECKS):
             outcome, note = self.observe(name)
             lines.append(f"{name:26} {outcome:13} {note}")
             try:

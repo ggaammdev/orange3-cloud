@@ -5,21 +5,23 @@ A cloud table (the output of Cloud File) is an Orange table with the cloud table
 - Widgets that **change the data** (choose columns, filter rows, compute new columns) record their steps, and the machine replays them on all rows when a Cloud widget needs the data.
 - Widgets that **look at or compute from the data** see only the empty row. Use the Cloud widget for the job instead, which computes on all rows on the machine.
 - Widgets whose output is plain local data (a sample, merged or reshaped rows) give tables that the Cloud widgets refuse with "This is local data, not a cloud table."
+- Widgets that take a **model** work with the models that Cloud Learner downloads ("Model (local)"), with the exceptions below.
 - Widgets that compute **distributions or contingencies** of a cloud table (counts of values, also per class) stop with an error, which Orange shows in its error report: "Orange's widgets can't compute statistics of a cloud table on this computer: …". It names the Cloud widget to use. Rank, Discretize and Purge Domain stop this way in their most common settings, and so do Mosaic Display, Sieve Diagram and Correspondence Analysis. Widgets that read the empty row's values directly can't be stopped; their entries below say what they do. Rank, Discretize, Purge Domain and Create Class have Cloud widgets with the same options that compute on all rows: Cloud Rank, Cloud Discretize, Cloud Purge Domain and Cloud Create Class. For Edit Domain's "Merge infrequent" and "As categorical", use Cloud Categories.
 
-Checked with Orange 3.41 (the errors above also with Orange 3.39) on a 3,000-row cloud table, by comparing each replayed result with the same widget's output on the full table. `tests/test_supported_widgets.py` repeats the checks (`pytest -m slow` for all of them).
+This page covers every widget that Orange 3.41 has. It was checked on a 3,000-row cloud table (the errors above also with Orange 3.39), by comparing each replayed result with the same widget's output on the full table. `tests/test_supported_widgets.py` repeats the checks (`pytest -m slow` for all of them) and fails when Orange has a widget that isn't listed here.
 
 ## Steps replayed on all rows
 
 - **Select Columns**: as in Orange.
 - **Select Rows**: as in Orange. Matching and Unmatched Data both replay. Annotated Data is local data.
-- **Feature Constructor**: as in Orange. Give categorical features their list of values; without one, the machine refuses the step.
+- **Formula** (Feature Constructor in older versions): as in Orange. Give categorical features their list of values; without one, the machine refuses the step.
 - **Edit Domain**: renaming columns, renaming and merging categories by hand, and turning categorical columns into numeric or text columns replay. Its "Merge infrequent" and "As categorical" need the values of all rows: use Cloud Categories for them.
   - **Merge infrequent** merges nothing on a cloud table, in each of its modes (fewer than N, less than p %, all but the N most frequent): it counts values on the empty row, which has none. The output is the unchanged table, without a message. Cloud Categories has the same modes and counts on all rows.
   - **As categorical** for numeric, text and time columns takes its categories from the empty row and is refused. Cloud Categories makes numeric and text columns categorical with the values of all rows, in the order Edit Domain gives them (time columns aren't supported).
   - Most other type changes, such as text to numeric, are refused as not supported.
 - **Continuize**: one-hot and other codings of categorical columns replay. Normalizing numeric columns learns from the data and is refused: use Cloud Preprocess.
 - **Color**: as in Orange.
+- **Apply Domain**: as in Orange when the template's new columns come from steps that replay, for example from Formula. Columns that learned from data are refused, also those of Cloud Preprocess and Cloud Discretize. To treat new data as the training data was, connect the recipe to the learner widget's Preprocessor input instead of preprocessing the data: the model then prepares the data itself, also in Cloud Predictions.
 
 ## Refused: use Cloud Preprocess
 
@@ -32,11 +34,12 @@ These steps learn their settings (means, cut points, components) from the data. 
 
 - **Data Table**: shows the empty placeholder row. Use Cloud Data Table.
 - **Data Info**: shows the real row count in the name, but "1 row" as the size. Use Cloud Data Table.
-- **Feature Statistics**: all values missing. Use Cloud Feature Statistics.
+- **Column Statistics** (Feature Statistics in older versions): all values missing. Use Cloud Feature Statistics.
 - **Distributions**: "does not have any defined values". Use Cloud Distributions.
 - **Box Plot**: empty. Use Cloud Box Plot.
 - **Scatter Plot**: "missing for all data points". Use Cloud Scatter Plot.
-- **Logistic Regression, Tree, Random Forest, kNN, Naive Bayes, SVM, Gradient Boosting, Neural Network, Constant**: with cloud data as input they show "Data contains a single target value." Don't connect the data: connect their Learner output to Cloud Learner or Cloud Test & Score.
+- **Logistic Regression, Tree, Random Forest, kNN, Naive Bayes, SVM, Gradient Boosting, Neural Network, Constant, AdaBoost, Calibrated Learner, Stacking, Stochastic Gradient Descent, Linear Regression, PLS, Scoring Sheet**: with cloud data as input they show "Data contains a single target value." (Scoring Sheet: "Fitting failed."). Don't connect the data: connect their Learner output to Cloud Learner or Cloud Test & Score.
+- **Curve Fit**: connect the cloud table to it as well, because it needs the columns for its expression, and its Learner output to Cloud Learner or Cloud Test & Score. It shows "Data contains a single target value.", but its Learner works.
 - **Test and Score**: "Target variable has no values." Use Cloud Test & Score.
 - **Predictions**: predicts the empty row. Use Cloud Predictions.
 - **k-Means**: "Too few (1) unique data instances". Use Cloud k-Means.
@@ -47,10 +50,26 @@ These steps learn their settings (means, cut points, components) from the data. 
 
 ## Use the Cloud widgets' outputs
 
-These work as usual on Cloud Test & Score's Evaluation Results, computed on all rows.
+These work as usual on Cloud Test & Score's Evaluation Results, computed on all rows:
 
 - **Confusion Matrix**: as in Orange. Its Selected Data and Data outputs hold only the target column.
-- **ROC Analysis, Lift Curve, Calibration Plot**: as in Orange.
+- **ROC Analysis, Performance Curve, Calibration Plot**: as in Orange (Performance Curve is Lift Curve in older versions).
+
+These work on the model that Cloud Learner downloads with "Download model" ("Model (local)"):
+
+- **Tree Viewer, Pythagorean Tree**: as in Orange, for the models of Orange's Tree. Such a model contains its training rows, so the download grows with the data, and the rows of a selected node go on as local data.
+- **Nomogram**: as in Orange for Naive Bayes. For Logistic Regression it stops with an error, because it draws from the training rows, which a downloaded model doesn't contain (nor one from Load Model).
+- **Scoring Sheet Viewer**: as in Orange.
+- **Save Model**: saves the model to a file on your computer.
+
+## Load or make data on your computer
+
+These have no input for a cloud table, or make their own data. What they give is on your computer, and the Cloud widgets refuse it.
+
+- **File, CSV File Import**: use Cloud File, which loads the file on the machine.
+- **Datasets, SQL Table, Paint Data**: save the data with Save Data (as Orange's `.tab` or CSV) and load that file with Cloud File. With a cloud table connected, Paint Data starts from the empty row.
+- **Distance File**: gives a local distance matrix, which the Cloud widgets can't take.
+- **Load Model**: gives a local model, for Orange's own Predictions on local data. Cloud Predictions takes only models from Cloud Learner.
 
 ## Not supported
 
@@ -59,9 +78,17 @@ These work as usual on Cloud Test & Score's Evaluation Results, computed on all 
 - **Purge Domain**: use Cloud Purge Domain, which has Purge Domain's options and decides on all rows. On a table with numeric columns, its default "Remove constant features" stops with the error above. "Remove unused values" without it is refused by the machine, because the empty row uses none of the values; the message names Cloud Purge Domain. On a table without numeric columns it can't be stopped: it removes every categorical column.
 - **PCA**: shows an error report. Use PCA in Cloud Preprocess.
 - **Create Class**: refused by the machine. It counts matches on the empty row, so on a cloud table it keeps only its first rule. Use Cloud Create Class, which has Create Class's options and keeps its rules as Create Class does on all rows.
-- **Aggregate Columns**: gives local data. Use Feature Constructor, e.g. `x1 + x2`.
-- **Randomize, Data Sampler, Unique, Merge Data, Concatenate, Select by Data Index, Transpose, Group By, Pivot Table, Melt, Create Instance**: give local data, or nothing.
+- **Aggregate Columns**: gives local data. Use Formula, e.g. `x1 + x2`.
+- **Randomize, Data Sampler, Unique, Merge Data, Concatenate, Select by Data Index, Transpose, Group by, Pivot Table, Melt, Create Instance**: give local data, or nothing.
+- **Split**: for a text column, gives the unchanged table without a message: it takes the new columns from the empty row, which has no text. For a categorical column, its step is refused as not supported. Use Formula for each new column, e.g. a numeric one with `"red" in str(color)`.
+- **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or run the script on a file here and load its result with Cloud File.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.
 - **Save Data**: saves only the empty placeholder row.
-- **Violin Plot, Line Plot, Bar Plot, Heat Map, Mosaic Display, Sieve Diagram, Linear Projection, Venn Diagram, Silhouette Plot**: show nothing or an error.
-- **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis**: compute on the empty row: an error, or nothing useful.
+- **Violin Plot, Line Plot, Bar Plot, Heat Map, Mosaic Display, Sieve Diagram, Linear Projection, FreeViz, Radviz, Venn Diagram, Silhouette Plot**: show nothing or an error.
+- **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis, Self-Organizing Map**: compute on the empty row: an error, or nothing useful.
+- **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering and Cloud MDS take Cloud Distances' output.
+- **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.
+- **CN2 Rule Viewer**: has no cloud model to show, because CN2 Rule Induction can't train one on the machine.
+- **Pythagorean Forest**: stops with an error on a downloaded Random Forest, because it needs the training rows, which the model doesn't contain (nor one from Load Model).
+- **Feature as Predictor**: with a numeric target, or a categorical column that has the target's values, its Learner output works in Cloud Learner and Cloud Test & Score. For a numeric column with a categorical target (a column of probabilities, for example), and with its "Transform through … function" option, it fits a model on the empty row and stops with an error. Its Model output is a local model, which Cloud Predictions doesn't take: train the learner with Cloud Learner.
+- **Parameter Fitter, Permutation Plot**: "At least 7 instances are needed." To compare values of a parameter, connect a learner for each to Cloud Test & Score.
