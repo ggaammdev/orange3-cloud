@@ -2,6 +2,10 @@
 
 The changes in each release of orange3-cloud.
 
+## Unreleased
+
+- Steps after a cloud table no longer fail with "ImportError: ('PyQt6', 'PyQt5', …)" once one of Orange's own widgets that color their display by a column, such as Column Statistics, has been connected to the table.
+
 ## 1.0.4
 
 - Works with orange-canvas-core 0.2.11, which new Orange installations get. It shows a security warning before it opens a workflow with settings it doesn't know as safe. Cloud Discretize and Cloud Feature Statistics no longer cause the warning, also in workflows saved by earlier versions. The taxi demo still does, because of Orange's own Feature Constructor: click **Load Unsafe** to open it.

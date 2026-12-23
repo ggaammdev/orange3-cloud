@@ -112,17 +112,18 @@ def test_feature_constructor_without_qt(monkeypatch):
 # Checks, on a local table
 
 
-def test_keys_ignore_colors_that_widgets_drew():
-    """A viewer caches the colors of the columns it draws on the variables
-    themselves; the same steps keep their key afterwards (the pickle sent
-    with them may change)."""
+def test_pickles_leave_out_colors_that_widgets_drew():
+    """A viewer caches the colors and the palette of the columns it draws on
+    the variables themselves; the same steps keep their pickle and key
+    afterwards, and the machine, which has no Qt, gets no palette."""
     from Orange.widgets.utils import colorpalettes  # noqa: F401 - gives variables colors
 
     var = DiscreteVariable("payment", values=("1", "2", "3"))
     steps = (("transform", Domain([var, ContinuousVariable("fare")])),)
     plain, key = dumps(steps), digest(steps)
-    assert var.colors is not None  # a viewer draws the column
-    assert dumps(steps) != plain and digest(steps) == key
+    assert var.colors is not None and var.palette is not None  # viewers draw the column
+    assert {"_colors", "_palette"} <= vars(var).keys()
+    assert dumps(steps) == plain and digest(steps) == key
 
 
 def test_replay_and_checks():

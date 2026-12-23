@@ -149,6 +149,20 @@ def _unavailable(name: str) -> type[Unavailable]:
     return _UNAVAILABLE[name]
 
 
+#: Attributes that Orange's widgets set on variables as they draw them
+#: (colors and palettes, cached on first use; the user's own choices are in
+#: ``Variable.attributes``). They don't change what a recorded step computes,
+#: but they would change its pickle, and the machine can't unpickle a palette,
+#: whose class is in one of Orange's widget modules.
+VARIABLE_CACHES = frozenset({"_colors", "_palette"})
+
+
+def _is_variable(obj: Any) -> bool:
+    from Orange.data import Variable
+
+    return isinstance(obj, Variable)
+
+
 #: Orange's distance matrix, which travels without a copy of its values.
 DIST_MATRIX = "Orange.misc.distmatrix.DistMatrix"
 
@@ -191,6 +205,7 @@ class Pickler(pickle.Pickler):
     * Orange's ``DistMatrix`` travels as a plain array plus its items, so
       that pickling it doesn't copy its values (``DistMatrix.__reduce__``
       makes a copy, gigabytes for a large matrix).
+    * Variables travel without :data:`VARIABLE_CACHES`.
     """
 
     def reducer_override(self, obj: Any) -> Any:
@@ -208,6 +223,9 @@ class Pickler(pickle.Pickler):
             new = func is copyreg.__newobj__
             state = rest[0] if rest else None
             return _rebuild, (name, tuple(args[1:] if new else args), state, new)
+        if VARIABLE_CACHES & getattr(obj, "__dict__", {}).keys() and _is_variable(obj):
+            func, args, state, *rest = obj.__reduce__()
+            return func, args, {k: v for k, v in state.items() if k not in VARIABLE_CACHES}, *rest
         return NotImplemented
 
     @staticmethod
@@ -266,40 +284,11 @@ class _Unpickler(pickle.Unpickler):
         raise pickle.UnpicklingError(f"The pickle refers to an unknown object {pid!r}.")
 
 
-#: Attributes that Orange's widgets set on variables as they draw them
-#: (colors and palettes, cached on first use). They don't change what a
-#: recorded step computes, but they would change its pickle.
-VARIABLE_CACHES = frozenset({"_colors", "_palette"})
-
-
-class _DigestPickler(_RefPickler):
-    """Pickles variables without :data:`VARIABLE_CACHES`, for :func:`digest`."""
-
-    def reducer_override(self, obj: Any) -> Any:
-        reduced = super().reducer_override(obj)
-        if reduced is NotImplemented and _is_variable(obj):
-            func, args, *rest = obj.__reduce__()
-            state = rest[0] if rest else None
-            if isinstance(state, dict) and VARIABLE_CACHES & state.keys():
-                state = {k: v for k, v in state.items() if k not in VARIABLE_CACHES}
-                return func, args, state
-        return reduced
-
-
-def _is_variable(obj: Any) -> bool:
-    from Orange.data import Variable
-
-    return isinstance(obj, Variable)
-
-
 def digest(obj: Any, refs: Refs | None = None) -> str:
-    """The SHA-256 of ``obj`` pickled as :func:`dumps` does, but without the
-    caches Orange's widgets keep on variables (:data:`VARIABLE_CACHES`): the
-    same recorded steps have the same digest before and after a widget drew
-    their columns."""
-    buffer = io.BytesIO()
-    _DigestPickler(buffer, refs or {}).dump(obj)
-    return hashlib.sha256(buffer.getvalue()).hexdigest()
+    """The SHA-256 of ``obj`` pickled as :func:`dumps` does. The same recorded
+    steps have the same digest before and after a widget drew their columns
+    (:data:`VARIABLE_CACHES`)."""
+    return hashlib.sha256(dumps(obj, refs)).hexdigest()
 
 
 def dump(obj: Any, file: IO[bytes], refs: Refs | None = None) -> None:
