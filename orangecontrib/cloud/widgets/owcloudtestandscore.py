@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QBrush, QStandardItem
-from AnyQt.QtWidgets import QLabel, QMessageBox
+from AnyQt.QtWidgets import QLabel
 from Orange.base import Learner
 from Orange.data import Domain, Table
 from Orange.evaluation import Results
@@ -34,21 +34,22 @@ from Orange.widgets.widget import Input, Msg, MultiInput, Output
 from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.estimate import format_bytes
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import (
+    LOCAL_DATA,
+    LOCAL_INPUT,
+    is_cloud_table,
+    resolve,
+)
+from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo
 from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.widgets import owcloudlearner
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
 
-__all__ = ["CONFIRM_DOWNLOAD_BYTES", "OWCloudTestAndScore"]
+__all__ = ["OWCloudTestAndScore"]
 
 log = logging.getLogger(__name__)
 
 RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-
-#: Evaluation results larger than this aren't downloaded automatically, and
-#: "Download results" asks first (the same limit as Cloud Learner's).
-CONFIRM_DOWNLOAD_BYTES = owcloudlearner.CONFIRM_DOWNLOAD_BYTES
 
 
 def target_table(results: Results) -> Table | None:
@@ -108,7 +109,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
     class Error(OWCloudBaseWidget.Error):
         no_target = Msg("The data has no target variable.")
         test_data_missing = Msg("Test on test data needs Test Data.")
-        test_data_local = Msg("Test Data is local data, not a cloud table.")
+        test_data_local = Msg(LOCAL_INPUT.format(input="Test Data"))
         class_inconsistent = Msg("Test and training data have different target variables.")
         learners_failed = Msg("{}")
 
@@ -385,15 +386,11 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
 
     def confirm_download(self, size_bytes: int) -> bool:
         """Ask before downloading large evaluation results."""
-        answer = QMessageBox.question(
-            self,
-            "Download evaluation results",
+        text = (
             f"The evaluation results are {format_bytes(size_bytes)}: a prediction "
-            "for every row and learner.\n\nDownload them to this computer?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+            "for every row and learner."
         )
-        return answer == QMessageBox.StandardButton.Yes
+        return confirm_download(self, "Download evaluation results", text)
 
     def download(self) -> bool:
         """Download the evaluation results and send them to the output. Asks

@@ -35,6 +35,7 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
+from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dumps
 from orangecontrib.cloud.server.ops.learn import learner_name
 from orangecontrib.cloud.server.ops.parts import (
@@ -50,7 +51,6 @@ from orangecontrib.cloud.server.worker import (
     JobContext,
     OperationError,
     operation,
-    table_memory,
 )
 
 __all__ = [

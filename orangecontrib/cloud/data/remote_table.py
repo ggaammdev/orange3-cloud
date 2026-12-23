@@ -53,7 +53,8 @@ Anything that depends on which local rows were picked (a selection in one of
 Orange's own widgets, Data Sampler, an annotated output with a "Selected"
 column filled in afterwards) or on values written into the table here (Randomize: any
 ``Table.unlocked``) gives a plain local ``Table`` of the placeholder row,
-which Cloud widgets reject as local data.
+which Cloud widgets reject as local data, and so does Cloud Upload, which takes
+local data (:func:`is_placeholder`).
 """
 
 from __future__ import annotations
@@ -87,6 +88,7 @@ __all__ = [
     "RemoteTableError",
     "TableUnavailableError",
     "is_cloud_table",
+    "is_placeholder",
     "other_table",
     "preprocessed",
     "recorded",
@@ -96,11 +98,13 @@ __all__ = [
 #: A column as Orange's ``Storage`` hooks take it: an index, a name or a variable.
 ColumnRef = int | str | Variable
 
-LOCAL_DATA = "This is local data, not a cloud table."
-LOCAL_INPUT = "{input}: this is local data, not a cloud table."
-UNAVAILABLE = "This cloud table is no longer available. Run Cloud File again."
+_USE_UPLOAD = "Cloud Upload sends a table from this computer to the machine."
+LOCAL_DATA = f"This is local data, not a cloud table. {_USE_UPLOAD}"
+LOCAL_INPUT = f"{{input}}: this is local data, not a cloud table. {_USE_UPLOAD}"
+UNAVAILABLE = "This cloud table is no longer available. Run its Cloud File or Cloud Upload again."
 UNAVAILABLE_INPUT = (
-    "The cloud table '{name}' ({input}) is no longer available. Run its Cloud File again."
+    "The cloud table '{name}' ({input}) is no longer available. Run its Cloud File or "
+    "Cloud Upload again."
 )
 DROPPED = (
     "The cloud machine hasn't enough memory for all the tables that are needed at once: "
@@ -144,6 +148,10 @@ class PlaceholderStatisticsError(RemoteTableError):
 
     def __init__(self, message: str = NO_STATISTICS):
         super().__init__(message)
+
+
+#: How the names of cloud tables end (:attr:`CloudRef.display_name`).
+_IN_THE_CLOUD = "in the cloud)"
 
 
 @dataclass(frozen=True)
@@ -192,9 +200,9 @@ class CloudRef:
     def display_name(self) -> str:
         """E.g. "data (1,000,000 rows, in the cloud)"."""
         if self.n_rows is None:
-            return f"{self.name} (in the cloud)"
+            return f"{self.name} ({_IN_THE_CLOUD}"
         rows = "1 row" if self.n_rows == 1 else f"{self.n_rows:,} rows"
-        return f"{self.name} ({rows}, in the cloud)"
+        return f"{self.name} ({rows}, {_IN_THE_CLOUD}"
 
 
 def _all_rows(row_indices: Any) -> bool:
@@ -217,13 +225,16 @@ class RemoteTable(Table):
     # Construction
 
     @classmethod
-    def placeholder(cls, domain: Domain, ref: CloudRef) -> RemoteTable:
-        """A table with ``domain`` and one row in which every value is missing."""
+    def placeholder(
+        cls, domain: Domain, ref: CloudRef, attributes: dict | None = None
+    ) -> RemoteTable:
+        """A table with ``domain`` and one row in which every value is missing.
+        ``attributes``: the cloud table's own (``Table.attributes``)."""
         X = np.full((1, len(domain.attributes)), np.nan)
         Y = np.full((1, len(domain.class_vars)), np.nan)
         metas = np.array([[var.Unknown for var in domain.metas]], dtype=object)
         metas = metas.reshape(1, len(domain.metas))
-        table = cls.from_numpy(domain, X, Y, metas)
+        table = cls.from_numpy(domain, X, Y, metas, attributes=dict(attributes or {}))
         return table._with_ref(ref)
 
     @classmethod
@@ -363,6 +374,12 @@ class RemoteTable(Table):
     # For Cloud widgets
 
     @property
+    def key(self) -> str:
+        """Names the cloud table by its loaded table and its steps: the same
+        for a table that some widget sends again."""
+        return _Resolver(None, None, None).key(self.ref)
+
+    @property
     def steps(self) -> tuple[tuple[str, Any], ...]:
         """The recorded steps, in order."""
         return self.ref.steps if self.ref is not None else ()
@@ -395,7 +412,7 @@ class _Resolver:
     """Gets the ID of a table on the machine, and before it those of the other
     tables that recipes among its steps use, each once."""
 
-    def __init__(self, client: CloudClient, machine_id: str | None, wait: WaitForJob | None):
+    def __init__(self, client: CloudClient | None, machine_id: str | None, wait: WaitForJob | None):
         self.client = client
         self.machine_id = machine_id
         self.wait = wait
@@ -477,6 +494,32 @@ def is_cloud_table(data: Any) -> bool:
     return isinstance(data, RemoteTable) and data.ref is not None
 
 
+def _is_missing(value: Any) -> bool:
+    """Whether a value of a meta column is missing."""
+    return value is None or value == "" or value != value
+
+
+def _has_numbers(matrix: Any) -> bool:
+    """Whether any value of an array of numbers, dense or sparse, isn't missing."""
+    if hasattr(matrix, "tocsr"):
+        return matrix.nnz > 0
+    return not np.isnan(matrix).all()
+
+
+def is_placeholder(data: Table) -> bool:
+    """Whether a local table was made here from a cloud table's placeholder row
+    (e.g. a sample or a selection of its rows), so that it has none of its data:
+    it still has a cloud table's name, or it has no values."""
+    if _IN_THE_CLOUD in data.name:
+        return True
+    if _has_numbers(data.X) or _has_numbers(data.Y):
+        return False
+    if len(data) == 1 and data.domain.variables:
+        return True  # it may have new meta columns, such as "Selected"
+    columns = (data.get_column(var) for var in data.domain.metas)
+    return all(_is_missing(value) for column in columns for value in column)
+
+
 def resolve(
     data: Any, client: CloudClient, machine_id: str | None = None, wait: WaitForJob | None = None
 ) -> str:
@@ -507,7 +550,7 @@ def preprocessed(
     except CloudNotFoundError as exc:
         raise TableUnavailableError() from exc
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
-    return RemoteTable.placeholder(domain, ref)
+    return RemoteTable.placeholder(domain, ref, data.attributes)
 
 
 def other_table(data: Any, input_name: str) -> OtherTable:
@@ -525,6 +568,5 @@ def recorded(data: RemoteTable, recipe: Any, domain: Domain, n_rows: int | None)
     runs it when a widget needs the table. ``n_rows``: the result's rows, if
     known."""
     ref = data.ref.add("preprocess", recipe)
-    return RemoteTable.placeholder(
-        domain, replace(ref, n_rows=n_rows, fitted=(*ref.fitted, domain))
-    )
+    ref = replace(ref, n_rows=n_rows, fitted=(*ref.fitted, domain))
+    return RemoteTable.placeholder(domain, ref, data.attributes)

@@ -42,7 +42,7 @@ from typing import IO, Any, BinaryIO
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from orangecontrib.cloud.client.downloads import Download, DownloadProgress
+from orangecontrib.cloud.client.downloads import Download, DownloadProgress, FileDownload
 from orangecontrib.cloud.client.errors import (
     CloudCancelled,
     CloudConnectionError,
@@ -51,6 +51,7 @@ from orangecontrib.cloud.client.errors import (
 )
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState
+from orangecontrib.cloud.protocol.local_columns import LocalColumns
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.pickles import digest, dumps, loads
 from orangecontrib.cloud.protocol.tables import (
@@ -58,6 +59,7 @@ from orangecontrib.cloud.protocol.tables import (
     DeriveRequest,
     StatsRequest,
     TableCreateRequest,
+    TableFileRequest,
     TableFormat,
     TableInfo,
     TableList,
@@ -421,6 +423,30 @@ class CloudClient:
             params["descending"] = descending
         return self._pickle("GET", f"/tables/{table_id}/rows", params=params)
 
+    def load_table_file(self, request: TableFileRequest, columns: LocalColumns) -> JobInfo:
+        """``POST /v1/tables/file``: start a job that loads a table from this
+        computer from its uploaded file
+        (:mod:`~orangecontrib.cloud.protocol.table_file`)."""
+        files = self._multipart(request, {"columns": columns})
+        return self._json("POST", "/tables/file", JobInfo, files=files)
+
+    def write_table_file(self, table_id: str) -> JobInfo:
+        """``POST /v1/tables/{id}/file``: start a job that writes all rows of a
+        table to a file, whose ``download_id`` is among its values."""
+        return self._json("POST", f"/tables/{table_id}/file", JobInfo)
+
+    def download_file(
+        self, download_id: str, file: IO[bytes], on_progress: DownloadProgress | None = None
+    ) -> None:
+        """``GET /v1/downloads/{id}``: download a file that a job wrote into
+        ``file``. Continues after breaks as :meth:`get_object` does."""
+        url = f"{API_PREFIX}/downloads/{download_id}"
+        self._download(FileDownload(url, file, on_progress))
+
+    def delete_download(self, download_id: str) -> DeleteResponse:
+        """``DELETE /v1/downloads/{id}``."""
+        return self._json("DELETE", f"/downloads/{download_id}", DeleteResponse)
+
     def delete_table(self, table_id: str) -> DeleteResponse:
         """``DELETE /v1/tables/{id}``."""
         return self._json("DELETE", f"/tables/{table_id}", DeleteResponse)
@@ -582,14 +608,15 @@ class CloudClient:
         request for the rest of the same file), as long as each attempt gets
         more bytes; ``on_progress(received, total)`` is called as bytes come.
         """
-        return loads(self._download(f"/objects/{object_id}", on_progress))
+        download = Download(f"{API_PREFIX}/objects/{object_id}", on_progress)
+        self._download(download)
+        return loads(download.data)
 
-    def _download(self, path: str, on_progress: DownloadProgress | None) -> bytearray:
-        """The body of a large ``GET`` of a pickle, continued after breaks."""
-        download = Download(API_PREFIX + path, on_progress)
+    def _download(self, download: Download) -> None:
+        """The body of a large ``GET``, continued after breaks."""
         failures = 0
         while True:
-            received = len(download.data)
+            received = download.received
             try:
                 return self._download_part(download)
             except (*_RETRY_ERRORS, httpx.ReadTimeout) as exc:
@@ -597,7 +624,7 @@ class CloudClient:
                 # that the machine is busy, and asking again won't help.
                 body_broke = download.started and not isinstance(exc, httpx.PoolTimeout)
                 retry = body_broke or not isinstance(exc, httpx.ReadTimeout)
-                failures = 0 if len(download.data) > received else failures + 1
+                failures = 0 if download.received > received else failures + 1
                 gave_up = failures > self.retries or self._gave_up()
                 if not retry or gave_up or _is_certificate_error(exc):
                     raise self._connection_error(exc) from exc
@@ -607,7 +634,7 @@ class CloudClient:
                     raise
             time.sleep(self.retry_backoff * 2 ** max(0, failures - 1))
 
-    def _download_part(self, download: Download) -> bytearray:
+    def _download_part(self, download: Download) -> None:
         """One request: the whole file, or the rest of it."""
         download.started = False
         headers = download.resume_headers()
@@ -623,7 +650,7 @@ class CloudClient:
             download.started = True
             for chunk in response.iter_bytes():
                 download.add(chunk)
-        return download.finish()
+        download.finish()
 
     def delete_object(self, object_id: str) -> DeleteResponse:
         """``DELETE /v1/objects/{id}``."""

@@ -84,6 +84,11 @@ CLOUD_VERSIONS = {
     "Edit Domain": "Cloud Categories",
     "Create Class": "Cloud Create Class",
     "Concatenate": "Cloud Concatenate",
+    "Datasets": "Cloud Upload",
+    "SQL Table": "Cloud Upload",
+    "Paint Data": "Cloud Upload",
+    "Python Script": "Cloud Download",
+    "Save Data": "Cloud Download",
 }
 
 
@@ -158,8 +163,10 @@ def test_doc_points_to_cloud_widgets():
         owcloudconcatenate,
         owcloudcreateclass,
         owclouddiscretize,
+        owclouddownload,
         owcloudpurgedomain,
         owcloudrank,
+        owcloudupload,
     )
 
     entries = doc_lines()
@@ -172,6 +179,8 @@ def test_doc_points_to_cloud_widgets():
             owcloudcategories,
             owcloudcreateclass,
             owcloudconcatenate,
+            owcloudupload,
+            owclouddownload,
         )
         for name in module.__all__
         if name.startswith("OW")

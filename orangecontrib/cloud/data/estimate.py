@@ -1,8 +1,9 @@
 """A rough estimate of the memory a file needs once it's loaded on the machine.
 
 Cloud File uses it to warn before loading a file that is too big for the
-machine, and to suggest a machine size that fits. It reads only the file's
-size and its first rows (about 1 MB), on this computer:
+machine, and to suggest a machine size that fits, and Cloud Upload does the same
+with a table (:func:`estimate_table`), whose size is known. For a file, it reads
+only the file's size and its first rows (about 1 MB), on this computer:
 
 * the rows: the file's size divided by the size of the first rows (``.gz``
   files are assumed to be compressed about 4 times),
@@ -23,6 +24,7 @@ import os
 import zlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from orangecontrib.cloud.client.providers.base import MachineType
 from orangecontrib.cloud.client.providers.sizes import (
@@ -30,6 +32,7 @@ from orangecontrib.cloud.client.providers.sizes import (
     DISK_MAX_GB,
     suggest_machine_type,
 )
+from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.tables import FORMAT_EXTENSIONS, GZIP_EXTENSIONS
 
 __all__ = [
@@ -39,6 +42,7 @@ __all__ = [
     "estimate_csv",
     "estimate_local_file",
     "estimate_stored",
+    "estimate_table",
     "estimate_url",
     "file_format",
     "format_bytes",
@@ -93,7 +97,7 @@ class MemoryEstimate:
     """How much memory a file probably needs on the machine."""
 
     file_bytes: int  #: size of the file
-    format: str  #: ``csv`` or ``parquet``
+    format: str  #: ``csv`` or ``parquet`` (``""``: a table from this computer)
     gzip: bool
     rows: int | None  #: estimated rows (``None``: unknown)
     columns: int | None
@@ -131,19 +135,22 @@ class MemoryEstimate:
         """E.g. "File: 1.2 GB (gzip). About 30,000,000 rows and 12 columns:
         about 2.7 GB in memory, 11–16 GB with working memory for algorithms."""
         files = f"{self.n_files} files" if self.n_files > 1 else "File"
-        text = f"{files}: {format_bytes(self.file_bytes)}{' (gzip)' if self.gzip else ''}."
+        size = f"{format_bytes(self.file_bytes)}{' (gzip)' if self.gzip else ''}"
+        return f"{files}: {size}. {self.describe_table()}"
+
+    def describe_table(self) -> str:
+        """:meth:`describe` without the file."""
+        text = ""
         if self.rows is not None:
-            about = "" if self.exact_rows else "about "
-            text += f" {about.capitalize()}{self.rows:,} rows"
+            text = f"{'' if self.exact_rows else 'About '}{self.rows:,} rows"
             if self.columns is not None:
                 text += f" and {self.columns} columns"
-            text += ":"
-        text += (
-            f" about {format_bytes(self.table_bytes)} in memory, "
+            text += ": "
+        return text + (
+            f"about {format_bytes(self.table_bytes)} in memory, "
             f"{format_bytes(self.needed_low)}–{format_bytes(self.needed_high)} "
             "with working memory for algorithms."
         )
-        return text
 
 
 def combine_estimates(estimates: Sequence[MemoryEstimate | None]) -> MemoryEstimate | None:
@@ -165,6 +172,17 @@ def combine_estimates(estimates: Sequence[MemoryEstimate | None]) -> MemoryEstim
         exact_rows=all(e.exact_rows for e in estimates),
         n_files=sum(e.n_files for e in estimates),
     )
+
+
+# --------------------------------------------------------------------------
+# Tables on this computer
+
+
+def estimate_table(table: Any) -> MemoryEstimate:
+    """Estimate for an Orange ``Table`` on this computer."""
+    size = table_memory(table)
+    columns = len(table.domain.variables) + len(table.domain.metas)
+    return MemoryEstimate(size, "", False, len(table), columns, size, exact_rows=True)
 
 
 # --------------------------------------------------------------------------

@@ -106,7 +106,7 @@ When you quit Orange while the machine runs, the Cloud widgets cancel their jobs
 
 ## 8. Your files in the storage account
 
-When Cloud File loads a file from your computer for the first time, it asks to create a storage account in the resource group, `o3cloud<random>`, in the machine's region, and to give you the role "Storage Blob Data Contributor" on it. Azure takes a minute or two to apply a new role, so the first upload may wait for it, and Cloud File says so. The account is private: public access and account keys are off, and every request uses your sign-in. Cloud File uploads the file to its container `orange3-cloud` in blocks, and an upload continues where it stopped if the connection breaks.
+When Cloud File loads a file from your computer for the first time, or Cloud Upload sends a table, it asks to create a storage account in the resource group, `o3cloud<random>`, in the machine's region, and to give you the role "Storage Blob Data Contributor" on it. Azure takes a minute or two to apply a new role, so the first upload may wait for it, and Cloud File says so. The account is private: public access and account keys are off, and every request uses your sign-in. Cloud File uploads the file to its container `orange3-cloud` in blocks, and an upload continues where it stopped if the connection breaks.
 
 Files stay in the storage account, so loading the same file in a later session doesn't upload it again. Storage costs about $0.021 per GB a month in `eastus`. **Uploaded files…** in Cloud File lists them and deletes the ones you check. Deleting a file doesn't affect tables already loaded on a running machine.
 

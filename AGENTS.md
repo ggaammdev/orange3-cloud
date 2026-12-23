@@ -22,8 +22,9 @@ How they fit together:
 ```
 orangecontrib/cloud/
     protocol/       API v1, shared by both sides: wire.py (version, headers), errors.py, machine.py, tables.py, jobs.py,
-                    memory.py (estimates), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load)
-                    and the add-on's own recipes (recipes/: a module per family)
+                    memory.py (estimates), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load),
+                    whole tables on their way between the sides (table_file.py: their values as a file,
+                    local_columns.py: their columns) and the add-on's own recipes (recipes/: a module per family)
     env.py          the user's Python and package versions (EnvironmentSpec)
     settings.py     the add-on's settings, in Orange's settings store, with each provider's own (ProviderSettings)
     client/         HTTP client (api.py, with errors.py and downloads.py), CloudSession, machine providers
@@ -33,14 +34,16 @@ orangecontrib/cloud/
                     machine_images.py (machines that get their settings as files), uploads.py (what the clouds'
                     storage of uploaded files shares), local Docker, Google Cloud (gcp*.py), AWS (aws*.py),
                     Azure (azure*.py))
-    data/           RemoteTable, CloudModel, CloudDistances, memory estimates
+    data/           RemoteTable, CloudModel, CloudDistances, local_table.py (a local table on its way to the
+                    machine), memory estimates
     gui/            Cloud settings dialog, each provider's page (provider_page.py; account_page.py, the base of the
                     clouds' pages: gcp_page.py, aws_page.py, azure_page.py), size picker, relay.py (results from
                     background threads), stop_machine.py (Stop: when it can, its question, the machine's cost),
-                    quit_question.py (the question when Orange quits with a cloud machine running)
+                    downloads.py (the question before a large download), quit_question.py (the question when
+                    Orange quits with a cloud machine running)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
-    widgets/        Cloud widgets; base.py is their base class, viewer.py the viewers', plots.py what the
-                    viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
+    widgets/        Cloud widgets; base.py is their base class, uploads.py the base of those that send data from
+                    this computer, viewer.py the viewers', plots.py what the viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
                     test widgets
     server/         the API server on the machine: app, jobs (worker.py: the operations' side, with the table store; room.py: which derived tables go when memory runs out), file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per

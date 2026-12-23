@@ -1,6 +1,6 @@
 """Tables: uploading files, loading them into tables, the tables' metadata,
-pages of their rows, replaying recorded steps (``derive``) and statistics on
-all rows (``stats``)."""
+pages of their rows, whole tables as files, replaying recorded steps
+(``derive``) and statistics on all rows (``stats``)."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ __all__ = [
     "StatsKind",
     "StatsRequest",
     "TableCreateRequest",
+    "TableFileRequest",
     "TableFormat",
     "TableInfo",
     "TableList",
@@ -159,6 +160,30 @@ class TableCreateRequest(BaseModel):
         return None if self.uri is None else [self.uri]
 
 
+class TableFileRequest(BaseModel):
+    """``spec`` part of ``POST /v1/tables/file``: load a table from the
+    add-on's computer from its file (:mod:`.table_file`).
+
+    The ``columns`` part is a pickled :class:`~.local_columns.LocalColumns`.
+    Exactly one of ``uri`` and ``upload_id`` is set, as in
+    :class:`TableCreateRequest`.
+    """
+
+    uri: str | None = None
+    upload_id: str | None = None
+    name: str
+    #: Names the table by its columns and values
+    #: (:meth:`~.local_columns.LocalColumns.digest`), so that the add-on finds
+    #: it when it has the same table again.
+    content_key: str = Field(min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def _one_source(self) -> TableFileRequest:
+        if (self.uri is None) == (self.upload_id is None):
+            raise ValueError("set exactly one of 'uri' and 'upload_id'")
+        return self
+
+
 class TableInfo(BaseModel):
     """Metadata of a table stored on the machine.
 
@@ -189,6 +214,9 @@ class TableInfo(BaseModel):
     #: (e.g. ``"transform: 4 columns"``), and the request's ``steps_key``.
     steps: list[str] = Field(default_factory=list)
     steps_key: str | None = None
+    #: For tables from the add-on's computer (``POST /v1/tables/file``): the
+    #: request's ``content_key``.
+    content_key: str | None = None
     created_at: datetime
 
 

@@ -15,6 +15,7 @@ from orangecontrib.cloud.protocol.tables import (
     RowsParams,
     StatsRequest,
     TableCreateRequest,
+    TableFileRequest,
     TableInfo,
     TableList,
     UploadInfo,
@@ -28,7 +29,7 @@ __all__ = ["ENDPOINTS", "Endpoint", "RequestBody", "ResponseBody"]
 #: How a request sends its body.
 RequestBody = Literal["none", "json", "multipart", "raw"]
 #: How a response returns its body.
-ResponseBody = Literal["json", "pickle"]
+ResponseBody = Literal["json", "pickle", "file"]
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,16 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         response_model=JobInfo,
         job=True,
     ),
+    Endpoint(
+        "POST",
+        f"{_P}/tables/file",
+        "Load a table from the add-on's computer",
+        request_body="multipart",
+        request_model=TableFileRequest,
+        pickle_parts=("columns",),
+        response_model=JobInfo,
+        job=True,
+    ),
     Endpoint("GET", f"{_P}/tables", "List tables", response_model=TableList),
     Endpoint("GET", f"{_P}/tables/{{id}}", "Table metadata", response_model=TableInfo),
     Endpoint(
@@ -122,7 +133,26 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         request_model=StatsRequest,
         response_body="pickle",
     ),
+    Endpoint(
+        "POST",
+        f"{_P}/tables/{{id}}/file",
+        "Write a whole table to a file to download",
+        response_model=JobInfo,
+        job=True,
+    ),
     Endpoint("DELETE", f"{_P}/tables/{{id}}", "Delete a table", response_model=DeleteResponse),
+    Endpoint(
+        "GET",
+        f"{_P}/downloads/{{id}}",
+        "Download a file that a job wrote",
+        response_body="file",
+    ),
+    Endpoint(
+        "DELETE",
+        f"{_P}/downloads/{{id}}",
+        "Delete a file that a job wrote",
+        response_model=DeleteResponse,
+    ),
     Endpoint(
         "POST",
         f"{_P}/jobs",

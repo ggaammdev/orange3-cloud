@@ -59,7 +59,7 @@ from orangecontrib.cloud.server.worker import (
     worker_store,
 )
 
-__all__ = ["load_table_operation", "router"]
+__all__ = ["check_location", "data_dir", "load_table_operation", "router", "upload_path"]
 
 _UPLOAD_ID = re.compile(r"^u-[0-9a-f]{12}$")
 
@@ -157,16 +157,18 @@ def _rows_pickle(
 # --------------------------------------------------------------------------
 
 
-def _data_dir(request: Request) -> Path:
+def data_dir(request: Request) -> Path:
+    """The folder for the machine's files."""
     config = get_config(request)
     return config.data_dir or Path(tempfile.gettempdir()) / "orange3-cloud"
 
 
 def _uploads_dir(request: Request) -> Path:
-    return _data_dir(request) / "uploads"
+    return data_dir(request) / "uploads"
 
 
-def _upload_path(request: Request, upload_id: str) -> Path:
+def upload_path(request: Request, upload_id: str) -> Path:
+    """Where the uploaded file ``upload_id`` is; ``not_found`` if there is none."""
     folder = _uploads_dir(request) / upload_id
     files = sorted(folder.iterdir()) if _UPLOAD_ID.match(upload_id) and folder.is_dir() else []
     if not files:
@@ -222,7 +224,7 @@ async def upload_file(request: Request, params: Annotated[UploadParams, Query()]
     return UploadInfo(id=folder.name, filename=filename, size_bytes=size, created_at=_now())
 
 
-def _check_location(location: str) -> None:
+def check_location(location: str) -> None:
     """Refuse a location the machine can't read, and a missing local file."""
     if is_remote(location):
         return
@@ -249,11 +251,11 @@ def _format(locations: list[str], fmt: TableFormat | None) -> TableFormat:
 def _load_params(body: TableCreateRequest, request: Request) -> dict[str, Any]:
     locations = body.locations
     if locations is None:
-        path = _upload_path(request, body.upload_id)
+        path = upload_path(request, body.upload_id)
         locations, source = [str(path)], f"upload:{body.upload_id}"
     else:
         for location in locations:
-            _check_location(location)
+            check_location(location)
         source = display_location(locations[0])
         if len(locations) > 1:
             source += f" (+{len(locations) - 1} more files)"
@@ -261,7 +263,7 @@ def _load_params(body: TableCreateRequest, request: Request) -> dict[str, Any]:
     name = body.name or default_name(locations[0])
     if not body.name and len(locations) > 1:
         name += f" and {len(locations) - 1} more"
-    tmp_dir = _data_dir(request) / "tmp"
+    tmp_dir = data_dir(request) / "tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     return {
         "locations": locations,

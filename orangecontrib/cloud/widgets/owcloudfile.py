@@ -30,16 +30,15 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 
-from AnyQt.QtCore import Qt, QTimer
 from AnyQt.QtWidgets import (
     QFileDialog,
     QGridLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QSizePolicy,
 )
 from Orange.data import Table
@@ -50,11 +49,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Msg, Output
 
 from orangecontrib.cloud.client.errors import CloudNotFoundError
-from orangecontrib.cloud.client.providers.base import (
-    ClusterProvider,
-    MachineHandle,
-    StorageMissingError,
-)
+from orangecontrib.cloud.client.providers.base import MachineHandle, StorageMissingError
 from orangecontrib.cloud.data.estimate import (
     MemoryEstimate,
     estimate_local_file,
@@ -63,7 +58,6 @@ from orangecontrib.cloud.data.estimate import (
 )
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
-from orangecontrib.cloud.gui.uploaded_files import UploadedFilesDialog
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.tables import (
     ColumnRole,
@@ -72,7 +66,7 @@ from orangecontrib.cloud.protocol.tables import (
     TableCreateRequest,
     TableInfo,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, computed_with
+from orangecontrib.cloud.widgets.base import CloudTask, computed_with
 from orangecontrib.cloud.widgets.file_columns import (
     ColumnsModel,
     column_specs,
@@ -87,6 +81,11 @@ from orangecontrib.cloud.widgets.file_sources import (
     or_list,
     upload_progress,
     url_problem,
+)
+from orangecontrib.cloud.widgets.uploads import (
+    FileTarget,
+    NeedsStorage,
+    OWCloudUploadingWidget,
 )
 
 __all__ = ["OWCloudFile"]
@@ -105,26 +104,12 @@ class _TooBig:
 
 
 @dataclass
-class _NeedsBucket:
-    """The load stopped before it began: local files go to the provider's
-    storage (e.g. a bucket), which must be created first (after the user
-    agrees)."""
-
-    bucket: str
-    message: str
-    force: bool
-
-
-@dataclass
 class _Loaded:
     table: RemoteTable
     info: TableInfo
     warnings: list[str]
     location: str
     estimate: MemoryEstimate | None
-    #: (key, upload ID) of a local file uploaded to the machine, to load it
-    #: again without uploading.
-    upload: tuple[tuple, str] | None
     #: Where a local file was uploaded to the provider's storage (e.g. ``gs://…``).
     staged_uri: str | None = None
 
@@ -138,18 +123,14 @@ class _LoadRequest:
     path: str
     source: int
     specs: list[ColumnSpec]
-    machine_id: str
     memory: int | None
     estimate: MemoryEstimate | None
-    upload: tuple[tuple, str] | None
-    #: The machine's provider (local files go to its storage if it has one).
-    provider: ClusterProvider | None
-    handle: MachineHandle | None
+    #: The machine, and how a local file gets there.
+    target: FileTarget
     force: bool = False
-    create_bucket: str | None = None
 
 
-class OWCloudFile(OWCloudBaseWidget):
+class OWCloudFile(OWCloudUploadingWidget):
     """Load a CSV or Parquet file into the memory of the cloud machine."""
 
     name = "Cloud File"
@@ -185,12 +166,12 @@ class OWCloudFile(OWCloudBaseWidget):
 
     domain_editor = SettingProvider(DomainEditor)
 
-    class Warning(OWCloudBaseWidget.Warning):
+    class Warning(OWCloudUploadingWidget.Warning):
         too_big = Msg("{}")
         load_warnings = Msg("{}")
         no_estimate = Msg("The memory this file needs can't be estimated before loading: {}")
 
-    class Error(OWCloudBaseWidget.Error):
+    class Error(OWCloudUploadingWidget.Error):
         source_error = Msg("{}")
 
     def __init__(self):
@@ -201,8 +182,6 @@ class OWCloudFile(OWCloudBaseWidget):
         #: Estimate for ``_estimate_location``.
         self.estimate: MemoryEstimate | None = None
         self._estimate_location = ""
-        #: The last upload: ((machine ID, path, size, mtime), upload ID).
-        self._upload: tuple[tuple, str] | None = None
         #: Where the loaded local file was uploaded to the provider's storage.
         self.staged_uri: str | None = None
         self._build_gui()
@@ -236,9 +215,7 @@ class OWCloudFile(OWCloudBaseWidget):
         grid.addWidget(self.url_edit, 1, 1, 1, 2)
         row = gui.hBox(box)
         self.load_button = gui.button(row, self, "Load", callback=self.load, autoDefault=False)
-        self.files_button = gui.button(
-            row, self, "Uploaded files…", callback=self.show_uploaded_files, autoDefault=False
-        )
+        self.add_files_button(row)
 
         box = gui.vBox(self.controlArea, "Info")
         self.info_label = QLabel()
@@ -380,34 +357,9 @@ class OWCloudFile(OWCloudBaseWidget):
             self._set_editor_rows()
         self._show_estimate()
 
-    def machine_memory(self) -> int | None:
-        """The connected machine's memory (``None`` when not connected)."""
-        info = self.session.last_info if self.session.is_connected else None
-        return info.memory_total_bytes if info is not None else None
-
-    def _too_big_text(self, estimate: MemoryEstimate, memory: int) -> str:
-        where, sizes = self.size_choices()
-        suggested = estimate.suggested_machine_type(sizes)
-        if suggested is not None:
-            use = (
-                f'On {where}, use "{suggested.label}" ({suggested.name}, '
-                f"{suggested.memory_gb:g} GB) or larger"
-            )
-        elif sizes:
-            use = f"It's probably too big even for the largest machine on {where}; use less data"
-        else:
-            use = f"Use a cloud machine with at least {format_bytes(estimate.needed_low)} of memory"
-        return (
-            f"This file probably needs {format_bytes(estimate.needed_low)}–"
-            f"{format_bytes(estimate.needed_high)} of memory, but the machine has "
-            f"{format_bytes(memory)}. {use}, with a boot disk of at least "
-            f"{estimate.disk_gb} GB (Cloud settings…). The estimate is rough."
-        )
-
     def estimate_too_big(self) -> bool:
         """True if the file's estimated memory doesn't fit the machine."""
-        memory = self.machine_memory()
-        return self.estimate is not None and memory is not None and not self.estimate.fits(memory)
+        return self.is_too_big(self.estimate)
 
     def _show_estimate(self) -> None:
         """The info text, the too-big warning and the Load button's text."""
@@ -427,7 +379,8 @@ class OWCloudFile(OWCloudBaseWidget):
             lines.append("The memory estimate is made when you click Load.")
         too_big = self.estimate_too_big() and not loaded
         if too_big:
-            self.Warning.too_big(self._too_big_text(estimate, self.machine_memory()))
+            note = " The estimate is rough."
+            self.Warning.too_big(self.too_big_text(estimate, "This file", note))
         self.info_label.setText("\n".join(lines))
         self.load_button.setText("Load anyway" if too_big else "Load")
         self.load_button.setEnabled(bool(location) and not self.Error.source_error.is_shown())
@@ -506,36 +459,36 @@ class OWCloudFile(OWCloudBaseWidget):
             self.Error.not_connected()
             return False
         request = self._load_request(force, create_bucket)
-        previous = self.table_id if self.table_machine_id == request.machine_id else ""
+        same_machine = self.table_machine_id == request.target.machine_id
+        previous = self.table_id if same_machine else ""
         reuse = previous if auto and self.columns_source == request.location else ""
         if previous and not reuse:
             # The previous table is deleted before loading, so it's freed first.
             self.data = None
             self.Outputs.data.send(None)
         self.Warning.load_warnings.clear()
-        return self.run_cloud(lambda task: self._load_work(task, request, previous, reuse))
+        return self.run_cloud(
+            lambda task: self._load_work(task, request, previous, reuse),
+            on_done=partial(self._on_loaded, request),
+        )
 
     def _load_request(self, force: bool, create_bucket: str | None) -> _LoadRequest:
-        location, source, session = self.location, self.source, self.session
+        location, source = self.location, self.source
         same_columns = self.columns_source == location
         return _LoadRequest(
             location=location,
             path=self.local_file() if source == self.LOCAL else location,
             source=source,
             specs=column_specs(self.column_rows, self.inferred_rows) if same_columns else [],
-            machine_id=session.handle.machine_id,
             memory=self.machine_memory(),
             estimate=self.estimate if self._estimate_location == location else None,
-            upload=self._upload,
-            provider=session.machine_provider,
-            handle=session.handle,
+            target=self.file_target(create_bucket),
             force=force,
-            create_bucket=create_bucket,
         )
 
     def _load_work(
         self, task: CloudTask, request: _LoadRequest, previous: str, reuse: str
-    ) -> _TooBig | _NeedsBucket | _Loaded:
+    ) -> _TooBig | NeedsStorage | _Loaded:
         """In the worker thread: reuse the saved table, or estimate, upload
         and load the file."""
         client = task.client
@@ -546,10 +499,12 @@ class OWCloudFile(OWCloudBaseWidget):
             except CloudNotFoundError:
                 log.info("The saved table %s is gone; loading the file again", reuse)
             else:
-                table = RemoteTable.from_info(info, domain, request.machine_id)
-                return _Loaded(table, info, [], request.location, request.estimate, request.upload)
+                table = RemoteTable.from_info(info, domain, request.target.machine_id)
+                return _Loaded(table, info, [], request.location, request.estimate)
         if request.estimate is None and request.source == self.URL:
-            request.estimate = est = estimate_remote(task, request.location, request.provider)
+            request.estimate = est = estimate_remote(
+                task, request.location, request.target.provider
+            )
             memory = request.memory
             too_big = est is not None and memory is not None and not est.fits(memory)
             if too_big and not request.force:
@@ -562,45 +517,20 @@ class OWCloudFile(OWCloudBaseWidget):
         try:
             return self._load_on_machine(task, request)
         except StorageMissingError as exc:
-            return _NeedsBucket(exc.bucket, str(exc), request.force)
-
-    @staticmethod
-    def _send_local_file(task: CloudTask, request: _LoadRequest) -> tuple[dict, str | None]:
-        """In the worker thread: put a local file where the machine reads it.
-        Returns ``create_table``'s arguments and the file's URI (e.g.
-        ``gs://…``) if it went to the provider's storage."""
-        provider = request.provider
-        if provider is not None and provider.stores_uploads:
-            task.set_status(f"Uploading the file to {provider.label} storage")
-            uri = provider.stage_file(
-                request.handle,
-                request.path,
-                on_progress=upload_progress(task, 0.5),
-                create_bucket=request.create_bucket,
-                on_status=task.set_status,
-            )
-            if uri is not None:
-                return machine_source(provider, uri, request.handle), uri
-        stat = os.stat(request.path)
-        key = (request.machine_id, os.path.abspath(request.path), stat.st_size, stat.st_mtime_ns)
-        if request.upload is None or request.upload[0] != key:
-            task.set_status("Uploading the file to the machine")
-            uploaded = task.client.upload(request.path, on_progress=upload_progress(task, 0.5))
-            request.upload = (key, uploaded.id)
-        return {"upload_id": request.upload[1]}, None
+            return NeedsStorage.of(exc)
 
     def _load_on_machine(self, task: CloudTask, request: _LoadRequest) -> _Loaded:
         """In the worker thread: upload a local file (unless it's already
         there), load it, and fetch the new table's domain."""
-        client = task.client
+        client, target = task.client, request.target
         low, staged = 0.0, None
         if request.source == self.LOCAL:
-            upload = request.upload
-            source, staged = self._send_local_file(task, request)
-            if staged is not None or request.upload is not upload:
+            sent = target.sent
+            source, staged = target.send(task, request.path, upload_progress(task, 0.5))
+            if staged is not None or target.sent is not sent:
                 low = 0.5  # the upload had the first half of the progress bar
         else:
-            source = machine_source(request.provider, request.location, request.handle)
+            source = machine_source(target.provider, request.location, target.handle)
         job = client.create_table(TableCreateRequest(columns=request.specs, **source))
         task.set_status("Loading the file on the machine")
 
@@ -613,47 +543,28 @@ class OWCloudFile(OWCloudBaseWidget):
         task.job_results.append(result)
         info = result.tables["table"]
         domain = client.table_domain(info.id)
-        table = RemoteTable.from_info(info, domain, request.machine_id)
+        table = RemoteTable.from_info(info, domain, target.machine_id)
         warnings = [str(w) for w in result.values.get("warnings") or []]
-        return _Loaded(
-            table, info, warnings, request.location, request.estimate, request.upload, staged
+        return _Loaded(table, info, warnings, request.location, request.estimate, staged)
+
+    def _no_storage(self, where: str) -> None:
+        self.Error.source_error(
+            f"Files from this computer need storage on {where}. Load again to "
+            f"create it, or use a URL that starts with {or_list(list(self.url_schemes()))}."
         )
 
-    def confirm_create_bucket(self, message: str) -> bool:
-        """Ask the user whether to create the storage (tests replace it)."""
-        answer = QMessageBox.question(
-            self,
-            "Storage for uploaded files",
-            message + "\n\nThe files you load from this computer are kept there for later "
-            "sessions, until you delete them (Uploaded files…). Storage costs a little "
-            "per GB and month.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes,
-        )
-        return answer == QMessageBox.StandardButton.Yes
-
-    def _on_needs_bucket(self, result: _NeedsBucket) -> None:
-        if self.confirm_create_bucket(result.message):
-            # Not from here: a task can't start while the last one finishes.
-            QTimer.singleShot(0, lambda: self.load(force=result.force, create_bucket=result.bucket))
-        else:
-            where = provider.label if (provider := self.cloud_provider()) else "the cloud"
-            self.Error.source_error(
-                f"Files from this computer need storage on {where}. Load again to "
-                f"create it, or use a URL that starts with {or_list(list(self.url_schemes()))}."
-            )
-
-    def on_cloud_result(self, result: _TooBig | _NeedsBucket | _Loaded) -> None:
-        if isinstance(result, _NeedsBucket):
-            self._on_needs_bucket(result)
+    def _on_loaded(self, request: _LoadRequest, result: _TooBig | NeedsStorage | _Loaded) -> None:
+        """In the GUI thread: what :meth:`_load_work` gave."""
+        self._sent = request.target.sent
+        if isinstance(result, NeedsStorage):
+            load = partial(self.load, False, request.force)
+            self.ask_for_storage(result, load, self._no_storage)
             return
         if isinstance(result, _TooBig):
             if result.location == self.location:
                 self.estimate, self._estimate_location = result.estimate, result.location
             self._show_estimate()
             return
-        if result.upload is not None:
-            self._upload = result.upload
         if result.estimate is not None and result.location == self.location:
             self.estimate, self._estimate_location = result.estimate, result.location
         handle = self.session.handle
@@ -681,25 +592,10 @@ class OWCloudFile(OWCloudBaseWidget):
                 row["values"] = values.get(row["name"], row["values"])
         self._set_editor_rows()
 
-    # ------------------------------------------------------------------
-    # Uploaded files
-
-    def _storage_provider(self) -> ClusterProvider | None:
-        """The provider that keeps uploaded files, if the machine's (or the
-        chosen) provider does."""
-        provider = self.cloud_provider()
-        return provider if provider is not None and provider.stores_uploads else None
-
     def _update_provider_texts(self) -> None:
         """The texts that name the provider's storage, and the "Uploaded
         files…" button if the provider keeps them."""
-        storage = self._storage_provider()
-        self.files_button.setVisible(storage is not None)
-        if storage is not None:
-            self.files_button.setToolTip(
-                f"The files uploaded from this computer to {storage.label} storage, "
-                "where you can delete them."
-            )
+        self.update_files_button()
         schemes, provider = self.url_schemes(), self.cloud_provider()
         examples = ["https://example.com/data.csv.gz"]
         examples += provider.storage_examples() if provider is not None else []
@@ -708,16 +604,6 @@ class OWCloudFile(OWCloudBaseWidget):
             f"A URL that starts with {or_list(list(schemes))}. Several files with the same "
             "columns load as one table with a numbered pattern, e.g. …/data-{01..12}.parquet."
         )
-
-    def show_uploaded_files(self) -> UploadedFilesDialog | None:
-        """Open the list of uploaded files, where they can be deleted."""
-        provider = self._storage_provider()
-        if provider is None:
-            return None
-        dialog = UploadedFilesDialog(provider, self.session.handle, self)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.show()
-        return dialog
 
     def cloud_status_text(
         self, info: InfoResponse | None, handle: MachineHandle | None, runtime: float | None

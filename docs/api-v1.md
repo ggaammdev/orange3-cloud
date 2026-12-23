@@ -10,7 +10,7 @@ The table endpoints that replay recorded steps and compute statistics (`derive`,
 
 - Every path starts with `/v1` (`API_PREFIX`). An incompatible change gets a new prefix. `GET /v1/info` reports `api_version`; the add-on refuses to work with a machine whose API version or `orange3-cloud` version differs from its own (error `version_mismatch`).
 - JSON bodies use `Content-Type: application/json`. Times are ISO 8601 in UTC. Sizes are in bytes and durations in seconds.
-- IDs (tables, jobs, objects, uploads) are opaque strings chosen by the machine.
+- IDs (tables, jobs, objects, uploads, downloads) are opaque strings chosen by the machine.
 
 ## Auth
 
@@ -36,7 +36,7 @@ Every error response, whatever the status, has a JSON body (`ErrorResponse`):
 |---|---|---|
 | `bad_request` | 400 | Malformed request or invalid parameters. |
 | `unauthorized` | 401 | Missing or wrong token. |
-| `not_found` | 404 | Unknown endpoint, table, job, object or upload. Also a derived table that the machine dropped to make room: derive it again (see `derive`). |
+| `not_found` | 404 | Unknown endpoint, table, job, object, upload or download. Also a derived table that the machine dropped to make room: derive it again (see `derive`). |
 | `conflict` | 409 | The request doesn't fit the current state, e.g. the result of a job that hasn't finished. |
 | `version_mismatch` | 409 | API or package versions of the add-on and the machine don't match. |
 | `cancelled` | 409 | The job was cancelled. |
@@ -79,7 +79,7 @@ A list of objects, such as several learners, is sent as one pickled list in one 
 
 **Responses** that return a pickle return it as the whole body, with the two headers above. One response carries one object.
 
-**File uploads** (`POST /v1/uploads`) are raw `application/octet-stream` bodies without the payload header: they are data files, never unpickled.
+**File uploads and downloads** (`POST /v1/uploads`, `GET /v1/downloads/{id}`) are raw `application/octet-stream` bodies without the payload header: they are data files, never unpickled.
 
 Unpickling runs code, so the machine accepts pickles only from requests with its token, and the add-on only from its own machine over the pinned certificate.
 
@@ -122,13 +122,17 @@ Large results stay on the machine; the result only references them. Asking for t
 | `POST /v1/shutdown` | | `ShutdownResponse` | |
 | `POST /v1/uploads` | raw file, query `UploadParams` | `UploadInfo` | |
 | `POST /v1/tables` | `TableCreateRequest` | `JobInfo` | yes |
+| `POST /v1/tables/file` | multipart: `TableFileRequest` + `columns` | `JobInfo` | yes |
 | `GET /v1/tables` | | `TableList` | |
 | `GET /v1/tables/{id}` | | `TableInfo` | |
 | `GET /v1/tables/{id}/domain` | | pickled `Domain` | |
 | `GET /v1/tables/{id}/rows` | query `RowsParams` | pickled `Table` | |
 | `POST /v1/tables/{id}/derive` | multipart: `DeriveRequest` + `steps` | `JobInfo` | yes |
 | `POST /v1/tables/{id}/stats` | `StatsRequest` | pickle | |
+| `POST /v1/tables/{id}/file` | | `JobInfo` | yes |
 | `DELETE /v1/tables/{id}` | | `DeleteResponse` | |
+| `GET /v1/downloads/{id}` | | raw file | |
+| `DELETE /v1/downloads/{id}` | | `DeleteResponse` | |
 | `POST /v1/jobs` | multipart: `JobRequest` + pickles | `JobInfo` | yes |
 | `GET /v1/jobs/{id}` | | `JobInfo` | |
 | `GET /v1/jobs/{id}/result` | | `JobResult` | |
@@ -162,7 +166,7 @@ The machine also shuts down by itself, the same way, after the idle timeout (no 
 
 #### `POST /v1/uploads`
 
-Streams a file to the machine's disk. Used in local mode; on a cloud, Cloud File uploads local files to the cloud's storage instead, and they are loaded from there (from `gs://` on Google Cloud, through a signed `https://` link on AWS and Azure).
+Streams a file to the machine's disk. Used in local mode; on a cloud, Cloud File and Cloud Upload upload files to the cloud's storage instead, and they are loaded from there (from `gs://` on Google Cloud, through a signed `https://` link on AWS and Azure).
 
 - Query: `UploadParams`: `filename`, whose extension tells the format (`.csv`, `.csv.gz`, `.parquet`, ...).
 - Body: the raw file, `application/octet-stream`, no payload header.
@@ -218,13 +222,23 @@ The job's result `values` has `load_seconds` and `warnings` (a list of notes, e.
 
 Loading reads the file in batches and frees each batch's file data once it is converted, so it needs about the table's final size plus a little working memory, not two or three times the table.
 
+#### `POST /v1/tables/file`
+
+Loads a table from the add-on's computer (Cloud Upload) exactly as it is there: its columns with everything Orange keeps about them, and its values. Runs as a job of kind `load_table_file`; its result has the new table under `tables["table"]` and the value `rows`.
+
+- Multipart: `spec` part `TableFileRequest`, and a pickle part `columns`: a `protocol.local_columns.LocalColumns`.
+- `TableFileRequest`: exactly one of `uri` and `upload_id`, as in `POST /v1/tables` (a remote file is always copied to the machine's disk first), `name`, and `content_key`, which the machine keeps in the table's `TableInfo`. The add-on makes the key from the columns and values (not the name), the same whenever Orange reads the same table, so it finds a table that it uploaded before in `GET /v1/tables` and doesn't send it again.
+- The file (`protocol/table_file.py`) is an `.npz`, a zip file of NumPy arrays without pickles, since it may lie in the user's cloud storage: `X.npy`, `Y.npy`, `W.npy` if the table has weights, and for each meta column `metas/<i>.npy` (numbers) or `metas/<i>.utf8` with `metas/<i>.lengths.npy` (text: the UTF-8 bytes of all rows one after the other and the length of each, −1 for `None` and −2 for NaN). A sparse matrix has the members `<name>.data.npy`, `.indices.npy`, `.indptr.npy`, `.shape.npy` and `.format.npy` (0: CSR, 1: CSC).
+- `LocalColumns` has the `Domain` without its columns' formulas (`compute_value`), and beside it the formulas, as a pickle in the pickle. Orange matches two columns by name, type and formula, so the machine puts the formulas back; one that it can't read (it needs Qt, or a package that the machine doesn't have) or that isn't equal to itself after pickling is left out, and the add-on compares the new table's domain with its own to say which columns these are.
+- A table that doesn't fit in memory, also after making room (see `derive`), fails with `payload_too_large` before it is read, and a file that doesn't belong to the columns with `bad_request`.
+
 #### `GET /v1/tables`
 
 Returns `TableList`: `tables`, a list of `TableInfo`.
 
 #### `GET /v1/tables/{id}`
 
-Returns `TableInfo`: `id`, `name`, `n_rows`, `n_attributes`, `n_class_vars`, `n_metas`, `memory_bytes` (the table's arrays, including an estimate of the text in meta columns), `peak_load_memory_bytes` (the highest extra memory of the machine's worker measured while loading), `source` (a URI, `upload:<id>`, or `table:<id>` for derived tables), `format`, `parent_id` (the table it was derived from), `steps` and `steps_key` (for tables made by `derive`: one short line per replayed step, e.g. `transform: 4 columns`, and the request's key), `created_at`.
+Returns `TableInfo`: `id`, `name`, `n_rows`, `n_attributes`, `n_class_vars`, `n_metas`, `memory_bytes` (the table's arrays, including an estimate of the text in meta columns), `peak_load_memory_bytes` (the highest extra memory of the machine's worker measured while loading), `source` (a URI, `upload:<id>`, or `table:<id>` for derived tables), `format`, `parent_id` (the table it was derived from), `steps` and `steps_key` (for tables made by `derive`: one short line per replayed step, e.g. `transform: 4 columns`, and the request's key), `content_key` (for tables made by `POST /v1/tables/file`: the request's), `created_at`.
 
 #### `GET /v1/tables/{id}/domain`
 
@@ -287,6 +301,18 @@ Computes statistics on all rows of the table, for the Cloud viewers, and returns
 - A column that doesn't exist, isn't numeric where it must be, or a `group_by` that isn't categorical gives `400 bad_request` with a message.
 
 Subject to change before 1.0.
+
+#### `POST /v1/tables/{id}/file`
+
+Writes all rows of the table to a file on the machine's disk, in the format of `POST /v1/tables/file`, for Cloud Download. Runs as a job of kind `write_table_file`; its values are `download_id` and `size_bytes`. The file holds the values; the columns come from `GET /v1/tables/{id}/domain`. A table that may not fit on the disk fails with `payload_too_large`.
+
+#### `GET /v1/downloads/{id}`
+
+The file that a job wrote, as a raw body with `Range` support and an `ETag`, so that a download that broke off continues where it stopped (as for `GET /v1/objects/{id}`).
+
+#### `DELETE /v1/downloads/{id}`
+
+Deletes the file, which the add-on does as soon as it has it. The machine keeps the newest 4 files that nobody deleted.
 
 #### `DELETE /v1/tables/{id}`
 

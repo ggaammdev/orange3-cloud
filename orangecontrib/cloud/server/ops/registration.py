@@ -19,6 +19,7 @@ OPERATION_MODULES = (
     "mds",
     "predict",
     "rank",
+    "table_files",
     "tsne",
 )
 

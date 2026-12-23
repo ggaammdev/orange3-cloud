@@ -186,7 +186,9 @@ def test_resolve():
     assert resolve(table, FakeClient(), machine_id="m1") == "t1"
     with pytest.raises(LocalDataError, match="local data, not a cloud table"):
         resolve(Table.from_table(table.domain, table, [0]), FakeClient())
-    with pytest.raises(TableUnavailableError, match="no longer available. Run Cloud File again"):
+    with pytest.raises(
+        TableUnavailableError, match="no longer available. Run its Cloud File or Cloud Upload again"
+    ):
         table.resolve(FakeClient(known=()))
     with pytest.raises(TableUnavailableError):
         table.resolve(FakeClient(), machine_id="another machine")

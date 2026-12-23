@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Download</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Download</h1>
+<p class="summary">Brings all rows of a cloud table to this computer, as an ordinary Orange table. Use it for what the Cloud widgets can't do: Orange's own viewers, Python Script, saving the data, or widgets of other add-ons.</p>
+<p><img src="images/cloud-download.png" alt="Cloud Download with a million rows on this computer"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table</li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the same table on this computer, with all its rows</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>The widget shows how many rows and columns the table has and how much memory it needs, before it downloads anything. The steps before it, such as Select Rows, are done on the machine first, so choose the rows and columns that you need there.</p>
+<ul>
+<li><b>Download automatically</b>: tables of up to 100 MB in memory are downloaded when they arrive.</li>
+<li><b>Download</b> gets larger ones. If the table needs more than an eighth of this computer's memory, the widget asks first: Orange's widgets often need several times the memory of their data.</li>
+<li><b>Cancel</b> stops a download.</li>
+</ul>
+<p>The table is downloaded again only when it changed, or when you click <b>Download again</b>. It stays here when the machine stops.</p>
+<h2>Notes</h2>
+<ul>
+<li>The values and columns are exactly those on the machine, so models and other tables made from the same cloud table fit it. The table isn't connected to the machine any more: what you change here changes nothing there. To compute on the machine again, use <a href="cloud-upload.html">Cloud Upload</a>.</li>
+<li>Orange gives the rows new identities, so widgets that match rows by identity, such as Data Table's selection in a second download, don't match the rows of two downloads. Merge Data can match them by a column.</li>
+<li>On Google Cloud, AWS and Azure, downloads count as network traffic, usually about $0.10 per GB. The table travels compressed.</li>
+</ul>
+</body>
+</html>

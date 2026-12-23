@@ -4,7 +4,7 @@ uploads that survive a broken connection and an interrupted upload (they
 continue where they stopped), reusing an uploaded file, listing and deleting
 files, and the memory estimate of ``gs://`` files. Cloud File asks before
 creating the bucket and loads the uploaded file on the in-process machine;
-the "Uploaded files" dialog deletes files.
+the "Uploaded files" dialog deletes files. Cloud Upload's tables go the same way.
 
 ``test_real_bucket`` uploads a small file to the test project's bucket; it
 runs only with ``ORANGE3_CLOUD_GCP_VM_TESTS=1`` and
@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from AnyQt.QtWidgets import QApplication
 from conftest import SPEC, https_server
+from Orange.data import Table
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 from test_cloud_file import write_csv
 from test_widget_base import SharedMachineProvider
@@ -50,8 +51,10 @@ from orangecontrib.cloud.client.providers.gcp_storage_api import (
 from orangecontrib.cloud.client.providers.uploads import UploadSessions, object_name
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
 from orangecontrib.cloud.data.estimate import estimate_stored
+from orangecontrib.cloud.data.local_table import prepare
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
 from orangecontrib.cloud.widgets.owcloudfile import OWCloudFile
+from orangecontrib.cloud.widgets.owcloudupload import OWCloudUpload
 
 PROJECT, ZONE = "my-project", "europe-west1-b"
 SERVICE_ACCOUNT = "123-compute@developer.gserviceaccount.com"
@@ -388,6 +391,31 @@ class TestCloudFileOnGoogleCloud(base.WidgetTest):
         assert "No files" in dialog.label.text()
         assert not (self.state / "test-bucket" / "data.csv").exists()
         dialog.close()
+
+    def test_cloud_upload_uses_the_bucket(self):
+        w = self.create_widget(OWCloudUpload)
+        assert not w.files_button.isHidden()
+        w.confirm_create_bucket = lambda message: False
+        self.send_signal(w.Inputs.data, Table("iris"), widget=w)
+        self.wait_until_finished(w)
+        assert "need storage on" in str(w.Error.no_storage)
+        assert self.get_output(w.Outputs.data, widget=w) is None
+        w.confirm_create_bucket = lambda message: True
+        assert w.upload()
+        self.wait_until_finished(w)
+        self.wait_for(lambda: w.task is None and w.uploaded is not None, timeout=30)
+        assert not w.Error.active, [str(m) for m in w.Error.active]
+        assert self.get_output(w.Outputs.data, widget=w).ref.n_rows == 150
+        # The file is named after the values, so other sessions find it there.
+        (file,) = (self.state / "test-bucket").iterdir()
+        assert file.name.startswith("table-150x5-") and f"Uploaded to {file}" in w.info_label.text()
+        names = set()
+        for _ in range(2):
+            with prepare(Table("iris")).file(lambda share: None) as path:
+                stat = path.stat()
+                names.add(object_name(path, stat.st_size, stat.st_mtime_ns))
+                assert path.name == file.name and path.read_bytes() == file.read_bytes()
+        assert len(names) == 1
 
 
 @pytest.mark.skipif(

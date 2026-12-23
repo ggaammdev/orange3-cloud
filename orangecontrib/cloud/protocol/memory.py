@@ -1,8 +1,11 @@
-"""Memory estimates that both sides check before a job that may not fit:
-the ``distances`` and ``mds`` jobs, whose matrices grow with the square of
-the number of items."""
+"""Memory estimates that both sides make: of a table, and before a job that may
+not fit (the ``distances`` and ``mds`` jobs, whose matrices grow with the square
+of the number of items)."""
 
 from __future__ import annotations
+
+import sys
+from typing import Any
 
 __all__ = [
     "DISTANCE_DATA_COPIES",
@@ -12,7 +15,47 @@ __all__ = [
     "distances_too_large_message",
     "mds_memory_bytes",
     "mds_too_large_message",
+    "table_memory",
 ]
+
+#: Cells looked at in each part of a table to estimate its text's memory, and
+#: the least rows of them.
+SAMPLED_CELLS, SAMPLED_ROWS = 10_000, 100
+
+
+def _objects_memory(array: Any) -> int:
+    """Estimated memory of the Python objects (text, and numbers in meta
+    columns) in an object array, from evenly spaced rows, column by column:
+    one column may hold long texts and the next none. An object that several
+    of these cells share (a text that repeats, a missing value) counts once, so
+    a column of few different texts counts little."""
+    if not array.size:
+        return 0
+    matrix = array.reshape(len(array), -1)
+    n_rows, n_columns = matrix.shape
+    sample = matrix[:: max(1, n_rows // max(SAMPLED_ROWS, SAMPLED_CELLS // n_columns))]
+    total = 0.0
+    for column in sample.T:
+        sizes = {id(value): sys.getsizeof(value) for value in column}
+        total += sum(sizes.values()) / len(column) * n_rows
+    return int(total)
+
+
+def table_memory(table: Any) -> int:
+    """Memory of a table's arrays, including the text in object arrays."""
+    total = 0
+    for name in ("X", "Y", "metas", "W"):
+        array = getattr(table, name, None)
+        if array is None:
+            continue
+        if hasattr(array, "data") and hasattr(array, "indices"):  # scipy.sparse
+            total += array.data.nbytes + array.indices.nbytes + array.indptr.nbytes
+        else:
+            total += getattr(array, "nbytes", 0)
+            if getattr(getattr(array, "dtype", None), "kind", "") == "O":
+                total += _objects_memory(array)
+    return total
+
 
 #: The metrics of the ``distances`` job (Orange's ``Orange.distance``
 #: classes), with the memory each needs while computing, in matrices of

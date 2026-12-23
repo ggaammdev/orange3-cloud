@@ -172,12 +172,6 @@ def check_memory(data: Any, budget: int) -> int:
     return needed
 
 
-def _has_missing(data: Any) -> bool:
-    import bottleneck as bn
-
-    return bool(bn.anynan(data.X) or bn.anynan(data.Y))
-
-
 def _score_all(
     ctx: JobContext, data: Any, methods: Sequence[str], scorers: Sequence[Any]
 ) -> dict[str, Any]:
@@ -221,6 +215,6 @@ def rank_operation(ctx: JobContext) -> dict[str, Any]:
     ctx.check_cancelled()
     ctx.progress(1.0, "Scored")
     values.update(
-        has_missing=_has_missing(data), rows=len(data), seconds=time.perf_counter() - started
+        has_missing=bool(data.has_missing()), rows=len(data), seconds=time.perf_counter() - started
     )
     return values

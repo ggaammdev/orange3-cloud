@@ -41,7 +41,7 @@ class JobKind(str, Enum):
     """Known job kinds.
 
     ``POST /v1/jobs`` accepts the kinds from ``fit`` to ``sleep``; the table
-    endpoints create the ``load_table`` and ``derive`` jobs.
+    endpoints create the jobs after it.
     The machine may register more kinds, so job models hold the kind as a
     plain string.
     """
@@ -57,6 +57,8 @@ class JobKind(str, Enum):
     RANK = "rank"
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
+    LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
+    WRITE_TABLE_FILE = "write_table_file"  #: a whole table, to download
     DERIVE = "derive"
 
 

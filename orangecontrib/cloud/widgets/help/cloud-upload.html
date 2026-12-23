@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Upload</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Upload</h1>
+<p class="summary">Sends a table from this computer to the machine and gives it back as a cloud table. Use it for data that isn't a file, such as the output of Orange's Datasets, Paint Data or SQL Table, or of any other widget.</p>
+<p><img src="images/cloud-upload.png" alt="Cloud Upload with a table on the machine"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: any table on this computer</li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the same table on the machine, as a cloud table</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>What is sent</h2>
+<p>The machine gets the table exactly as it is here: its columns with their types, roles, categories and settings, all values (also dates, text, missing values and infinity), row weights and sparse data. Its columns still match the local ones, so a model trained on the cloud table works on the local table, and the other way round. Columns computed by other widgets keep their formula for that. A few formulas can't be sent, for example those of an add-on that the machine couldn't install; the widget then names the columns, which match no longer.</p>
+<p>For a file on your computer, <a href="cloud-file.html">Cloud File</a> is quicker: Orange doesn't have to read it first.</p>
+<h2>When it uploads</h2>
+<ul>
+<li><b>The same table is sent once.</b> The machine knows a table by its columns and values, so it is found there also under another name, in another Cloud Upload, or when you open the workflow again while the machine is still running.</li>
+<li><b>Upload automatically</b>: tables of up to 100 MB in memory are sent when they arrive and a machine is connected. Larger ones wait for <b>Upload</b>, unless this widget sent them before: then it sends them again to a new machine by itself, as Cloud File loads its file.</li>
+<li><b>Cancel</b> stops an upload.</li>
+<li>If the table changes, the new one replaces the old one on the machine.</li>
+</ul>
+<p>If the table needs more memory than the machine has, the widget warns, suggests a machine size that fits (Cloud settings offers it), and the button becomes <b>Upload anyway</b>.</p>
+<h2>Uploaded files…</h2>
+<p>A local machine gets the table directly. On Google Cloud, AWS and Azure it goes as a compressed file (<code>table-….npz</code>) to the add-on's bucket or storage account, where Cloud File's files are too. The first time, the widget asks before it creates the storage. The file stays there, so another machine gets the same table without a new upload, until you delete it with <b>Uploaded files…</b>. Storage costs about $0.02 per GB a month.</p>
+<h2>Notes</h2>
+<ul>
+<li>A widget between a cloud table and Cloud Upload, such as Data Sampler, has seen only the cloud table's empty placeholder row. Cloud Upload refuses its output. Use a Cloud widget for the job, or <a href="cloud-download.html">Cloud Download</a> before it.</li>
+<li>A table from SQL Table that is still in the database comes to this computer first: at most a million rows, as in Orange.</li>
+<li>The workflow saves no data, only a code that names the table.</li>
+</ul>
+</body>
+</html>

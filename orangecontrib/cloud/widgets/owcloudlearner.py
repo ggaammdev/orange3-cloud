@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 from typing import Any
 
-from AnyQt.QtWidgets import QLabel, QMessageBox
+from AnyQt.QtWidgets import QLabel
 from Orange.base import Learner, Model
 from Orange.data import Table
 from Orange.widgets import gui
@@ -27,14 +27,12 @@ from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
+from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
 
-__all__ = ["CONFIRM_DOWNLOAD_BYTES", "OWCloudLearner"]
-
-#: Downloads larger than this ask the user first.
-CONFIRM_DOWNLOAD_BYTES = 100 * 1024**2
+__all__ = ["OWCloudLearner"]
 
 
 @summarize.register
@@ -198,16 +196,11 @@ class OWCloudLearner(OWCloudBaseWidget):
 
     def confirm_download(self, size_bytes: int) -> bool:
         """Ask before downloading a large model."""
-        answer = QMessageBox.question(
-            self,
-            "Download model",
+        text = (
             f"The model is {format_bytes(size_bytes)}. Some models, such as "
-            "k-nearest neighbours and trees, contain the training data.\n\n"
-            "Download it to this computer?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+            "k-nearest neighbours and trees, contain the training data."
         )
-        return answer == QMessageBox.StandardButton.Yes
+        return confirm_download(self, "Download model", text)
 
     def download(self) -> bool:
         """Download the model to this computer and send it to "Model (local)".

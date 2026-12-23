@@ -36,6 +36,7 @@ __all__ = [
     "dumps",
     "load",
     "loads",
+    "stable_digest",
 ]
 
 #: Pickle protocol for payloads (supported by every Python the add-on runs on).
@@ -308,6 +309,27 @@ def digest(obj: Any, refs: Refs | None = None) -> str:
     steps have the same digest before and after a widget drew their columns
     (:data:`VARIABLE_CACHES`)."""
     return hashlib.sha256(dumps(obj, refs)).hexdigest()
+
+
+class _StablePickler(Pickler):
+    """Pickles equal objects the same, also in another run of Orange (never to
+    be unpickled). A pickle notes which texts are one and the same object, and
+    has the elements of a set in an order that changes with each run."""
+
+    def persistent_id(self, obj: Any) -> Any:
+        if type(obj) is str:
+            return obj.encode("utf-8", "surrogatepass")
+        if type(obj) in (set, frozenset):
+            return sorted(map(repr, obj))
+        return None
+
+
+def stable_digest(obj: Any) -> str:
+    """The SHA-256 of ``obj``'s contents, the same for equal columns that were
+    read in another run of Orange, unlike :func:`digest`."""
+    buffer = io.BytesIO()
+    _StablePickler(buffer, protocol=PICKLE_PROTOCOL).dump(obj)
+    return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 
 def dump(obj: Any, file: IO[bytes], refs: Refs | None = None) -> None:

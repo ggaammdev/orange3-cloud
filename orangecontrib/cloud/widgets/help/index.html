@@ -26,14 +26,15 @@
 <li>Feature scores and selection by score go through <a href="cloud-rank.html">Cloud Rank</a>, discretizing through <a href="cloud-discretize.html">Cloud Discretize</a>, and removing unused values and constant columns through <a href="cloud-purge-domain.html">Cloud Purge Domain</a>. Orange's own Rank, Discretize and Purge Domain see only the placeholder row: they stop with an error that names the Cloud widget to use, or give the wrong columns.</li>
 <li>Edit Domain's "As categorical" and "Merge infrequent" go through <a href="cloud-categories.html">Cloud Categories</a>, and Create Class through <a href="cloud-create-class.html">Cloud Create Class</a>: on a cloud table, Orange's own versions see only the placeholder row.</li>
 <li>The rows of several cloud tables are put together with <a href="cloud-concatenate.html">Cloud Concatenate</a>: Orange's Concatenate gets only their placeholder rows.</li>
+<li>Data from other widgets on this computer (Datasets, Paint Data, SQL Table, ...) goes to the machine through <a href="cloud-upload.html">Cloud Upload</a>. For any widget that needs the rows themselves (Python Script, Save Data, other add-ons, ...), <a href="cloud-download.html">Cloud Download</a> brings a cloud table to this computer, if it fits.</li>
 <li>Widgets that <b>look at or compute from data</b> see only the placeholder row: use the Cloud widgets below instead. Learner widgets connect their Learner output, not data.</li>
 </ul>
 <p>The <a href="https://github.com/ggaammdev/orange3-cloud/blob/main/docs/supported-widgets.md">list of supported widgets</a> says which of Orange's widgets work on cloud data and what to use for the others.</p>
 <h2>Messages</h2>
 <ul>
 <li><i>Not connected to a cloud machine</i>: start one with Cloud settings….</li>
-<li><i>This is local data, not a cloud table</i>: the input came from a widget that gives plain local data (a sample, merged rows, ...).</li>
-<li><i>This cloud table is no longer available</i>: the machine that held it has stopped. Start a machine and load the data again with Cloud File (click Load).</li>
+<li><i>This is local data, not a cloud table</i>: the input came from a widget that gives plain local data. If it is a table of your own, put <a href="cloud-upload.html">Cloud Upload</a> before the Cloud widget. If it was made from a cloud table (a sample, merged rows, ...), it has none of its data.</li>
+<li><i>This cloud table is no longer available</i>: the machine that held it has stopped. Start a machine and load the data again with Cloud File (click Load) or Cloud Upload (click Upload).</li>
 <li><i>The cloud machine hasn't enough memory for all the tables that are needed at once</i>: a step uses several cloud tables, and the machine had to drop one of them to make another. Choose a larger machine size in Cloud settings, or use less data.</li>
 <li><i>The cloud machine ran out of memory</i>: choose a larger machine size in Cloud settings, or use less data.</li>
 <li><i>The machine cancelled the job: Orange hadn't been in touch for 30 minutes</i>: Orange didn't reach the machine for as long as the idle time, for example while the laptop slept, so the machine stopped the job, which nobody seemed to wait for. Run the widget again.</li>
@@ -43,7 +44,9 @@
 <h2>Widgets</h2>
 <ul>
 <li><a href="cloud-file.html">Cloud File</a></li>
+<li><a href="cloud-upload.html">Cloud Upload</a></li>
 <li><a href="cloud-data-table.html">Cloud Data Table</a></li>
+<li><a href="cloud-download.html">Cloud Download</a></li>
 <li><a href="cloud-feature-statistics.html">Cloud Feature Statistics</a></li>
 <li><a href="cloud-distributions.html">Cloud Distributions</a></li>
 <li><a href="cloud-box-plot.html">Cloud Box Plot</a></li>

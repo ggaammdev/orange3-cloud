@@ -145,11 +145,12 @@ def check_disk_space(sizes: list[int | None], folder: str | None) -> None:
     total = sum(size or 0 for size in sizes)
     free = shutil.disk_usage(folder or tempfile.gettempdir()).free
     if total > free - DISK_RESERVE_BYTES:
+        n, size = len(sizes), f"{total / 1024**3:.1f} GB"
+        files = f"{n} files ({size} together) don't" if n > 1 else f"file ({size}) doesn't"
         raise OperationError(
             ErrorCode.PAYLOAD_TOO_LARGE,
-            f"The {len(sizes)} files ({total / 1024**3:.1f} GB together) don't fit on the "
-            f"machine's disk ({free / 1024**3:.1f} GB free). Choose a larger disk in the "
-            "Cloud settings.",
+            f"The {files} fit on the machine's disk "
+            f"({free / 1024**3:.1f} GB free). Choose a larger disk in the Cloud settings.",
         )
 
 

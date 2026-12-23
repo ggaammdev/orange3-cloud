@@ -43,6 +43,7 @@ from typing import Any
 
 from orangecontrib.cloud.protocol.errors import OUT_OF_MEMORY_MESSAGE, ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo, ObjectKind
+from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dump, loads
 from orangecontrib.cloud.protocol.tables import TableFormat, TableInfo
 
@@ -63,7 +64,6 @@ __all__ = [
     "import_orange",
     "operation",
     "pickled_size",
-    "table_memory",
     "worker_store",
 ]
 
@@ -272,35 +272,6 @@ def _qualified_name(obj: Any) -> str:
     return f"{cls.__module__}.{cls.__qualname__}"
 
 
-def _objects_memory(array: Any) -> int:
-    """Estimated memory of the Python objects (e.g. strings) in an object
-    array, from up to 1000 evenly spaced elements."""
-    import sys
-
-    flat = array.reshape(-1) if array.flags.c_contiguous else array.ravel()
-    if not flat.size:
-        return 0
-    step = max(1, flat.size // 1000)
-    sample = flat[::step]
-    return int(sum(sys.getsizeof(v) for v in sample) / len(sample) * flat.size)
-
-
-def table_memory(table: Any) -> int:
-    """Memory of a table's arrays, including the text in object arrays."""
-    total = 0
-    for name in ("X", "Y", "metas", "W"):
-        array = getattr(table, name, None)
-        if array is None:
-            continue
-        if hasattr(array, "data") and hasattr(array, "indices"):  # scipy.sparse
-            total += array.data.nbytes + array.indices.nbytes + array.indptr.nbytes
-        else:
-            total += getattr(array, "nbytes", 0)
-            if getattr(getattr(array, "dtype", None), "kind", "") == "O":
-                total += _objects_memory(array)
-    return total
-
-
 def current_worker() -> Any:
     """The Dask worker running this code, or ``None`` outside a worker."""
     try:
@@ -323,7 +294,7 @@ class LoadedFrom:
     """Where a table loaded from a file came from (for its :class:`TableInfo`)."""
 
     source: str  #: the file, as the user gave it
-    format: TableFormat
+    format: TableFormat | None  #: ``None``: a table file (``protocol/table_file.py``)
     peak_memory_bytes: int | None = None  #: memory the load needed on top of the table
 
 

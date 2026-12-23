@@ -102,7 +102,7 @@ When you quit Orange while the machine runs, the Cloud widgets cancel their jobs
 
 ## 8. Your files in the storage bucket
 
-When Cloud File loads a file from your computer for the first time, it asks to create a storage bucket in your project, `orange3-cloud-<project>-<random>`, in the machine's region. It uploads the file there and the machine loads it from the bucket. Uploads continue where they stopped if the connection breaks.
+When Cloud File loads a file from your computer for the first time, or Cloud Upload sends a table, it asks to create a storage bucket in your project, `orange3-cloud-<project>-<random>`, in the machine's region. It uploads the file there and the machine loads it from the bucket. Uploads continue where they stopped if the connection breaks.
 
 Files stay in the bucket, so loading the same file in a later session doesn't upload it again. Storage costs about $0.02 per GB a month. **Uploaded files…** in Cloud File lists them and deletes the ones you check. Deleting a file doesn't affect tables already loaded on a running machine.
 

@@ -99,7 +99,7 @@ When you quit Orange while the machine runs, the Cloud widgets cancel their jobs
 
 ## 8. Your files in the S3 bucket
 
-When Cloud File loads a file from your computer for the first time, it asks to create an S3 bucket in your account, `orange3-cloud-<random>`, in the machine's region. The bucket is private: all public access is blocked. Cloud File uploads the file there in parts, and an upload continues where it stopped if the connection breaks.
+When Cloud File loads a file from your computer for the first time, or Cloud Upload sends a table, it asks to create an S3 bucket in your account, `orange3-cloud-<random>`, in the machine's region. The bucket is private: all public access is blocked. Cloud File uploads the file there in parts, and an upload continues where it stopped if the connection breaks.
 
 Files stay in the bucket, so loading the same file in a later session doesn't upload it again. S3 storage costs about $0.023 per GB a month in `us-east-1`. **Uploaded files…** in Cloud File lists them and deletes the ones you check. Deleting a file doesn't affect tables already loaded on a running machine.
 
