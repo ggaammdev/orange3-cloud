@@ -212,10 +212,10 @@ def _with_domain(table: Table, domain: Domain) -> Table:
     """The arrays of ``table`` with other columns, in the same places."""
     if domain is table.domain:
         return table
-    new = Table.from_numpy(
-        domain, table.X, table.Y, table.metas, table.W, table.attributes, table.ids
-    )
-    new.name = table.name
+    # Not Table.from_numpy: it replaces infinity by missing values, in the arrays
+    # it gets, so the table on the machine would change.
+    new = table[:]
+    new.domain = domain
     return new
 
 

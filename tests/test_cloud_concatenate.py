@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
-from Orange.data import Domain, Table
+from Orange.data import ContinuousVariable, Domain, Table
 from Orange.preprocess import Normalize
 from Orange.widgets.data.owconcatenate import OWConcatenate
 from Orange.widgets.data.owfeatureconstructor import ContinuousDescriptor, DiscreteDescriptor
@@ -23,6 +23,8 @@ from orangecontrib.cloud.data.remote_table import (
     preprocessed,
     resolve,
 )
+from orangecontrib.cloud.protocol.recipes.concatenate import Concatenate
+from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
 from orangecontrib.cloud.protocol.tables import ColumnRole, ColumnSpec
 from orangecontrib.cloud.widgets.owcloudconcatenate import OWCloudConcatenate
 
@@ -245,9 +247,24 @@ class TestCloudConcatenate(CloudTableTest):
 
 def test_local_tables():
     """The recipe works on any tables, without a machine."""
-    from orangecontrib.cloud.protocol.recipes.concatenate import Concatenate
-    from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
-
     iris = Table("iris")
     result = Concatenate([OtherTable("Additional Data", iris)])(iris[:10])
     assert len(result) == 160 and result.domain == iris.domain
+
+
+def test_infinity_stays_in_the_tables_put_together():
+    """Orange puts missing values in the place of infinity in the result, and
+    the tables on the machine keep theirs."""
+
+    def table(*names):
+        data = Table.from_domain(Domain([ContinuousVariable(name) for name in names]), 2)
+        with data.unlocked():
+            data.X[:] = [[1, np.inf], [-np.inf, 4]]
+        return data
+
+    for names, options in ((("x", "y"), {}), (("u", "v"), {"primary": True, "ignore_names": True})):
+        data, other = table("x", "y"), table(*names)
+        result = Concatenate([OtherTable("Additional Data", other)], **options)(data)
+        np.testing.assert_array_equal(result.X, [[1, np.nan], [np.nan, 4]] * 2)
+        for kept in (data, other):
+            assert np.isinf(kept.X).sum() == 2
