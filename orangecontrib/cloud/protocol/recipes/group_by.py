@@ -122,8 +122,7 @@ class _Values:
     def at(self, groups: Groups, places: np.ndarray) -> pd.Series:
         """The value in one row of each of the ``groups``, by its place in the
         group; missing for a group without rows."""
-        found = np.flatnonzero(groups.sizes)
-        rows = groups.rows[groups.starts[found] + places[found]]
+        found, rows = groups.rows_at(places)
         values = self.series.iloc[rows].set_axis(found)
         return values if len(found) == len(groups) else values.reindex(np.arange(len(groups)))
 
@@ -175,20 +174,7 @@ def _mode(values: _Values) -> pd.Series:
     """The most frequent value of each group, the smallest one of several."""
     groups, series = values.defined, values.series
     array = series.cat.codes.to_numpy() if series.dtype == "category" else series.to_numpy()
-    array, numbers = array[groups.rows], groups.numbers
-    by_value = np.lexsort((array, numbers))
-    array = array[by_value]
-    # Runs of rows of a group with the same value, the longest of each group first.
-    first = np.ones(len(array), dtype=bool)
-    first[1:] = (array[1:] != array[:-1]) | (numbers[1:] != numbers[:-1])
-    runs = np.flatnonzero(first)
-    lengths = np.diff(np.append(runs, len(array)))
-    by_length = np.lexsort((-lengths, numbers[runs]))
-    _, longest = np.unique(numbers[runs][by_length], return_index=True)
-    places = np.zeros(len(groups), dtype=np.int64)
-    found = np.flatnonzero(groups.sizes)
-    places[found] = by_value[runs[by_length[longest]]] - groups.starts[found]
-    return values.at(groups, places)
+    return values.at(groups, groups.most_frequent(array))
 
 
 def _text(value: Any) -> str:

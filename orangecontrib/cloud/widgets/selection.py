@@ -172,10 +172,17 @@ class SelectionOutputs:
         """Send the outputs."""
         self.send_outputs()
 
+    def output_tables(self) -> list[tuple[Output, Table | None]]:
+        """The outputs and their tables. Override for other outputs than these two."""
+        return [
+            (self.Outputs.selected_data, self.selected_table()),
+            (self.Outputs.annotated_data, self.annotated_table()),
+        ]
+
     def send_outputs(self) -> None:
         """Send the tables that changed. Override to send more."""
-        self._send(self.Outputs.selected_data, self.selected_table())
-        self._send(self.Outputs.annotated_data, self.annotated_table())
+        for output, table in self.output_tables():
+            self._send(output, table)
 
     def _send(self, output: Output, table: Table | None) -> None:
         """Send ``table``, unless ``output`` has sent the same cloud table with

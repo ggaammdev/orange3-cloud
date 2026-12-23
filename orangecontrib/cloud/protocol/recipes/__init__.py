@@ -22,6 +22,8 @@ them:
   Unique);
 * :mod:`.group_by`: ``GroupBy``, a row for each group of rows, with aggregated
   values (Cloud Group By);
+* :mod:`.pivot`: ``PivotTable``, ``WithoutTotals`` and ``GroupedData``, aggregated
+  values for each pair of values of two columns (Cloud Pivot Table);
 * :mod:`.aggregate`: ``AggregatedColumn``, a column from the values of others
   (Cloud Aggregate Columns);
 * :mod:`.split`: ``SplitColumn``, a column for each value in a text or

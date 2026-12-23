@@ -104,6 +104,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Data Sampler | Draws a random sample of the rows, and gives the remaining ones too, as Orange's Data Sampler. |
 | Cloud Unique | Keeps one row of each group of rows with the same values in the chosen columns, as Orange's Unique. |
 | Cloud Group By | Computes means, medians, sums, counts, … of the values in each group of rows, as Orange's Group by. |
+| Cloud Pivot Table | Shows counts, means, sums, … for each pair of values of two columns, as Orange's Pivot Table, and sends the rows of the selected cells on. |
 | Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
 | Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
 | Cloud Rank | Scores the features with Orange's Rank methods on all rows, and keeps the best. |

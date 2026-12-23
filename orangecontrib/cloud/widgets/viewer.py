@@ -58,11 +58,11 @@ from Orange.widgets.settings import DomainContextHandler
 from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.widget import Input
 
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, StatsRequest, TableInfo
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 
-__all__ = ["OWCloudViewer", "ViewerResult", "column_index", "first_column"]
+__all__ = ["OWCloudViewer", "ViewerResult", "all_rows", "column_index", "first_column"]
 
 
 @dataclass
@@ -90,9 +90,10 @@ def first_column(domain: Domain, model: DomainModel) -> Variable | None:
     return model[min(len(domain.class_vars), len(model) - 1)] if model else None
 
 
-def _all_rows(task: CloudTask, table_id: str, n_rows: int) -> Table:
+def all_rows(task: CloudTask, table_id: str, n_rows: int) -> Table:
+    """The ``n_rows`` rows of a small table on the machine."""
     pages = []
-    for start in range(0, n_rows, MAX_PAGE_ROWS):
+    for start in range(0, max(1, n_rows), MAX_PAGE_ROWS):
         pages.append(task.client.table_rows(table_id, start, min(start + MAX_PAGE_ROWS, n_rows)))
     return pages[0] if len(pages) == 1 else Table.concatenate(pages)
 
@@ -225,24 +226,31 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         thread, and pass the :class:`ViewerResult` to ``on_done``. With
         ``rows_up_to``, a table with at most that many rows also comes
         whole. Returns False without a cloud table or a machine."""
-        data = self.data
-        if data is None:
-            return False
-        self.up_to_date = False
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        requests = dict(requests)
+        data, requests = self.data, dict(requests)
 
         def work(task: CloudTask) -> ViewerResult:
             task.set_status("Computing on all rows on the machine")
-            table_id = resolve(data, task.client, machine_id, wait=task.wait_for_job)
+            table_id = task.resolve(data)
             info = task.client.table_info(table_id)
             stats = {name: task.client.stats(table_id, r) for name, r in requests.items()}
             rows = None
             if 0 < info.n_rows <= rows_up_to:
                 task.set_status("Fetching the rows")
-                rows = _all_rows(task, table_id, info.n_rows)
+                rows = all_rows(task, table_id, info.n_rows)
             return ViewerResult(info, stats, rows)
+
+        return self.fetch(work, on_done)
+
+    def fetch(
+        self, work: Callable[[CloudTask], ViewerResult], on_done: Callable[[ViewerResult], None]
+    ) -> bool:
+        """Get the view's result with ``work(task)``, off the GUI thread, and pass it to
+        ``on_done``: :meth:`fetch_stats` for a viewer that shows something else than
+        statistics, such as a table that a recipe makes. Returns False without a cloud
+        table or a machine."""
+        if self.data is None:
+            return False
+        self.up_to_date = False
 
         def done(result: ViewerResult) -> None:
             self.result, self.up_to_date = result, True

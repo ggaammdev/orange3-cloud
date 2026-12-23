@@ -53,6 +53,34 @@ class Groups:
         kept = keep[self.rows]
         return Groups(self.rows[kept], self.numbers[kept], len(self))
 
+    def rows_at(self, places: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """One row of each group that has any, by its place in the group (``places``
+        has one for every group): the groups' numbers, and the rows."""
+        found = np.flatnonzero(self.sizes)
+        return found, self.rows[self.starts[found] + places[found]]
+
+    def most_frequent(self, values: np.ndarray) -> np.ndarray:
+        """Where each group has its most frequent value, the smallest one of several:
+        the place of the first row with it, for :meth:`rows_at`. Missing numbers
+        count as a value, the largest one."""
+        values = values[self.rows]
+        by_value = np.lexsort((values, self.numbers))
+        values, numbers = values[by_value], self.numbers[by_value]
+        # Runs of rows of a group with the same value, the longest of each group first.
+        same = (values[1:] == values[:-1]) | (
+            (values[1:] != values[1:]) & (values[:-1] != values[:-1])
+        )
+        first = np.ones(len(values), dtype=bool)
+        first[1:] = ~same | (numbers[1:] != numbers[:-1])
+        runs = np.flatnonzero(first)
+        lengths = np.diff(np.append(runs, len(values)))
+        by_length = np.lexsort((-lengths, numbers[runs]))
+        _, longest = np.unique(numbers[runs][by_length], return_index=True)
+        places = np.zeros(len(self), dtype=np.int64)
+        found = np.flatnonzero(self.sizes)
+        places[found] = by_value[runs[by_length[longest]]] - self.starts[found]
+        return places
+
     def compute(
         self, values: np.ndarray, function: Callable[[np.ndarray], np.ndarray], empty: np.ndarray
     ) -> np.ndarray:

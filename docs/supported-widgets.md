@@ -87,7 +87,8 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Merge Data**: merges the empty rows of its inputs, as local data. Use Cloud Merge Data, which has Merge Data's options and matches all rows.
 - **Select by Data Index**: compares the empty rows of its inputs and gives local data. Use Cloud Select by Data Index.
 - **Group by**: aggregates the empty row and gives local data. Use Cloud Group By, which has Group by's options and aggregates all rows.
-- **Transpose, Pivot Table, Melt, Create Instance**: give local data, or nothing.
+- **Pivot Table**: shows and gives nothing, because all values are missing in the empty row. Use Cloud Pivot Table, which has Pivot Table's options and selects cells as Orange's does.
+- **Transpose, Melt, Create Instance**: give local data, or nothing.
 - **Split**: for a text column, gives the unchanged table without a message: it takes the new columns from the empty row, which has no text. For a categorical column, its step is refused. Use Cloud Split, which has Split's options and finds the values on all rows.
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or put Cloud Download before it: the script then gets all rows as an ordinary table, which has to fit in your computer's memory. Cloud Upload sends its result to the machine.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.

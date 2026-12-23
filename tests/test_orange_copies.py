@@ -33,6 +33,7 @@ _SAMPLER = "Orange.widgets.data.owdatasampler"
 _RANDOMIZE = "Orange.widgets.data.owrandomize:OWRandomize"
 _UNIQUE = "Orange.widgets.data.owunique:OWUnique"
 _GROUP_BY = "Orange.widgets.data.owgroupby"
+_PIVOT = "Orange.widgets.data.owpivot"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
@@ -117,6 +118,9 @@ COPIES: dict[str, dict[str, str]] = {
         "Orange.data.pandas_compat:_convert_datetime": "ddb3434bc4cc8b0c",
         "Orange.data.pandas_compat:table_to_frame": "d80023384aff9b62",
     },
+    "protocol/recipes/pivot.py: PivotTable, GroupedData and their functions": {
+        f"{_PIVOT}:Pivot": "8db578ef90a175f9",
+    },
     "protocol/recipes/aggregate.py: AggregatedColumn and its functions": {
         f"{_AGGREGATE}:nancount_nonzero": "dddabde2b930825f",
         f"{_AGGREGATE}:OWAggregateColumns._compute_data": "06b88f2e3a44fdcb",
@@ -163,6 +167,10 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_GROUP_BY}:OWGroupBy": "1e7952c87df968f4",
         f"{_GROUP_BY}:VarTableModel": "c4c695e982ae83b7",
         f"{_GROUP_BY}:CheckBox": "f6acd6b29db9dbf8",
+    },
+    "widgets/owcloudpivottable.py: OWCloudPivotTable and its view": {
+        f"{_PIVOT}:OWPivot": "5b06bd6a6eecde84",
+        f"{_PIVOT}:PivotTableView": "a1ba3b19f7f1bc8e",
     },
     "widgets/owcloudaggregatecolumns.py: OWCloudAggregateColumns": {
         f"{_AGGREGATE}:OWAggregateColumns": "89070228477d985e",

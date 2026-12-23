@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Pivot Table</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Pivot Table</h1>
+<p class="summary">Shows counts, means, sums … of the rows of a cloud table for each pair of values of two columns, as Orange's Pivot Table does. The machine computes them from all rows.</p>
+<p><img src="images/cloud-pivot-table.png" alt="Cloud Pivot Table with the count, mean and median of a numeric column for each group and outcome, and the cells of one group selected"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Pivot Table</b>: the table shown, without its totals, as a cloud table</li>
+<li><b>Filtered Data</b>: a cloud table with the rows that the selected cells are computed from</li>
+<li><b>Grouped Data</b>: a cloud table with a row for each pair of values, and the chosen aggregations of all columns that can have them</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Pivot Table, with the same options and results:</p>
+<ul>
+<li><b>Rows</b>: the column whose values are the rows of the pivot table: a categorical, numeric or time column.</li>
+<li><b>Columns</b>: the categorical column whose values are its columns. With <b>(Same as rows)</b>, a categorical column is both. Rows of the data in which one of the two is missing don't count.</li>
+<li><b>Values</b>: the column to aggregate. <b>(None)</b> is enough to count rows.</li>
+<li><b>Aggregations</b>: one or more. <b>Count</b> is the number of rows, <b>Count defined</b> the number of those in which the value isn't missing. <b>Sum</b>, <b>Mean</b>, <b>Var</b> (variance), <b>Median</b>, <b>Mode</b> (the most frequent value), <b>Min</b> and <b>Max</b> are for numeric and time columns, and <b>Majority</b> (the most frequent category) for categorical ones. The widget says which ones the chosen column can't have.</li>
+</ul>
+<h2>Selecting cells</h2>
+<p>Click a cell to send the rows of the data that it stands for to <b>Filtered Data</b>. Drag over several cells for all of their rows. Click the title or the total of a row or column for the whole row or column, and the total in the corner for the whole table. The selection is saved with the workflow and comes back with the same data.</p>
+<h2>Limits</h2>
+<p>As in Orange, the column for <b>Columns</b> can have at most 99 different values. The table shown can have at most 100,000 cells, so a numeric column with very many values can't be <b>Rows</b>: use <a href="cloud-group-by.html">Cloud Group By</a> for it.</p>
+<h2>Where it differs from Orange's Pivot Table</h2>
+<ul>
+<li>When some categories of the <b>Columns</b> don't occur in the data (for example after Select Rows), Orange's widget sends the rows of other categories than the selected ones. Cloud Pivot Table sends the rows of the selected cells.</li>
+<li>Orange's widget cuts off category names longer than 32 characters in the results of <b>Majority</b>, and mixes up categories that have numbers as names.</li>
+</ul>
+</body>
+</html>
