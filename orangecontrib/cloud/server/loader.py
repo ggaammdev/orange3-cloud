@@ -44,7 +44,8 @@ The rules follow Orange's File widget:
   (``""`` in text columns); spaces around text values are dropped.
 
 A CSV file that starts with Orange's three header rows (names, types, flags)
-takes its types and roles from them (:mod:`.orange_header`). A CSV file
+takes its types and roles from them (:mod:`.orange_header`), and a Parquet file
+that Cloud Save Data wrote from its metadata. A CSV file
 whose first line holds only numbers has no header row, as in Orange: its
 columns are named ``Feature 1``, ``Feature 2``, ...
 ``ColumnSpec`` overrides in the request change a column's role (feature,
@@ -267,6 +268,7 @@ class _Loader:
         spec = self.specs.get(name)
         head = self.header.columns[index] if self.header else HeaderColumn()
         col = Column(index, name, ColumnRole.FEATURE, None, attributes=dict(head.attributes))
+        col.exact = self.header is not None and self.header.exact
         if spec is not None and spec.role:
             col.role = spec.role
         elif head.role:
@@ -512,9 +514,11 @@ class _Loader:
             self._file_progress(i, start, 0.0)(0.0, "Decompressing")
         with ParquetFile(file.read_from, file.gzip, self.tmp_dir, self.check_cancelled) as f:
             schema = f.schema
-            names = _unique_names(schema.names, keep_spaces=False)
+            header = f.header
+            names = _unique_names(schema.names, keep_spaces=header is not None)
             kinds = [arrow_kind(t) for t in schema.types]
             if i == 0:
+                self.header = header
                 self._set_columns(names, kinds)
                 matched = [(col, col.index) for col in self.wanted]
             else:

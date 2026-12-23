@@ -215,6 +215,11 @@ class TableInfo(BaseModel):
     #: (e.g. ``"transform: 4 columns"``), and the request's ``steps_key``.
     steps: list[str] = Field(default_factory=list)
     steps_key: str | None = None
+    #: Where the values came from at first: the ``source`` of the table at the start of
+    #: this one's parents. And all the steps since then, as in ``steps``; a table that
+    #: a job of another kind made has that kind, e.g. ``"job: kmeans"``.
+    origin: str = ""
+    history: list[str] = Field(default_factory=list)
     #: What the last step's recipe says about the result that only the data
     #: could tell (its ``messages``), for the widget to show, e.g. why a sample
     #: isn't stratified.
@@ -309,6 +314,9 @@ class StatsKind(str, Enum):
     #: Which text and categorical columns have a different value in each row
     #: (Cloud Melt's row identifiers).
     UNIQUE = "unique"
+    #: The missing values among the features, the targets and the metas (Cloud Data
+    #: Info).
+    MISSING = "missing"
 
 
 #: Curves that ``distribution`` can fit: those of Orange's Distributions

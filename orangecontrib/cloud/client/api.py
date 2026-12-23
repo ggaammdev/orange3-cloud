@@ -50,6 +50,7 @@ from orangecontrib.cloud.client.errors import (
     error_class,
 )
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
+from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState
 from orangecontrib.cloud.protocol.local_columns import LocalColumns
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
@@ -387,8 +388,7 @@ class CloudClient:
             "POST",
             "/tables",
             JobInfo,
-            content=request.model_dump_json(),
-            headers={"Content-Type": JSON_CONTENT_TYPE},
+            **_body(request),
         )
 
     def list_tables(self) -> list[TableInfo]:
@@ -446,6 +446,18 @@ class CloudClient:
         url = f"{API_PREFIX}/downloads/{download_id}"
         self._download(FileDownload(url, file, on_progress))
 
+    def export_table(self, table_id: str, request: ExportRequest) -> JobInfo:
+        """``POST /v1/tables/{id}/export``: start a job that writes all rows of a table
+        to a file for other programs. Its values: ``download_id``, ``size_bytes`` and
+        ``warnings``."""
+        return self._json("POST", f"/tables/{table_id}/export", JobInfo, **_body(request))
+
+    def send_file(self, download_id: str, request: SendFileRequest) -> JobInfo:
+        """``POST /v1/downloads/{id}/send``: start a job that sends a file that a job
+        wrote to storage. Its values: ``etags``, ``refused`` and ``rest``."""
+        url = f"/downloads/{download_id}/send"
+        return self._json("POST", url, JobInfo, **_body(request))
+
     def delete_download(self, download_id: str) -> DeleteResponse:
         """``DELETE /v1/downloads/{id}``."""
         return self._json("DELETE", f"/downloads/{download_id}", DeleteResponse)
@@ -498,8 +510,7 @@ class CloudClient:
             f"/tables/{table_id}/stats",
             # Fitting some curves (e.g. beta) to millions of rows takes minutes.
             timeout=STATS_TIMEOUT,
-            content=request.model_dump_json(),
-            headers={"Content-Type": JSON_CONTENT_TYPE},
+            **_body(request),
         )
 
     # Jobs
@@ -665,6 +676,14 @@ class _RetryStatus(CloudError):
 
     def __init__(self, error: CloudError):
         super().__init__(error.code, error.message, error.remote_traceback, error.status_code)
+
+
+def _body(request: BaseModel) -> dict[str, Any]:
+    """The arguments for a request whose body is a model as JSON."""
+    return {
+        "content": request.model_dump_json(),
+        "headers": {"Content-Type": JSON_CONTENT_TYPE},
+    }
 
 
 def _pickle_part(name: str, data: bytes) -> tuple:

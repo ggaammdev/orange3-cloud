@@ -22,6 +22,14 @@ from orangecontrib.cloud.protocol.errors import (
     ErrorCode,
     ErrorResponse,
 )
+from orangecontrib.cloud.protocol.exports import (
+    SESSION_UNIT,
+    ExportFormat,
+    ExportRequest,
+    FilePart,
+    SendFileRequest,
+    UploadSession,
+)
 from orangecontrib.cloud.protocol.jobs import (
     JobInfo,
     JobKind,
@@ -79,6 +87,8 @@ TABLE = TableInfo(
     peak_load_memory_bytes=400_000_000,
     source="gs://bucket/higgs.csv.gz",
     format=TableFormat.CSV,
+    origin="gs://bucket/higgs.csv.gz",
+    history=["transform: 4 columns", "job: kmeans"],
     created_at=NOW,
 )
 REGION = Region(group=2, bounds=[(0, 1.5, 3), (-1, -2, 0.25)])
@@ -97,6 +107,9 @@ ERROR = ErrorResponse(
 )
 
 # One example per model in protocol/.
+PART = FilePart(url="https://bucket/file?partNumber=1", offset=0, length=5, with_md5=True)
+SESSION = UploadSession(url="https://storage/upload?upload_id=1", stop=2 * SESSION_UNIT)
+
 EXAMPLES: list[BaseModel] = [
     ERROR,
     InstallFailure(name="foo", version="1.0", error="no wheel"),
@@ -133,6 +146,11 @@ EXAMPLES: list[BaseModel] = [
         columns=[ColumnSpec(name="id", role=ColumnRole.SKIP)],
     ),
     TableFileRequest(upload_id="u-1", name="iris", content_key="0123abcd"),
+    ExportRequest(format=ExportFormat.TAB, gzip=True, type_annotations=False),
+    PART,
+    SESSION,
+    SendFileRequest(parts=[PART]),
+    SendFileRequest(session=SESSION),
     TABLE,
     TableList(tables=[TABLE]),
     DomainParams(complete=True),

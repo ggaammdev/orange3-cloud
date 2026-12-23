@@ -38,10 +38,17 @@ from typing import Any, BinaryIO, TypeVar
 
 from orangecontrib.cloud.client.providers.aws_account import aws_error, error_code
 from orangecontrib.cloud.client.providers.aws_vm import TAG
-from orangecontrib.cloud.client.providers.base import ProviderError, StoredFile, UploadProgress
+from orangecontrib.cloud.client.providers.base import (
+    ProviderError,
+    StatusCallback,
+    StorageMissingError,
+    StoredFile,
+    UploadProgress,
+)
 from orangecontrib.cloud.client.providers.uploads import (
     RETRY_DELAYS,
     UPLOAD_FOLDER,
+    ConditionError,
     TransientError,
     UploadSessions,
     object_name,
@@ -54,9 +61,11 @@ __all__ = [
     "LINK_SECONDS",
     "PUBLIC_ACCESS_BLOCK",
     "NotFoundError",
+    "S3Object",
     "S3Storage",
     "UploadGoneError",
     "bucket_request",
+    "iso_time",
     "new_bucket_name",
     "parse_s3_uri",
     "part_size",
@@ -103,6 +112,7 @@ LIFECYCLE = {
 }
 
 _NOT_FOUND = {"NoSuchBucket", "NoSuchKey", "NoSuchTagSet", "NotFound", "404"}
+_CONDITION = {"PreconditionFailed", "ConditionalRequestConflict"}
 _TRANSIENT = {"RequestTimeout", "SlowDown", "InternalError", "ServiceUnavailable"}
 
 
@@ -169,7 +179,7 @@ def _region_of(reply: dict[str, Any]) -> str:
     return reply.get("BucketRegion") or headers.get("x-amz-bucket-region", "")
 
 
-def _iso(value: Any) -> str:
+def iso_time(value: Any) -> str:
     """A time from ``boto3`` as ISO 8601 text."""
     return value.isoformat(timespec="seconds") if hasattr(value, "isoformat") else str(value or "")
 
@@ -217,7 +227,7 @@ class S3Storage:
     # ------------------------------------------------------------------
     # Calls
 
-    def _call(self, region: str | None, operation: str, what: str, **kwargs: Any) -> Any:
+    def call(self, region: str | None, operation: str, what: str, **kwargs: Any) -> Any:
         """``operation`` of the S3 client in ``region`` (default: the
         machine's), with its errors as :class:`ProviderError`."""
         from botocore import exceptions as boto
@@ -239,13 +249,15 @@ class S3Storage:
             return NotFoundError(f"Couldn't {what}: it doesn't exist.")
         if code == "NoSuchUpload":
             return UploadGoneError(f"Couldn't {what}: the upload is gone.")
+        if code in _CONDITION:
+            return ConditionError(f"Couldn't {what}: the file there isn't the expected one.")
         if code in _TRANSIENT or (status or 0) >= 500:
             return TransientError(f"AWS couldn't {what} just now.")
         if code == "403":  # HEAD requests have no error code
             return ProviderError(f'Couldn\'t {what}: the profile "{self.profile}" may not.')
         return aws_error(exc, what, self.profile)
 
-    def _retry(self, call: Callable[[], T]) -> T:
+    def retry(self, call: Callable[[], T]) -> T:
         """``call()``, retried after broken connections."""
         return with_retries(call, self.retry_delays, "AWS")
 
@@ -259,7 +271,7 @@ class S3Storage:
         listed: list[dict[str, Any]] = []
         kwargs: dict[str, Any] = {"Prefix": BUCKET_PREFIX, "MaxBuckets": 1000}
         while True:
-            reply = self._call(None, "list_buckets", "list the storage buckets", **kwargs)
+            reply = self.call(None, "list_buckets", "list the storage buckets", **kwargs)
             listed += reply.get("Buckets", [])
             if not reply.get("ContinuationToken"):
                 break
@@ -274,7 +286,7 @@ class S3Storage:
     def _tagged(self, bucket: str) -> bool:
         """Whether the bucket has the add-on's tag."""
         try:
-            reply = self._call(
+            reply = self.call(
                 self.bucket_region(bucket),
                 "get_bucket_tagging",
                 "read the bucket's tags",
@@ -284,6 +296,25 @@ class S3Storage:
             return False
         return {"Key": TAG, "Value": "true"} in reply.get("TagSet", [])
 
+    def ready_bucket(
+        self, create: str | None = None, on_status: StatusCallback | None = None
+    ) -> str:
+        """The add-on's bucket. Without one, raises :class:`StorageMissingError` until
+        ``create`` is the name that the user agreed to create."""
+        bucket = self.find_bucket()
+        if bucket is not None:
+            return bucket
+        if not create:
+            name = new_bucket_name()
+            raise StorageMissingError(
+                "Files go to a storage bucket in your AWS account, and there is none yet. "
+                f"Create the bucket {name} in {self.region}?",
+                name,
+            )
+        if on_status is not None:
+            on_status(f"Creating the bucket {create}")
+        return self.create_bucket(create)
+
     def create_bucket(self, name: str) -> str:
         """Create the bucket ``name`` in the machine's region: tagged, all
         public access blocked, and the parts of unfinished uploads deleted
@@ -291,16 +322,16 @@ class S3Storage:
         if not name.startswith(BUCKET_PREFIX):
             raise ProviderError(f"The bucket name {name} isn't one of the add-on's.")
         what = "create the storage bucket"
-        self._call(None, "create_bucket", what, **bucket_request(name, self.region))
+        self.call(None, "create_bucket", what, **bucket_request(name, self.region))
         self._regions[name] = self.region
-        self._call(
+        self.call(
             None,
             "put_public_access_block",
             what,
             Bucket=name,
             PublicAccessBlockConfiguration=PUBLIC_ACCESS_BLOCK,
         )
-        self._call(
+        self.call(
             None,
             "put_bucket_lifecycle_configuration",
             what,
@@ -316,7 +347,7 @@ class S3Storage:
             from botocore.exceptions import ClientError
 
             try:
-                reply = self._call(None, "head_bucket", f"find the bucket {bucket}", Bucket=bucket)
+                reply = self.call(None, "head_bucket", f"find the bucket {bucket}", Bucket=bucket)
             except ProviderError as exc:
                 cause = exc.__cause__
                 reply = cause.response if isinstance(cause, ClientError) else {}
@@ -325,7 +356,8 @@ class S3Storage:
             self._regions[bucket] = _region_of(reply) or self.region
         return self._regions[bucket]
 
-    def _object(self, uri: str) -> S3Object:
+    def locate(self, uri: str) -> S3Object:
+        """The ``s3://`` file ``uri`` and its bucket's region."""
         bucket, key = parse_s3_uri(uri)
         return S3Object(self.bucket_region(bucket), bucket, key)
 
@@ -338,7 +370,7 @@ class S3Storage:
         objects: list[dict[str, Any]] = []
         kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": UPLOAD_FOLDER}
         while True:
-            reply = self._call(region, "list_objects_v2", "list the uploaded files", **kwargs)
+            reply = self.call(region, "list_objects_v2", "list the uploaded files", **kwargs)
             objects += reply.get("Contents", [])
             if not reply.get("IsTruncated"):
                 break
@@ -348,7 +380,7 @@ class S3Storage:
                 uri=f"s3://{bucket}/{o['Key']}",
                 name=o["Key"].rsplit("/", 1)[-1],
                 size_bytes=int(o.get("Size", 0)),
-                updated=_iso(o.get("LastModified")),
+                updated=iso_time(o.get("LastModified")),
             )
             for o in objects
         ]
@@ -357,8 +389,8 @@ class S3Storage:
     def delete(self, uris: Sequence[str]) -> None:
         """Delete uploaded files (files already gone are skipped)."""
         for uri in uris:
-            target = self._object(uri)
-            self._call(
+            target = self.locate(uri)
+            self.call(
                 target.region, "delete_object", "delete the file", Bucket=target.bucket,
                 Key=target.key,
             )  # fmt: skip
@@ -367,18 +399,18 @@ class S3Storage:
     def head(self, uri: str) -> dict[str, Any]:
         """The metadata of the ``s3://`` file ``uri``, read with the user's
         credentials; raises :class:`ProviderError` if they can't read it."""
-        target = self._object(uri)
-        return self._call(
+        target = self.locate(uri)
+        return self.call(
             target.region, "head_object", f"read {uri}", Bucket=target.bucket, Key=target.key
         )
 
     def read_head(self, uri: str, length: int) -> tuple[int, bytes]:
         """``(size, first length bytes)`` of the ``s3://`` file ``uri``."""
-        target = self._object(uri)
+        target = self.locate(uri)
         size = int(self.head(uri).get("ContentLength", 0))
         if not length or not size:
             return size, b""
-        reply = self._call(
+        reply = self.call(
             target.region, "get_object", f"read {uri}", Bucket=target.bucket, Key=target.key,
             Range=f"bytes=0-{length - 1}",
         )  # fmt: skip
@@ -389,9 +421,9 @@ class S3Storage:
         signed with the user's credentials for :data:`LINK_SECONDS` (or until
         temporary credentials end). Raises :class:`ProviderError` if the
         user can't read the file."""
-        target = self._object(uri)
+        target = self.locate(uri)
         self.head(uri)
-        return self._call(
+        return self.call(
             target.region,
             "generate_presigned_url",
             f"sign a link to {uri}",
@@ -436,9 +468,9 @@ class S3Storage:
         """A small file, in one request."""
         report(0, size)
         data = f.read()
-        self._retry(
+        self.retry(
             partial(
-                self._call, target.region, "put_object", "upload the file", Bucket=target.bucket,
+                self.call, target.region, "put_object", "upload the file", Bucket=target.bucket,
                 Key=target.key, Body=data, ChecksumAlgorithm=CHECKSUM,
             )
         )  # fmt: skip
@@ -457,7 +489,7 @@ class S3Storage:
             f.seek((number - 1) * part)
             send = partial(self._upload_part, target, upload_id, number, f.read(part))
             try:
-                done[number] = self._retry(send)
+                done[number] = self.retry(send)
             except UploadGoneError:
                 self.sessions.drop(target.uri)
                 raise ProviderError(
@@ -475,7 +507,7 @@ class S3Storage:
         upload_id = self.sessions.get(target.uri, size, mtime)
         if upload_id is not None:
             try:
-                parts = self._retry(partial(self._list_parts, target, upload_id))
+                parts = self.retry(partial(self._list_parts, target, upload_id))
             except UploadGoneError:
                 log.info("The upload of %s is gone; starting again", target.uri)
             else:
@@ -483,9 +515,9 @@ class S3Storage:
                     log.info("Resuming the upload of %s after %s parts", target.uri, len(parts))
                     return upload_id, {p["PartNumber"]: _completed(p) for p in parts}
                 log.info("The parts of %s have another size; starting again", target.uri)
-        reply = self._retry(
+        reply = self.retry(
             partial(
-                self._call, target.region, "create_multipart_upload", "start the upload",
+                self.call, target.region, "create_multipart_upload", "start the upload",
                 Bucket=target.bucket, Key=target.key, ChecksumAlgorithm=CHECKSUM,
                 ContentType="application/octet-stream",
             )
@@ -497,7 +529,7 @@ class S3Storage:
         parts: list[dict[str, Any]] = []
         kwargs: dict[str, Any] = {"Bucket": target.bucket, "Key": target.key, "UploadId": upload_id}
         while True:
-            reply = self._call(target.region, "list_parts", "check the upload", **kwargs)
+            reply = self.call(target.region, "list_parts", "check the upload", **kwargs)
             parts += reply.get("Parts", [])
             if not reply.get("IsTruncated"):
                 return parts
@@ -506,7 +538,7 @@ class S3Storage:
     def _upload_part(
         self, target: S3Object, upload_id: str, number: int, data: bytes
     ) -> dict[str, Any]:
-        reply = self._call(
+        reply = self.call(
             target.region, "upload_part", "upload the file", Bucket=target.bucket,
             Key=target.key, UploadId=upload_id, PartNumber=number, Body=data,
             ChecksumAlgorithm=CHECKSUM,
@@ -519,9 +551,9 @@ class S3Storage:
         """Join the parts into the file."""
         parts = [done[n] for n in sorted(done)]
         try:
-            self._retry(
+            self.retry(
                 partial(
-                    self._call, target.region, "complete_multipart_upload", "finish the upload",
+                    self.call, target.region, "complete_multipart_upload", "finish the upload",
                     Bucket=target.bucket, Key=target.key, UploadId=upload_id,
                     MultipartUpload={"Parts": parts},
                 )

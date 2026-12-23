@@ -18,6 +18,7 @@ reads it back through a signed link; it runs only with
 import base64
 import contextlib
 import datetime
+import hashlib
 import http.server
 import itertools
 import os
@@ -86,9 +87,14 @@ class FakeClient:
         self.s3, self.region = s3, region
 
     def generate_presigned_url(self, ClientMethod, Params, ExpiresIn):
-        assert ClientMethod == "get_object" and ExpiresIn == 3600
         bucket = self.s3.buckets[Params["Bucket"]]
         assert bucket["region"] == self.region  # signed for the bucket's region
+        if ClientMethod == "upload_part":
+            assert ExpiresIn == 900
+            query = f"uploadId={Params['UploadId']}&partNumber={Params['PartNumber']}"
+            path = f"{Params['Bucket']}/{Params['Key']}"
+            return f"{self.s3.web_url}/{path}?{query}&X-Amz-Signature=secret"
+        assert ClientMethod == "get_object" and ExpiresIn == 3600
         return f"{self.s3.web_url}/{Params['Bucket']}/{Params['Key']}?X-Amz-Signature=sig"
 
     def __getattr__(self, method):
@@ -113,6 +119,7 @@ class FakeS3:
     def __init__(self):
         self.buckets = {}  # name -> {"region", "tags", "objects": {key: bytes}, ...}
         self.uploads = {}  # upload ID -> {"bucket", "key", "parts": {number: bytes}}
+        self.metadata = {}  # key -> metadata
         self.calls, self.broken_calls, self.part_calls = [], set(), []
         self._ids = itertools.count(1)
         s3 = self
@@ -137,10 +144,27 @@ class FakeS3:
                 with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                     self.wfile.write(data)  # fsspec reads only the size of the first answer
 
+            def do_PUT(self):  # noqa: N802
+                query = parse_qs(urlsplit(self.path).query)
+                data = self.rfile.read(int(self.headers["Content-Length"]))
+                # A link is refused when it expired, and for headers it wasn't signed with.
+                refused = s3.expired_links > 0 or "Content-MD5" in self.headers
+                s3.expired_links -= refused
+                number = int(query["partNumber"][0])
+                if not refused:
+                    s3.uploads[query["uploadId"][0]]["parts"][number] = data
+                body = b"<Error><Code>AccessDenied</Code>secret</Error>" if refused else b""
+                self.send_response(403 if refused else 200)
+                self.send_header("ETag", f'"{hashlib.md5(data).hexdigest()}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def log_message(self, *args):
                 pass
 
         self.link_reads = []
+        self.expired_links = 0  #: refuse this many links for parts
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Links)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.web_url = f"http://127.0.0.1:{self.server.server_address[1]}"
@@ -220,7 +244,14 @@ class FakeS3:
         objects = self._bucket(region, Bucket, "HeadObject")["objects"]
         if Key not in objects:
             raise error("404", "HeadObject", 404)
-        return {"ContentLength": len(objects[Key])}
+        return {
+            "ContentLength": len(objects[Key]),
+            "ETag": self._etag(objects[Key]),
+            "Metadata": self.metadata.get(Key, {}),
+        }
+
+    def _etag(self, data):
+        return f'"{hashlib.md5(data).hexdigest()}"'
 
     def get_object(self, region, Bucket, Key, Range):
         data = self._bucket(region, Bucket, "GetObject")["objects"][Key]
@@ -247,10 +278,11 @@ class FakeS3:
 
     # Multipart uploads
 
-    def create_multipart_upload(self, region, Bucket, Key, ChecksumAlgorithm, ContentType):
+    def create_multipart_upload(self, region, Bucket, Key, ContentType, **options):
         self._bucket(region, Bucket, "CreateMultipartUpload")
         upload_id = f"upload-{next(self._ids)}"
-        self.uploads[upload_id] = {"bucket": Bucket, "key": Key, "parts": {}}
+        metadata = options.get("Metadata", {})
+        self.uploads[upload_id] = {"key": Key, "parts": {}, "metadata": metadata}
         return {"UploadId": upload_id}
 
     def _upload(self, upload_id, operation):
@@ -274,14 +306,28 @@ class FakeS3:
         ]
         return {"Parts": listed, "IsTruncated": False}
 
-    def complete_multipart_upload(self, region, Bucket, Key, UploadId, MultipartUpload):
+    def abort_multipart_upload(self, region, Bucket, Key, UploadId):
+        self._upload(UploadId, "AbortMultipartUpload")
+        del self.uploads[UploadId]
+
+    def complete_multipart_upload(
+        self, region, Bucket, Key, UploadId, MultipartUpload, **conditions
+    ):
+        IfNoneMatch, IfMatch = (conditions.get(name) for name in ("IfNoneMatch", "IfMatch"))
+        there = self.buckets[Bucket]["objects"].get(Key)
+        if (IfNoneMatch and there is not None) or (
+            IfMatch and (there is None or IfMatch != self._etag(there))
+        ):
+            raise error("PreconditionFailed", "CompleteMultipartUpload", 412)
         upload = self._upload(UploadId, "CompleteMultipartUpload")
         parts = upload["parts"]
         listed = MultipartUpload["Parts"]
         assert [p["PartNumber"] for p in listed] == sorted(parts)
-        assert all(p["ChecksumCRC32"] == crc32(parts[p["PartNumber"]]) for p in listed)
+        if not (IfNoneMatch or IfMatch):
+            assert all(p["ChecksumCRC32"] == crc32(parts[p["PartNumber"]]) for p in listed)
         data = b"".join(parts[n] for n in sorted(parts))
         self._store(self._bucket(region, Bucket, "CompleteMultipartUpload"), Key, data)
+        self.metadata[Key] = upload["metadata"]
         del self.uploads[UploadId]
         return {"ETag": '"done"'}
 
@@ -447,6 +493,9 @@ class S3Machine(SharedMachineProvider):
     def stage_file(self, handle, path, **kwargs):
         return self.aws.stage_file(None, path, **kwargs)
 
+    def saving(self, handle):
+        return self.aws.saving(None)
+
     def machine_location(self, location, handle=None):
         return self.aws.machine_location(location)
 
@@ -460,7 +509,9 @@ class S3Machine(SharedMachineProvider):
         self.aws.delete_stored_files(uris)
 
 
-class TestCloudFileOnAws(base.WidgetTest):
+class AwsWidgetTest(base.WidgetTest):
+    """A widget with the shared test machine, whose files are on a fake S3."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -503,6 +554,8 @@ class TestCloudFileOnAws(base.WidgetTest):
             QApplication.processEvents()
             time.sleep(0.02)
 
+
+class TestCloudFileOnAws(AwsWidgetTest):
     def load(self, w):
         assert w.load() or w.task is not None
         self.wait_until_finished(w, timeout=60000)

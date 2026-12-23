@@ -2,7 +2,8 @@
 
 Parquet needs random access, so a ``.parquet.gz`` file is decompressed to the
 disk first; the loader copies an ``http(s)://`` file to the disk before it
-gets here.
+gets here. Parquet has no roles and no lists of categories, but files that Cloud Save
+Data wrote have them in their metadata (:attr:`ParquetFile.header`).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from collections.abc import Callable
 import pyarrow as pa
 
 from orangecontrib.cloud.server.columns import Column
+from orangecontrib.cloud.server.orange_header import OrangeHeader, read_columns_metadata
 from orangecontrib.cloud.server.sources import is_remote, local_path, open_stream, remote_options
 
 __all__ = ["ParquetFile"]
@@ -88,6 +90,11 @@ class ParquetFile:
     def schema(self) -> pa.Schema:
         """The file's columns and their Arrow types."""
         return self._file.schema_arrow
+
+    @property
+    def header(self) -> OrangeHeader | None:
+        """What the add-on wrote about the columns, if it wrote the file."""
+        return read_columns_metadata(self.schema.metadata, self.schema.names)
 
     def read(
         self,

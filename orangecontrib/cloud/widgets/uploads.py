@@ -1,6 +1,6 @@
 """What the widgets that send data from this computer share (Cloud File and
 Cloud Upload): the file's way to the machine, and its storage in the user's
-cloud account.
+cloud account. Cloud Save Data saves to the same storage.
 
 A local machine gets a file directly. On a cloud it goes to the provider's
 storage, e.g. the project's bucket, which is created after the user agrees
@@ -93,6 +93,12 @@ class FileTarget:
 class OWCloudUploadingWidget(OWCloudBaseWidget, openclass=True):
     """Base class of the widgets that send data from this computer."""
 
+    #: What the question before the storage is created says about its files.
+    storage_question = (
+        "The files you load from this computer are kept there for later sessions, until you "
+        "delete them (Uploaded files…). Storage costs a little per GB and month."
+    )
+
     def __init__(self):
         super().__init__()
         #: The last file sent straight to the machine (:attr:`FileTarget.sent`).
@@ -157,9 +163,7 @@ class OWCloudUploadingWidget(OWCloudBaseWidget, openclass=True):
         answer = QMessageBox.question(
             self,
             "Storage for uploaded files",
-            message + "\n\nThe files you load from this computer are kept there for later "
-            "sessions, until you delete them (Uploaded files…). Storage costs a little "
-            "per GB and month.",
+            f"{message}\n\n{self.storage_question}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )

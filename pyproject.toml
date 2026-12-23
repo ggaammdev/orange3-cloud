@@ -25,7 +25,7 @@ dependencies = [
     "azure-mgmt-resource>=26",  # 26 moved the subscriptions to a package of their own
     "azure-mgmt-resource-subscriptions",
     "azure-storage-blob",
-    "boto3[crt]",  # crt: profiles signed in with "aws login"
+    "boto3[crt]>=1.36",  # crt: profiles signed in with "aws login"; 1.36: conditional writes
     "cryptography",
     "google-auth",
     "google-cloud-compute",

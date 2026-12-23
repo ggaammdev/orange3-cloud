@@ -75,6 +75,7 @@ from orangecontrib.cloud.client.providers.azure_network import (
     ensure_security_group,
     ensure_shared,
 )
+from orangecontrib.cloud.client.providers.azure_saving import AzurePlaces
 from orangecontrib.cloud.client.providers.azure_storage import (
     AzureStorage,
     MakeBlobService,
@@ -482,6 +483,10 @@ class AzureProvider(ClusterProvider):
                 raise ProviderError(f"{uri} isn't in the storage account of the add-on.")
         if uris:
             self._storage_of(None).delete(uris)
+
+    def saving(self, handle: MachineHandle) -> AzurePlaces:
+        """The places in Blob Storage where the user can save files."""
+        return AzurePlaces(self._storage_of(handle))
 
     def storage_examples(self) -> list[str]:
         """An ``az://`` location, for the user."""

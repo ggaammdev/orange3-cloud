@@ -531,6 +531,16 @@ class JobManager:
             else:
                 job.finish(JobState.FAILED, self._dask_error(exc))
 
+    def _add_history(self, info: TableInfo, kind: str) -> None:
+        """Where a new table comes from, kept with it: its parents may go."""
+        parent = self.tables.get(info.parent_id or "")
+        info.origin = info.source
+        if info.parent_id is not None:
+            info.history = info.steps or [f"job: {kind}"]
+        if parent is not None:
+            info.origin = parent.origin
+            info.history = [*parent.history, *info.history]
+
     def _finish_ok(self, job: _Job, payload: dict) -> None:
         worker = payload.get("worker")
         try:
@@ -547,6 +557,7 @@ class JobManager:
             job.finish(JobState.FAILED, _error_model(ErrorCode.JOB_FAILED, message, exc))
             return
         for info in result.tables.values():
+            self._add_history(info, job.kind)
             self.tables[info.id] = info
             if worker:
                 self._holder[info.id] = worker

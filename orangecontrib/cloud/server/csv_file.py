@@ -12,6 +12,7 @@ with that column as text (:class:`ReadAsText`).
 from __future__ import annotations
 
 import csv
+import io
 import re
 from collections.abc import Callable
 from typing import Any
@@ -118,6 +119,7 @@ class CsvFile:
         self.delimiter = ","
         self.header: OrangeHeader | None = None  #: Orange's header rows, if any
         self.header_names: list[str] | None = None  #: generated names: no header row
+        self.name_lines = 1  #: lines of the row with the names, if there is no other
         self.size: int | None = None
 
     # The start of the file
@@ -135,6 +137,9 @@ class CsvFile:
         self.header = read_header(text, self.delimiter)
         if self.header is None:
             self.header_names = _generated_names(line, self.delimiter)
+            rows = csv.reader(io.StringIO(text, newline=""), delimiter=self.delimiter)
+            next(rows, None)
+            self.name_lines = max(1, rows.line_num)
 
     def _head(self) -> str:
         """The first lines of the file: enough for Orange's header rows,
@@ -161,24 +166,24 @@ class CsvFile:
         """``ReadOptions`` that skip Orange's header rows, if the file has
         them, or that name the columns of a file without a header row."""
         if self.header is not None:
-            return {"column_names": self.header.names, "skip_rows": HEADER_ROWS}
+            return {"column_names": self.header.names, "skip_rows": self.header.lines}
         if self.header_names is not None:
             return {"column_names": self.header_names}
         return {}
 
     @property
     def header_rows(self) -> int:
-        """Rows before the data."""
+        """Lines before the data."""
         if self.header is not None:
-            return HEADER_ROWS
-        return 0 if self.header_names is not None else 1
+            return self.header.lines
+        return 0 if self.header_names is not None else self.name_lines
 
     def infer_schema(self) -> pa.Schema:
         """Column names and types inferred from the start of the file (call
         :meth:`sniff` first); also sets ``size``."""
         import pyarrow.csv as pv
 
-        parse = pv.ParseOptions(delimiter=self.delimiter)
+        parse = pv.ParseOptions(delimiter=self.delimiter, newlines_in_values=True)
         convert = pv.ConvertOptions(null_values=self.null_values, strings_can_be_null=True)
         stream, raw, self.size = open_stream(self.read_from, self.gzip)
         try:
@@ -240,7 +245,9 @@ class CsvFile:
             column_names=names,
             skip_rows=self.header_rows,
         )
-        parse = pv.ParseOptions(delimiter=self.delimiter)
+        # Without newlines_in_values, a text of several lines breaks the load when it is
+        # where the file is cut into blocks; with it, reading takes a little longer.
+        parse = pv.ParseOptions(delimiter=self.delimiter, newlines_in_values=True)
         convert = pv.ConvertOptions(
             null_values=self.null_values,
             strings_can_be_null=True,

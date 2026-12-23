@@ -69,6 +69,7 @@ from orangecontrib.cloud.client.providers.base import (
 from orangecontrib.cloud.client.providers.uploads import (
     RETRY_DELAYS,
     UPLOAD_FOLDER,
+    ConditionError,
     TransientError,
     UploadSessions,
     object_name,
@@ -87,7 +88,9 @@ __all__ = [
     "NotFoundError",
     "RoleMissingError",
     "account_body",
+    "UploadGoneError",
     "blob_service",
+    "block_id",
     "block_size",
     "is_addon_file",
     "new_account_name",
@@ -139,6 +142,8 @@ SESSIONS_FILE = "azure-uploads.json"
 _ACCOUNT_NAME = re.compile(r"[a-z0-9]{3,24}")
 _CONTAINER_NAME = re.compile(r"[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,62}")
 _TRANSIENT = {"ServerBusy", "OperationTimedOut", "InternalError"}
+#: What a write says when the blob isn't the one that it was to replace.
+_CONDITION = {"ConditionNotMet", "BlobAlreadyExists", "TargetConditionNotMet"}
 _NO_ROLE = {"AuthorizationPermissionMismatch", "AuthorizationFailure"}
 
 
@@ -260,11 +265,14 @@ def _error(exc: Exception, what: str, account: str) -> ProviderError:
     from azure.core import exceptions as azure
 
     status = getattr(exc, "status_code", None) or 0
-    code = str(getattr(exc, "error_code", "") or "")
+    code = getattr(exc, "error_code", None) or ""
+    code = str(getattr(code, "value", code))  # the library has an enum for most of them
     if isinstance(exc, (azure.ServiceRequestError, azure.ServiceResponseError)):
         return TransientError(f"Couldn't reach Azure to {what}.")
     if isinstance(exc, azure.ResourceNotFoundError) or status == 404:
         return NotFoundError(f"Couldn't {what}: it doesn't exist.")
+    if code in _CONDITION:
+        return ConditionError(f"Couldn't {what}: the file there isn't the expected one.")
     if code in _TRANSIENT or status >= 500:
         return TransientError(f"Azure couldn't {what} just now.")
     if code == "InvalidBlockList":
@@ -288,7 +296,7 @@ def _part_length(number: int, part: int, size: int) -> int:
     return min(part, size - (number - 1) * part)
 
 
-def _block_id(session: str, number: int) -> str:
+def block_id(session: str, number: int) -> str:
     """The ID of block ``number`` of an upload (the same length for all)."""
     return f"{session}-{number:06d}"
 
@@ -345,10 +353,11 @@ class AzureStorage:
             self._services[account] = self._make_blob_service(self.arm.credential, account)
         return self._services[account]
 
-    def _blob(self, target: AzBlob) -> Any:
+    def blob(self, target: AzBlob) -> Any:
+        """The Azure library's ``BlobClient`` of ``target``."""
         return self._service(target.account).get_blob_client(target.container, target.name)
 
-    def _call(self, what: str, account: str, call: Callable[[], T]) -> T:
+    def call(self, what: str, account: str, call: Callable[[], T]) -> T:
         """``call()`` (a blob call), with its errors as :class:`ProviderError`."""
         from azure.core.exceptions import AzureError
 
@@ -357,9 +366,9 @@ class AzureStorage:
         except AzureError as exc:
             raise _error(exc, what, account) from exc
 
-    def _retry(self, what: str, account: str, call: Callable[[], T]) -> T:
+    def retry(self, what: str, account: str, call: Callable[[], T]) -> T:
         """``call()``, retried after broken connections."""
-        return with_retries(partial(self._call, what, account, call), self.retry_delays, "Azure")
+        return with_retries(partial(self.call, what, account, call), self.retry_delays, "Azure")
 
     # ------------------------------------------------------------------
     # The storage account
@@ -532,13 +541,23 @@ class AzureStorage:
             report()
             time.sleep(self.role_poll)
 
+    def wait_for_role(self, target: AzBlob, on_status: StatusCallback | None = None) -> None:
+        """Wait until the user's role on the account of ``target`` applies, if the
+        add-on assigned it just now. ``on_status`` may raise to stop."""
+        self._once_role_applies(
+            target.account,
+            partial(self._uploaded, target, 0),
+            lambda: None,
+            on_status or (lambda text: None),
+        )
+
     # ------------------------------------------------------------------
     # Files
 
     def files(self, account: str) -> list[StoredFile]:
         """The uploaded files, newest first."""
         container = self._service(account).get_container_client(CONTAINER)
-        blobs = self._call(
+        blobs = self.call(
             "list the uploaded files",
             account,
             lambda: list(container.list_blobs(name_starts_with=UPLOAD_FOLDER)),
@@ -559,7 +578,7 @@ class AzureStorage:
         for uri in uris:
             target = parse_az_uri(uri)
             with contextlib.suppress(NotFoundError):  # gone already
-                self._call("delete the file", target.account, self._blob(target).delete_blob)
+                self.call("delete the file", target.account, self.blob(target).delete_blob)
             self.sessions.drop(uri)
 
     def head(self, uri: str, **options: Any) -> Any:
@@ -567,8 +586,8 @@ class AzureStorage:
         credentials; raises :class:`ProviderError` if they can't read it.
         ``options`` go to the Azure library's call (e.g. ``retry_total``)."""
         target = parse_az_uri(uri)
-        blob = self._blob(target)
-        return self._call(
+        blob = self.blob(target)
+        return self.call(
             f"read {uri}", target.account, partial(blob.get_blob_properties, **options)
         )
 
@@ -578,8 +597,8 @@ class AzureStorage:
         size = int(self.head(uri).size or 0)
         if not length or not size:
             return size, b""
-        blob = self._blob(target)
-        return size, self._call(
+        blob = self.blob(target)
+        return size, self.call(
             f"read {uri}",
             target.account,
             lambda: blob.download_blob(offset=0, length=min(length, size)).readall(),
@@ -598,21 +617,21 @@ class AzureStorage:
             target.account,
             target.container,
             target.name,
-            user_delegation_key=self._delegation_key(target.account, now),
+            user_delegation_key=self.delegation_key(target.account, now),
             permission=BlobSasPermissions(read=True),
             start=now - CLOCK_SKEW,
             expiry=now + datetime.timedelta(seconds=LINK_SECONDS),
             protocol="https",
         )
-        return f"{self._blob(target).url}?{sas}"
+        return f"{self.blob(target).url}?{sas}"
 
-    def _delegation_key(self, account: str, now: datetime.datetime) -> Any:
+    def delegation_key(self, account: str, now: datetime.datetime) -> Any:
         """The account's user delegation key, kept while it outlives a new link."""
         key, expiry = self._keys.get(account, (None, now))
         if key is None or expiry - now < datetime.timedelta(seconds=2 * LINK_SECONDS):
             expiry = now + datetime.timedelta(seconds=KEY_SECONDS)
             service = self._service(account)
-            key = self._call(
+            key = self.call(
                 f"get a key to sign links to the storage account {account}",
                 account,
                 lambda: service.get_user_delegation_key(now - CLOCK_SKEW, expiry),
@@ -665,8 +684,8 @@ class AzureStorage:
     def _put(self, f: BinaryIO, target: AzBlob, size: int, report: UploadProgress) -> None:
         """A small file, in one request."""
         report(0, size)
-        data, blob = f.read(), self._blob(target)
-        self._retry(
+        data, blob = f.read(), self.blob(target)
+        self.retry(
             "upload the file",
             target.account,
             partial(blob.upload_blob, data, overwrite=True, validate_content=True),
@@ -680,7 +699,7 @@ class AzureStorage:
         part = block_size(size, self.block_bytes)
         count = -(-size // part)
         session, done = self._resume(target, file, part)
-        blob = self._blob(target)
+        blob = self.blob(target)
         for number in range(1, count + 1):
             if number in done:
                 continue
@@ -688,9 +707,9 @@ class AzureStorage:
             f.seek((number - 1) * part)
             data = f.read(part)
             stage = partial(
-                blob.stage_block, _block_id(session, number), data, len(data), validate_content=True
+                blob.stage_block, block_id(session, number), data, len(data), validate_content=True
             )
-            self._retry("upload the file", target.account, stage)
+            self.retry("upload the file", target.account, stage)
             done.add(number)
         self._commit(target, session, count, size)
         self.sessions.drop(target.uri)
@@ -704,9 +723,9 @@ class AzureStorage:
             session = secrets.token_hex(4)
             self.sessions.put(target.uri, size, mtime, session)
             return session, set()
-        blob = self._blob(target)
+        blob = self.blob(target)
         try:
-            _, uncommitted = self._retry(
+            _, uncommitted = self.retry(
                 "check the upload", target.account, partial(blob.get_block_list, "uncommitted")
             )
         except NotFoundError:  # no blocks (any more)
@@ -724,15 +743,15 @@ class AzureStorage:
         """Join the blocks into the blob."""
         from azure.storage.blob import BlobBlock, ContentSettings
 
-        blocks = [BlobBlock(_block_id(session, n)) for n in range(1, count + 1)]
-        blob = self._blob(target)
+        blocks = [BlobBlock(block_id(session, n)) for n in range(1, count + 1)]
+        blob = self.blob(target)
         commit = partial(
             blob.commit_block_list,
             blocks,
             content_settings=ContentSettings(content_type="application/octet-stream"),
         )
         try:
-            self._retry("finish the upload", target.account, commit)
+            self.retry("finish the upload", target.account, commit)
         except UploadGoneError:
             self.sessions.drop(target.uri)
             if not self._uploaded(target, size):

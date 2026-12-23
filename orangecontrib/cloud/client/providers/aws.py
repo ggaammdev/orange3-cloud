@@ -64,10 +64,10 @@ from typing import Any
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.providers import aws_account, aws_prices
 from orangecontrib.cloud.client.providers.aws_ec2 import BotoClients, Ec2, NotFoundError
+from orangecontrib.cloud.client.providers.aws_saving import S3Places
 from orangecontrib.cloud.client.providers.aws_storage import (
     BUCKET_PREFIX,
     S3Storage,
-    new_bucket_name,
     parse_s3_uri,
 )
 from orangecontrib.cloud.client.providers.aws_vm import (
@@ -96,7 +96,6 @@ from orangecontrib.cloud.client.providers.base import (
     MachineStatus,
     ProviderError,
     StatusCallback,
-    StorageMissingError,
     StoredFile,
     UploadProgress,
     addon_version,
@@ -446,20 +445,9 @@ class AWSProvider(ClusterProvider):
         already) and return its ``s3://`` URI. Without a bucket, raises
         :class:`StorageMissingError` until ``create_bucket`` names it."""
         storage = self._storage_of(handle)
-        bucket = storage.find_bucket()
-        if bucket is None:
-            if not create_bucket:
-                name = new_bucket_name()
-                raise StorageMissingError(
-                    "Files from this computer go to a storage bucket in your AWS account, "
-                    f"and there is none yet. Create the bucket {name} in {storage.region}?",
-                    name,
-                )
-            if on_status is not None:
-                on_status(f"Creating the bucket {create_bucket}")
-            bucket = storage.create_bucket(create_bucket)
-            if on_status is not None:
-                on_status(f"Uploading the file to {self.label} storage")
+        bucket = storage.ready_bucket(create_bucket, on_status)
+        if create_bucket and on_status is not None:
+            on_status(f"Uploading the file to {self.label} storage")
         return storage.upload(bucket, path, on_progress)
 
     def machine_location(self, location: str, handle: MachineHandle | None = None) -> str:
@@ -488,6 +476,10 @@ class AWSProvider(ClusterProvider):
                 raise ProviderError(f"{uri} isn't in the bucket of the add-on.")
         if uris:
             self._storage_of(None).delete(uris)
+
+    def saving(self, handle: MachineHandle) -> S3Places:
+        """The places in S3 where the user can save files."""
+        return S3Places(self._storage_of(handle))
 
     # ------------------------------------------------------------------
     # Helpers

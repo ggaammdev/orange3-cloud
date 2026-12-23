@@ -68,6 +68,8 @@ class Column:
     #: The role comes from the file's header, so Orange's rules apply: a
     #: class column of text is categorical only if it has few values.
     file_role: bool = False
+    #: Spaces around texts belong to them (the add-on wrote the file).
+    exact: bool = False
 
     def reset(self, kind: str) -> None:
         """Start reading the column's values again, as ``kind``."""
@@ -108,7 +110,7 @@ class Column:
         elif self.kind == TIME:
             self._times(arr, out)
         elif self.is_string:
-            return text_values(arr)
+            return text_values(arr, self.exact)
         elif not self._codes(arr, out):
             self.is_string = True
             return None
@@ -142,10 +144,8 @@ class Column:
         t = arr.type
         if pa.types.is_timestamp(t) or pa.types.is_date64(t):
             unit = "ms" if pa.types.is_date64(t) else t.unit
-            # Nanoseconds since 1970 are beyond float64's exact integers;
-            # the rounding is far below a microsecond.
-            raw = arr.cast(pa.int64()).cast(pa.float64(), safe=False)
-            np.divide(pc.fill_null(raw, np.nan).to_numpy(), _TIME_UNITS[unit], out=out)
+            raw = pc.fill_null(arr.cast(pa.int64()), 0).to_numpy()
+            _seconds(raw, unit, arr.is_null().to_numpy(zero_copy_only=False), out)
             self.have_date = True
         elif pa.types.is_date32(t):
             raw = pc.fill_null(arr.cast(pa.int32()).cast(pa.float64()), np.nan).to_numpy()
@@ -157,15 +157,10 @@ class Column:
             np.divide(raw, _TIME_UNITS[t.unit], out=out)
             self.have_time = True
             return
-        else:  # text the user wants as dates
-            import pandas as pd
-
-            stamps = pd.to_datetime(
-                pd.Series(text_values(arr)).replace("", None), errors="coerce", utc=True,
-                format="mixed",
-            )  # fmt: skip
-            epoch = pd.Timestamp(0, tz="UTC")
-            out[:] = (stamps - epoch).dt.total_seconds().to_numpy(dtype=np.float64)
+        else:  # text that is dates
+            values = _parsed_times(text_values(arr))
+            unit = np.datetime_data(values.dtype)[0]
+            _seconds(values.astype(np.int64), unit, np.isnat(values), out)
             self.have_date = True
         if not self.have_time:
             self.have_time = bool(np.any(np.fmod(out[~np.isnan(out)], 86400.0) != 0))
@@ -178,7 +173,8 @@ class Column:
         dictionary = arr.dictionary
         if not pa.types.is_string(dictionary.type):
             dictionary = dictionary.cast(pa.string())
-        dictionary = pc.utf8_trim_whitespace(dictionary)  # as Orange's reader
+        if not self.exact:
+            dictionary = pc.utf8_trim_whitespace(dictionary)  # as Orange's reader
         lookup = np.empty(len(dictionary) + 1)
         lookup[-1] = np.nan  # index -1: missing
         for k, value in enumerate(dictionary.to_pylist()):
@@ -203,9 +199,31 @@ class Column:
         return values[index]
 
 
-def text_values(arr: pa.Array) -> np.ndarray:
-    """Text values as an object array, with ``""`` for missing values."""
+def _seconds(raw: np.ndarray, unit: str, missing: np.ndarray, out: np.ndarray) -> None:
+    """Times since 1970 as whole numbers of a unit, to seconds. Nanoseconds are beyond
+    float64's exact integers, so the whole seconds and the rest are converted apart."""
+    per_second = int(_TIME_UNITS[unit])
+    np.add(raw // per_second, raw % per_second / per_second, out=out)
+    out[missing] = np.nan
+
+
+def _parsed_times(texts: np.ndarray) -> np.ndarray:
+    """Texts as NumPy's times (UTC); NaT for those that are none."""
+    try:  # Pandas 2 reads no times before 1677 or after 2262
+        times = pa.array(np.where(texts == "", None, texts), pa.string())
+        return times.cast(pa.timestamp("us")).to_numpy(zero_copy_only=False)
+    except pa.ArrowInvalid:  # other formats, or some that are none
+        import pandas as pd
+
+        texts = pd.Series(texts).replace("", None)
+        times = pd.to_datetime(texts, errors="coerce", utc=True, format="mixed")
+        return times.dt.tz_localize(None).to_numpy()
+
+
+def text_values(arr: pa.Array, exact: bool = False) -> np.ndarray:
+    """Text values as an object array, with ``""`` for missing values. Spaces around
+    values are dropped, as by Orange's reader, unless they are ``exact``."""
     if not (pa.types.is_string(arr.type) or pa.types.is_large_string(arr.type)):
         arr = arr.cast(pa.string())
-    # Spaces around values are dropped, as by Orange's reader.
-    return pc.fill_null(pc.utf8_trim_whitespace(arr), "").to_numpy(zero_copy_only=False)
+    values = arr if exact else pc.utf8_trim_whitespace(arr)
+    return pc.fill_null(values, "").to_numpy(zero_copy_only=False)

@@ -28,6 +28,8 @@ from typing import BinaryIO, TypeVar
 
 from orangecontrib.cloud.client.providers.base import (
     ProviderError,
+    StatusCallback,
+    StorageMissingError,
     StoredFile,
     UploadProgress,
 )
@@ -136,6 +138,25 @@ class ProjectStorage:
         labelled = [b for b in buckets if (b.get("labels") or {}).get(LABEL) == "true"]
         found = sorted(labelled or buckets, key=lambda b: b.get("timeCreated", ""))
         return found[0]["name"] if found else None
+
+    def ready_bucket(
+        self, region: str, create: str | None = None, on_status: StatusCallback | None = None
+    ) -> str:
+        """The project's bucket. Without one, raises :class:`StorageMissingError` until
+        ``create`` is the name that the user agreed to create (in ``region``)."""
+        bucket = self.find_bucket()
+        if bucket is not None:
+            return bucket
+        if not create:
+            name = new_bucket_name(self.project)
+            raise StorageMissingError(
+                f"Files go to a storage bucket in project {self.project}, and there is none "
+                f"yet. Create the bucket {name}?",
+                name,
+            )
+        if on_status is not None:
+            on_status(f"Creating the bucket {create}")
+        return self.create_bucket(create, region)
 
     def create_bucket(self, name: str, location: str) -> str:
         """Create the bucket ``name`` in ``location`` (a region); returns its name."""

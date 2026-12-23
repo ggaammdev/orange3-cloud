@@ -33,7 +33,7 @@ These steps learn their settings (means, cut points, components) from the data. 
 ## Show nothing on cloud data: use a Cloud widget
 
 - **Data Table**: shows the empty placeholder row. Use Cloud Data Table, which selects rows as Orange's does.
-- **Data Info**: shows the real row count in the name, but "1 row" as the size. Use Cloud Data Table.
+- **Data Info**: shows the real row count in the name, but "1 row" as the size. Use Cloud Data Info, which counts all rows, and also shows the table's memory, its source and the steps that led to it.
 - **Column Statistics** (Feature Statistics in older versions): all values missing. Use Cloud Feature Statistics.
 - **Distributions**: "does not have any defined values". Use Cloud Distributions, whose selected bars give Selected Data and Data as in Orange.
 - **Box Plot**: empty. Use Cloud Box Plot, whose selected boxes give Selected Data and Data as in Orange.
@@ -90,11 +90,11 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Impute**: learns from the empty row and gives it as local data, or "Imputation failed". Use Cloud Impute, which has Impute's methods, for all columns and for single ones, and learns from all rows.
 - **Melt**: melts the empty row and gives local data without rows. Use Cloud Melt, which has Melt's options and melts all rows.
 - **Transpose**: turns the empty row into the only column of a local table. Use Cloud Transpose, which has Transpose's options and turns all rows, up to 20,000 of them.
-- **Create Instance**: gives local data.
+- **Create Instance**: has no values to start from, because all are missing in the empty row, and gives local data. Use Cloud Create Instance, which starts from the median or most frequent value of all rows and adds the row to the cloud table.
 - **Split**: for a text column, gives the unchanged table without a message: it takes the new columns from the empty row, which has no text. For a categorical column, its step is refused. Use Cloud Split, which has Split's options and finds the values on all rows.
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or put Cloud Download before it: the script then gets all rows as an ordinary table, which has to fit in your computer's memory. Cloud Upload sends its result to the machine.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.
-- **Save Data**: saves only the empty placeholder row. With Cloud Download before it, it saves all rows.
+- **Save Data**: saves only the empty placeholder row. Use Cloud Save Data, which writes all rows on the machine as `.tab`, CSV or Parquet, to your cloud's storage or your computer. For Orange's other formats (Excel, Pickle), put Cloud Download before Save Data.
 - **Violin Plot, Line Plot, Bar Plot, Heat Map, Mosaic Display, Sieve Diagram, Linear Projection, FreeViz, Radviz, Venn Diagram, Silhouette Plot**: show nothing or an error.
 - **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis, Self-Organizing Map**: compute on the empty row: an error, or nothing useful.
 - **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering and Cloud MDS take Cloud Distances' output.

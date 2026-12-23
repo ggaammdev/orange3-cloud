@@ -1,5 +1,6 @@
 """The files uploaded to the provider's storage (e.g. the Google Cloud
-project's bucket), where the user can delete them.
+project's bucket), and those that Cloud Save Data saved there, where the user can
+delete them.
 
 The calls run in a background thread, which hands their results to the
 dialog in the GUI thread through :func:`~orangecontrib.cloud.gui.relay.
@@ -28,6 +29,7 @@ from AnyQt.QtWidgets import (
 )
 
 from orangecontrib.cloud.client.providers.base import ClusterProvider, MachineHandle, StoredFile
+from orangecontrib.cloud.client.providers.saving import SAVED_FOLDER
 from orangecontrib.cloud.gui.relay import receiver
 
 __all__ = ["UploadedFilesDialog"]
@@ -43,6 +45,11 @@ def format_bytes(n: float) -> str:
             break
         n /= 1024
     return f"{int(n)} bytes" if unit == "bytes" else f"{n:.1f} {unit}"
+
+
+def _is_saved(uri: str) -> bool:
+    """Whether Cloud Save Data saved this file, which no workflow uploads again."""
+    return f"/{SAVED_FOLDER}" in uri
 
 
 class UploadedFilesDialog(QDialog):
@@ -122,7 +129,8 @@ class UploadedFilesDialog(QDialog):
         self.list.clear()
         for f in self.files:
             date = f.updated[:16].replace("T", " ")
-            item = QListWidgetItem(f"{f.name}  ({format_bytes(f.size_bytes)}, {date})")
+            saved = ", saved with Cloud Save Data" if _is_saved(f.uri) else ""
+            item = QListWidgetItem(f"{f.name}  ({format_bytes(f.size_bytes)}, {date}{saved})")
             item.setToolTip(f.uri)
             item.setData(Qt.ItemDataRole.UserRole, f.uri)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -131,8 +139,8 @@ class UploadedFilesDialog(QDialog):
         total = sum(f.size_bytes for f in self.files)
         self.label.setText(
             f"{len(self.files)} file{'s' if len(self.files) != 1 else ''} "
-            f"({format_bytes(total)}) uploaded from this computer, kept for later sessions. "
-            "Check the ones to delete."
+            f"({format_bytes(total)}) uploaded from this computer or saved with Cloud Save Data, "
+            "kept for later sessions. Check the ones to delete."
             if self.files
             else "No files are uploaded."
         )
@@ -155,12 +163,15 @@ class UploadedFilesDialog(QDialog):
 
     def confirm_delete(self, names: list[str]) -> bool:
         """Ask the user before deleting (tests replace it)."""
+        note = "Workflows that use uploaded files upload them again."
+        if any(_is_saved(uri) for uri in self.checked_uris()):
+            note += " Files saved with Cloud Save Data are gone."
         answer = QMessageBox.question(
             self,
             "Delete uploaded files",
             f"Delete these files from {self.provider.label} storage?\n\n"
             + "\n".join(f"• {name}" for name in names)
-            + "\n\nThey can't be restored. Workflows that use them upload them again.",
+            + f"\n\nThey can't be restored. {note}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

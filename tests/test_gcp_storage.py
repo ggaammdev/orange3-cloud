@@ -17,6 +17,7 @@ import os
 import shutil
 import tempfile
 import time
+import zlib
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,7 @@ from orangecontrib.cloud.client.providers.gcp_storage_api import (
     TransientError,
     UploadExpiredError,
 )
-from orangecontrib.cloud.client.providers.uploads import UploadSessions, object_name
+from orangecontrib.cloud.client.providers.uploads import ConditionError, UploadSessions, object_name
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
 from orangecontrib.cloud.data.estimate import estimate_stored
 from orangecontrib.cloud.data.local_table import prepare
@@ -92,7 +93,15 @@ class FakeStorage(StorageApi):
         self._bucket(bucket)["policy"] = copy.deepcopy(policy)
 
     def _meta(self, name, data):
-        return {"name": name, "size": str(len(data)), "updated": "2026-11-19T11:00:00Z"}
+        generation = str(zlib.crc32(data) + 1)
+        updated = "2026-11-19T11:00:00Z"
+        return {"name": name, "size": str(len(data)), "updated": updated, "generation": generation}
+
+    def _check(self, bucket, name, generation):
+        there = self._bucket(bucket)["objects"].get(name)
+        found = 0 if there is None else int(self._meta(name, there)["generation"])
+        if generation is not None and generation != found:
+            raise ConditionError("not the expected one")
 
     def get_object(self, bucket, name):
         objects = self._bucket(bucket)["objects"]
@@ -112,10 +121,17 @@ class FakeStorage(StorageApi):
         self.get_object(bucket, name)
         return self._bucket(bucket)["objects"][name][:length]
 
-    def start_upload(self, bucket, name, size):
+    def start_upload(self, bucket, name, size, generation=None):
+        self._check(bucket, name, generation)
         url = f"https://upload.example/{len(self.sessions) + len(self.chunk_calls)}"
-        self.sessions[url] = {"bucket": bucket, "name": name, "size": size, "data": bytearray()}
+        self.sessions[url] = {
+            "bucket": bucket, "name": name, "size": size, "data": bytearray(),
+            "generation": generation,
+        }  # fmt: skip
         return url
+
+    def cancel_upload(self, session_url):
+        self.sessions.pop(session_url, None)
 
     def _state(self, url):
         if url not in self.sessions:
@@ -123,6 +139,7 @@ class FakeStorage(StorageApi):
         session = self.sessions[url]
         if len(session["data"]) < session["size"]:
             return len(session["data"])
+        self._check(session["bucket"], session["name"], session["generation"])
         objects = self._bucket(session["bucket"])["objects"]
         objects[session["name"]] = bytes(session["data"])
         return self._meta(session["name"], session["data"])

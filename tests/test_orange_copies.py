@@ -40,6 +40,8 @@ _IMPUTE = "Orange.widgets.data.owimpute"
 _IMPUTERS = "Orange.preprocess.impute"
 _MELT = "Orange.widgets.data.owmelt"
 _TRANSPOSE = "Orange.widgets.data.owtranspose"
+_CREATE_INSTANCE = "Orange.widgets.data.owcreateinstance"
+_WRITER = "Orange.data.io_base:_FileWriter"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
@@ -216,6 +218,31 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudimpute.py: OWCloudImpute": {
         f"{_IMPUTE}:OWImpute": "29986d043fa10140",
+    },
+    "protocol/recipes/instance.py: CreatedInstance and WithInstance": {
+        f"{_CREATE_INSTANCE}:OWCreateInstance._create_data_from_values": "496e00372c88b02d",
+        f"{_CREATE_INSTANCE}:OWCreateInstance._append_to_data": "e8cc549bda820cdb",
+    },
+    "widgets/owcloudcreateinstance.py: OWCloudCreateInstance and its model": {
+        f"{_CREATE_INSTANCE}:VariableItemModel": "d987a78c448c7acb",
+        f"{_CREATE_INSTANCE}:VariableDelegate": "3ff896b7dd9ef56a",
+        f"{_CREATE_INSTANCE}:ContinuousVariableEditor": "71b1d0dad21f95ea",
+        f"{_CREATE_INSTANCE}:OWCreateInstance": "cdcd2f72153dfb83",
+    },
+    "widgets/owclouddatainfo.py: OWCloudDataInfo and its functions": {
+        "Orange.widgets.data.owdatainfo:OWDataInfo": "364dc2e266419864",
+    },
+    "widgets/owcloudsavedata.py: OWCloudSaveData, server/table_writer.py: write_table": {
+        "Orange.widgets.data.owsave:OWSave": "97049795f2caee1b",
+        "Orange.widgets.utils.save.owsavebase:OWSaveBase": "a9c552b402b1be6b",
+        f"{_WRITER}.write_data": "4b863e6e1f7f0c58",
+        f"{_WRITER}.formatter": "116bc3e447bb88d7",
+    },
+    "server/orange_header.py: header_rows": {
+        f"{_WRITER}.header_names": "4fc1eca276640f36",
+        f"{_WRITER}.header_types": "3aa6a354374b3020",
+        f"{_WRITER}.header_flags": "adab6cae1011066f",
+        "Orange.data.io_base:Flags": "1fec669d1400ab31",
     },
     "widgets/owclouddiscretize.py: OWCloudDiscretize": {
         f"{_DISCRETIZE}:OWDiscretize": "593f564d5874458a",

@@ -100,7 +100,9 @@ CLOUD_VERSIONS = {
     "SQL Table": "Cloud Upload",
     "Paint Data": "Cloud Upload",
     "Python Script": "Cloud Download",
-    "Save Data": "Cloud Download",
+    "Data Info": "Cloud Data Info",
+    "Create Instance": "Cloud Create Instance",
+    "Save Data": "Cloud Save Data",
 }
 
 
@@ -177,6 +179,8 @@ def test_doc_points_to_cloud_widgets():
         owcloudcategories,
         owcloudconcatenate,
         owcloudcreateclass,
+        owcloudcreateinstance,
+        owclouddatainfo,
         owclouddatasampler,
         owclouddiscretize,
         owclouddownload,
@@ -188,6 +192,7 @@ def test_doc_points_to_cloud_widgets():
         owcloudpurgedomain,
         owcloudrandomize,
         owcloudrank,
+        owcloudsavedata,
         owcloudselectbydataindex,
         owcloudsplit,
         owcloudtranspose,
@@ -219,6 +224,9 @@ def test_doc_points_to_cloud_widgets():
             owcloudsplit,
             owcloudupload,
             owclouddownload,
+            owclouddatainfo,
+            owcloudcreateinstance,
+            owcloudsavedata,
         )
         for name in module.__all__
         if name.startswith("OW")

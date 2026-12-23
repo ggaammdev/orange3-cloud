@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Create Instance</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Create Instance</h1>
+<p class="summary">Makes a row from values that you set, starting from the typical values of all rows, and adds it to the cloud table, as Orange's Create Instance does.</p>
+<p><img src="images/cloud-create-instance.png" alt="Cloud Create Instance with the medians of all rows"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+<li><b>Reference</b>: data with the same columns, as a cloud table or from this computer, for the <b>Input</b> button</li>
+</ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Data</b>: the cloud table with the new row at its end, or only the row</li>
+<li><b>Instance</b>: only the row, as a cloud table</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Create Instance, with the same options and results:</p>
+<ul>
+<li>The list has a line for each column. A numeric column starts from its median and a categorical one from its most frequent value, both of all rows; texts start empty. Change them with the sliders, menus and fields. A column whose values are all missing isn't in the list, and is missing in the new row too.</li>
+<li><b>Median</b>, <b>Mean</b> and <b>Random</b> set all columns that are shown: random values are between the smallest and the largest value. <b>Input</b> takes the values of the Reference: of its only row, or the means and most frequent values if it has several. Right-click a line to set one column, and type into <b>Filter...</b> to show some columns only.</li>
+<li><b>Append this instance to input data</b>: the Data output has all rows and the new one, and a new column, "Source ID", says which one it is. A table that has this column from another Cloud Create Instance or Create Instance keeps the one column.</li>
+</ul>
+<p>The values are saved with the workflow. The machine makes the row when another widget needs it.</p>
+<h2>What would the model say?</h2>
+<p>Connect <b>Instance</b> to the Data input of <a href="cloud-predictions.html">Cloud Predictions</a>, with a model from Cloud Learner. When you change a value, the prediction follows.</p>
+<p>The new row has an identity of its own, the same in both outputs, so <a href="cloud-select-by-data-index.html">Cloud Select by Data Index</a> finds it again.</p>
+<h2>Where it differs from Orange's Create Instance</h2>
+<ul>
+<li>The row alone always has an output of its own.</li>
+<li>A numeric column whose values are close together (such as 0.0000001 and 0.0000005) gets more decimals than Orange shows for it. Orange's widget rounds them all to the same number.</li>
+<li>A column with infinite values can be edited too.</li>
+</ul>
+</body>
+</html>

@@ -13,6 +13,7 @@ OPERATION_MODULES = (
     "derive",
     "distances",
     "evaluate",
+    "exports",
     "hclust",
     "kmeans",
     "learn",

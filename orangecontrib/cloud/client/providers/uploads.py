@@ -25,8 +25,10 @@ from orangecontrib.cloud.client.providers.base import ProviderError, state_dir, 
 __all__ = [
     "RETRY_DELAYS",
     "UPLOAD_FOLDER",
+    "ConditionError",
     "TransientError",
     "UploadSessions",
+    "keep_out_of_log",
     "object_name",
     "with_retries",
 ]
@@ -44,6 +46,16 @@ class TransientError(ProviderError):
     """The connection broke or the cloud was briefly unavailable: try again."""
 
 
+class ConditionError(ProviderError):
+    """The file at a place isn't the one that a write was to replace."""
+
+
+def keep_out_of_log(logger: str, mark: str) -> None:
+    """Drop the messages with ``mark`` of another library's logger. At the debug level,
+    some log what makes a link with which anyone can write a file."""
+    logging.getLogger(logger).addFilter(lambda record: mark not in record.getMessage())
+
+
 def object_name(path: str | os.PathLike, size: int, mtime_ns: int) -> str:
     """The bucket's name for a local file: the same file (path, size and
     modification time) always gets the same name."""
@@ -57,11 +69,13 @@ def with_retries(
     delays: Sequence[float],
     cloud: str,
     check: Callable[[], T] | None = None,
+    advice: str = "Load again to continue where it stopped.",
 ) -> T:
     """``call()``, retried after a broken connection (:class:`TransientError`)
     after each of ``delays`` seconds; with ``check``, each retry asks it
     first (e.g. how much of an upload arrived). If the connection doesn't
-    come back, raises :class:`ProviderError` that names ``cloud``."""
+    come back, raises :class:`ProviderError` that names ``cloud`` and gives the
+    ``advice``."""
     for delay in (*delays, None):
         try:
             return call()
@@ -69,7 +83,7 @@ def with_retries(
             if delay is None:
                 raise ProviderError(
                     f"The upload stopped: the connection to {cloud} broke and didn't "
-                    "come back. Load again to continue where it stopped."
+                    f"come back. {advice}"
                 ) from exc
             log.info("%s Retrying in %s s.", exc, delay)
         time.sleep(delay)

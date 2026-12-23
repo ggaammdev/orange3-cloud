@@ -112,6 +112,8 @@ Files stay in the storage account, so loading the same file in a later session d
 
 The machine has no access to your storage of its own. For each load, the add-on signs a read-only link to the file with your sign-in, valid for an hour, and the machine copies the file to its disk through it before reading it. So files in your own storage accounts load the same way, as `az://<storage account>/<container>/<path>`, as long as your sign-in may read them (for example with "Storage Blob Data Reader" on the account). Files at `https://` URLs are loaded by the machine directly. Reading a storage account in the machine's region costs nothing; from another region, Azure charges for the transfer.
 
+Cloud Save Data saves files in the same storage account, or at another `az://` place that your sign-in may write to (with "Storage Blob Data Contributor" on the account or container). It works the same way: the machine sends the file through links that the add-on signs with your sign-in, for this one file, write only and for 15 minutes.
+
 ## 9. Stop, and check that nothing is left
 
 - **Stop machine** in any Cloud widget, or **Stop** in Cloud settings, deallocates the machine, deletes its role, deletes the VM with its disk, network interface and public IP address, and deletes the network security group when no other machine is left. The resource group, the virtual network and the storage account stay for next time; the first two cost nothing.

@@ -64,7 +64,6 @@ from orangecontrib.cloud.client.providers.base import (
     MachineStatus,
     ProviderError,
     StatusCallback,
-    StorageMissingError,
     StoredFile,
     UploadProgress,
     addon_version,
@@ -84,10 +83,10 @@ from orangecontrib.cloud.client.providers.gcp_compute import (
     NotFoundError,
 )
 from orangecontrib.cloud.client.providers.gcp_prices import load_prices
+from orangecontrib.cloud.client.providers.gcp_saving import GcsPlaces
 from orangecontrib.cloud.client.providers.gcp_storage import (
     BUCKET_PREFIX,
     ProjectStorage,
-    new_bucket_name,
     parse_gs_uri,
     read_object_head,
 )
@@ -451,20 +450,9 @@ class OwnGCPProvider(ClusterProvider):
         :class:`StorageMissingError` until ``create_bucket`` names it."""
         project, zone, _ = self._where(handle)
         storage = self.storage(project)
-        bucket = storage.find_bucket()
-        if bucket is None:
-            if not create_bucket:
-                name = new_bucket_name(project)
-                raise StorageMissingError(
-                    f"Files from this computer go to a storage bucket in project {project}, "
-                    f"and there is none yet. Create the bucket {name}?",
-                    name,
-                )
-            if on_status is not None:
-                on_status(f"Creating the bucket {create_bucket}")
-            bucket = storage.create_bucket(create_bucket, zone.rsplit("-", 1)[0])
-            if on_status is not None:
-                on_status(f"Uploading the file to {self.label} storage")
+        bucket = storage.ready_bucket(_region(zone), create_bucket, on_status)
+        if create_bucket and on_status is not None:
+            on_status(f"Uploading the file to {self.label} storage")
         if self._readers.get(bucket) is None:
             account = self.api.default_service_account(project)
             storage.allow_reader(bucket, f"serviceAccount:{account}")
@@ -490,6 +478,11 @@ class OwnGCPProvider(ClusterProvider):
         if uris:
             bucket = parse_gs_uri(uris[0])[0]
             self.storage(bucket.removeprefix(BUCKET_PREFIX).rsplit("-", 1)[0]).delete(uris)
+
+    def saving(self, handle: MachineHandle) -> GcsPlaces:
+        """The places in Cloud Storage where the user can save files."""
+        project, zone, _ = self._where(handle)
+        return GcsPlaces(self.storage(project), _region(zone))
 
     # ------------------------------------------------------------------
     # Helpers

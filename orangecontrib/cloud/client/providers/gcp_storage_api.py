@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 from orangecontrib.cloud.client.providers.base import ProviderError
 from orangecontrib.cloud.client.providers.gcp_compute import NotFoundError
+from orangecontrib.cloud.client.providers.uploads import ConditionError, keep_out_of_log
 from orangecontrib.cloud.client.providers.uploads import TransientError as _Transient
 
 __all__ = [
@@ -27,6 +28,8 @@ __all__ = [
     "TransientError",
     "UploadExpiredError",
 ]
+
+keep_out_of_log("urllib3.connectionpool", "upload_id=")  # the address of an upload
 
 
 class TransientError(_Transient):
@@ -75,8 +78,15 @@ class StorageApi:
         """The object's first ``length`` bytes (or all, if shorter)."""
         raise NotImplementedError
 
-    def start_upload(self, bucket: str, name: str, size: int) -> str:
-        """Start a resumable upload of ``size`` bytes; returns its session URL."""
+    def start_upload(self, bucket: str, name: str, size: int, generation: int | None = None) -> str:
+        """Start a resumable upload of ``size`` bytes; returns its session URL. With
+        ``generation``, it (and :meth:`upload_chunk`, which finishes it) raises
+        :class:`~.uploads.ConditionError` unless the object that it replaces has this
+        generation (0: there is none)."""
+        raise NotImplementedError
+
+    def cancel_upload(self, session_url: str) -> None:
+        """End an unfinished upload; Google drops what it has of it."""
         raise NotImplementedError
 
     def upload_chunk(self, session_url: str, data: bytes, offset: int, size: int) -> int | dict:
@@ -103,7 +113,9 @@ class GoogleStorageApi(StorageApi):
         self.timeout = timeout
 
     def _send(self, method: str, url: str, what: str, **kwargs: Any) -> Any:
-        """The response; connection problems raise :class:`TransientError`."""
+        """The response; connection problems raise :class:`TransientError`. It leaves
+        out what caused it when ``url`` is an upload's session: that error names the
+        URL, with which anyone can write the file."""
         from google.auth import exceptions as auth
         from requests import RequestException
 
@@ -120,7 +132,7 @@ class GoogleStorageApi(StorageApi):
         except (auth.TransportError, RequestException) as exc:
             raise TransientError(
                 f"Couldn't reach Google Cloud to {what}. Check the connection."
-            ) from exc
+            ) from (None if "upload_id=" in url else exc)
 
     @staticmethod
     def _error(response: Any, what: str, project: str) -> ProviderError:
@@ -128,6 +140,8 @@ class GoogleStorageApi(StorageApi):
 
         if response.status_code == 404:
             return NotFoundError(f"Couldn't {what}: not found.")
+        if response.status_code == 412:
+            return ConditionError(f"Couldn't {what}: the file there isn't the expected one.")
         if response.status_code == 429 or response.status_code >= 500:
             return TransientError(f"Google Cloud couldn't {what} just now; trying again.")
         return _http_error(response, what, project)
@@ -184,13 +198,16 @@ class GoogleStorageApi(StorageApi):
             raise self._error(response, what, "")
         return response.content[:length]
 
-    def start_upload(self, bucket: str, name: str, size: int) -> str:
+    def start_upload(self, bucket: str, name: str, size: int, generation: int | None = None) -> str:
         what = "start the upload"
+        params = {"uploadType": "resumable", "name": name}
+        if generation is not None:
+            params["ifGenerationMatch"] = str(generation)
         response = self._send(
             "POST",
             f"{self.UPLOAD}/b/{bucket}/o",
             what,
-            params={"uploadType": "resumable", "name": name},
+            params=params,
             headers={
                 "X-Upload-Content-Type": "application/octet-stream",
                 "X-Upload-Content-Length": str(size),
@@ -200,6 +217,13 @@ class GoogleStorageApi(StorageApi):
         if not response.ok or "Location" not in response.headers:
             raise self._error(response, what, "")
         return response.headers["Location"]
+
+    def cancel_upload(self, session_url: str) -> None:
+        what = "end the upload"
+        response = self._send("DELETE", session_url, what)
+        # 499: it ended; 404, 410 and, after a condition that failed, 412: it had already.
+        if response.status_code not in (404, 410, 412, 499) and not response.ok:
+            raise self._error(response, what, "")
 
     def _upload_state(self, response: Any, what: str) -> int | dict:
         if response.status_code == 308:

@@ -59,6 +59,8 @@ class JobKind(str, Enum):
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
     WRITE_TABLE_FILE = "write_table_file"  #: a whole table, to download
+    EXPORT_TABLE = "export_table"  #: a table as a file for other programs
+    SEND_FILE = "send_file"  #: a file that a job wrote, to storage
     DERIVE = "derive"
 
 

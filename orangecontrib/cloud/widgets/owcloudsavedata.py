@@ -1,0 +1,485 @@
+"""Cloud Save Data: the machine writes a cloud table to a file, in the add-on's
+storage, at another place in that cloud's storage, or on this computer.
+
+Its counterpart in Orange is Save Data, whose options it has. What differs:
+
+* The machine writes and sends the file (:mod:`.save_targets`), so a table that is too
+  large for this computer can be saved.
+* Orange asks before it replaces a file when the user chooses the file, and never
+  again. This widget asks whenever the file at the place isn't the one that it saved
+  itself, also after the workflow was opened again.
+* Opening a workflow never saves anything: "Autosave" is off then.
+
+The workflow keeps the file's name, address or path. The links that let the machine
+write to storage are made for each save, and only the worker thread has them.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import replace
+from datetime import datetime
+from functools import partial
+from pathlib import Path
+
+from AnyQt.QtCore import Qt, QTimer
+from AnyQt.QtWidgets import QFileDialog, QLabel, QLineEdit, QMessageBox, QSizePolicy
+from Orange.data import Table
+from Orange.widgets import gui
+from Orange.widgets.settings import Setting
+from Orange.widgets.utils.widgetpreview import WidgetPreview
+from Orange.widgets.widget import Input, Msg
+
+from orangecontrib.cloud.client.providers.base import MachineHandle, StoredFile
+from orangecontrib.cloud.data.estimate import format_bytes
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
+from orangecontrib.cloud.gui import downloads
+from orangecontrib.cloud.protocol.exports import ExportFormat, ExportRequest
+from orangecontrib.cloud.protocol.machine import InfoResponse
+from orangecontrib.cloud.widgets.base import machine_label
+from orangecontrib.cloud.widgets.save_targets import (
+    Destination,
+    FileExists,
+    Saved,
+    SaveRequest,
+    TooLarge,
+    Written,
+    discard,
+    local_file,
+    name_problem,
+    place_problem,
+    save_table,
+    with_extension,
+)
+from orangecontrib.cloud.widgets.uploads import NeedsStorage, OWCloudUploadingWidget
+
+__all__ = ["OWCloudSaveData"]
+
+#: The formats, as Orange's Save Data names them.
+FORMATS = (
+    (ExportFormat.TAB, "Tab-separated values (*.tab)"),
+    (ExportFormat.CSV, "Comma-separated values (*.csv)"),
+    (ExportFormat.PARQUET, "Parquet (*.parquet)"),
+)
+
+
+class OWCloudSaveData(OWCloudUploadingWidget):
+    """Save a cloud table as a file, in cloud storage or on this computer."""
+
+    name = "Cloud Save Data"
+    description = "Save all rows of a cloud table as a file, in cloud storage or on this computer."
+    icon = "icons/CloudSaveData.svg"
+    priority = 21
+    keywords = "cloud save data, export, write, csv, tab, parquet, gzip"
+    want_main_area = False
+    resizing_enabled = False
+    storage_question = (
+        "The files that you save there, and those that you load from this computer, stay "
+        "until you delete them (Uploaded files…). Storage costs a little per GB and month."
+    )
+
+    class Inputs:
+        data = Input("Data", Table, doc="A cloud table.")
+
+    class Error(OWCloudUploadingWidget.Error):
+        local_data = Msg(LOCAL_DATA)
+        no_place = Msg("{}")
+        no_storage = Msg("{}")
+
+    class Warning(OWCloudUploadingWidget.Warning):
+        not_replaced = Msg("Not saved: {} is there already. Click Save to replace it.")
+        lost = Msg("{}")
+
+    class Information(OWCloudUploadingWidget.Information):
+        auto_save_off = Msg(
+            "Autosave was on in this workflow. Opening a workflow saves nothing, so it is off "
+            "now. Turn it on again to save new data."
+        )
+        too_large = Msg("Not saved: the file has {}. Click Save to bring it to this computer.")
+        not_saved = Msg("The file wasn't saved.")
+
+    destination: int = Setting(int(Destination.STORAGE))
+    file_format: int = Setting(0)
+    compress: bool = Setting(False)
+    add_type_annotations: bool = Setting(True)
+    auto_save: bool = Setting(False, schema_only=True)
+    #: The file's name in the add-on's storage, its address in the cloud's storage and
+    #: its path on this computer.
+    file_name: str = Setting("", schema_only=True)
+    place: str = Setting("", schema_only=True)
+    local_path: str = Setting("", schema_only=True)
+
+    def __init__(self):
+        super().__init__()
+        self.data: RemoteTable | None = None
+        #: The last save of the input.
+        self.saved: Saved | None = None
+        #: The files that may be replaced: those that this widget saved, or that the
+        #: user agreed to replace, and their versions then.
+        self._known: dict[str, str] = {}
+        #: New data came while there was no machine, with "Autosave" on.
+        self._auto_save_waits = False
+
+        box = gui.vBox(self.controlArea, "Save to")
+        self.places = gui.radioButtons(box, self, "destination", callback=self._show_state)
+        self.storage_button = gui.appendRadioButton(self.places, "The add-on's storage")
+        self.name_edit = self._line_edit("The table's name", self._name_edited)
+        self.place_button = gui.appendRadioButton(self.places, "Another place in the storage")
+        self.place_edit = self._line_edit("", self._place_edited)
+        gui.appendRadioButton(self.places, "This computer")
+        row = gui.hBox(gui.indentedBox(self.places))
+        self.path_edit = QLineEdit(readOnly=True, placeholderText="No file chosen")
+        row.layout().addWidget(self.path_edit)
+        self.path_button = gui.button(
+            row, self, "Choose…", callback=self.choose_path, autoDefault=False
+        )
+
+        box = gui.vBox(self.controlArea, "Format")
+        gui.comboBox(
+            box, self, "file_format", items=[label for _, label in FORMATS],
+            callback=self._format_changed,
+        )  # fmt: skip
+        gui.checkBox(box, self, "compress", "Compress (.gz)", callback=self._format_changed)
+        self.annotations_box = gui.checkBox(
+            box, self, "add_type_annotations", "Add type annotations to header",
+            callback=self._show_state,
+            tooltip="Two more rows below the names, with each column's type and role, from which "
+            "Orange and Cloud File read the columns as they are here.",
+        )  # fmt: skip
+
+        box = gui.vBox(self.controlArea, "Table")
+        self.info_label = QLabel()
+        self.info_label.setWordWrap(True)
+        self.info_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.info_label.setMinimumWidth(400)
+        self.info_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.layout().addWidget(self.info_label)
+        gui.checkBox(
+            box, self, "auto_save", "Autosave when receiving new data",
+            callback=self.Information.auto_save_off.clear,
+        )  # fmt: skip
+        row = gui.hBox(box)
+        self.save_button = gui.button(
+            row, self, "Save", callback=self._button_clicked, autoDefault=False
+        )
+        self.add_files_button(row)
+
+        if self.auto_save:
+            self.auto_save = False
+            self.Information.auto_save_off()
+        self._show_state()
+
+    def _line_edit(self, placeholder: str, callback) -> QLineEdit:
+        edit = QLineEdit(placeholderText=placeholder)
+        edit.editingFinished.connect(callback)
+        gui.indentedBox(self.places).layout().addWidget(edit)
+        return edit
+
+    # ------------------------------------------------------------------
+    # Input
+
+    @Inputs.data
+    def set_data(self, data: Table | None) -> None:
+        """Receive the Data input."""
+        self.cancel()
+        self._clear_messages()
+        self.saved, self._auto_save_waits = None, False
+        local = data is not None and not is_cloud_table(data)
+        self.Error.local_data(shown=local)
+        self.data = None if local else data
+        if self.data is not None and self.auto_save:
+            self._auto_save_waits = not self._start(clicked=False)
+        self._show_state()
+
+    def on_cloud_connected(self) -> None:
+        if self._auto_save_waits and self.data is not None:
+            self._auto_save_waits = not self._start(clicked=False)
+        self._show_state()
+
+    def _on_session_disconnected(self) -> None:
+        super()._on_session_disconnected()
+        self._show_state()
+
+    def _clear_messages(self) -> None:
+        self._clear_cloud_messages()
+        self.Error.clear()
+        self.Warning.clear()
+        self.Information.too_large.clear()
+        self.Information.not_saved.clear()
+
+    # ------------------------------------------------------------------
+    # The file
+
+    def export_request(self) -> ExportRequest:
+        """The file's format."""
+        return ExportRequest(
+            format=FORMATS[self.file_format][0],
+            gzip=self.compress,
+            type_annotations=self.add_type_annotations,
+        )
+
+    def current_destination(self) -> Destination:
+        """Where the file goes: a machine without storage can only save here."""
+        if self.storage_provider() is None:
+            return Destination.COMPUTER
+        return Destination(self.destination)
+
+    def _default_name(self) -> str:
+        """The table's name, as a file's name."""
+        name = self.data.ref.name if self.data is not None else ""
+        name = "".join("-" if c in '/\\:*?"<>|' or ord(c) < 32 else c for c in name)
+        return name.strip(" .")[:80] or "table"
+
+    def target(self) -> str:
+        """The file's name, address or path, with the format's extension ("": none is
+        named)."""
+        destination, export = self.current_destination(), self.export_request()
+        text = (self.file_name or self._default_name(), self.place, self.local_path)[destination]
+        if destination is Destination.PLACE and text.endswith("/"):  # a folder
+            text += self._default_name()
+        return with_extension(text, export) if text else ""
+
+    def _name_edited(self) -> None:
+        text = self.name_edit.text().strip()
+        if text == self.name_edit.property("shown"):
+            return
+        problem = name_problem(text)
+        self.file_name = "" if problem or not text else text
+        self._show_problem(problem)
+
+    def _place_edited(self) -> None:
+        """Keep the place only if it is one: the workflow must not have a link that
+        someone pasted, with its signature."""
+        scheme, separator, rest = self.place_edit.text().strip().partition("://")
+        text = f"{scheme.lower() if separator else scheme}{separator}{rest}"
+        provider = self.storage_provider()
+        problem = place_problem(text, provider) if text else None
+        folder = problem and text.endswith("/") and not place_problem(f"{text}x", provider)
+        self.place = "" if problem and not folder else text
+        self._show_problem(None if folder else problem)
+
+    def _show_problem(self, problem: str | None) -> None:
+        self.Error.no_place.clear()
+        if problem:
+            self.Error.no_place(problem)
+        else:
+            self._show_state()
+
+    def ask_path(self, start: str) -> str:
+        """The path that the user chooses in a file dialog, which asks before it takes an
+        existing file (tests replace it)."""
+        label = FORMATS[self.file_format][1]
+        return QFileDialog.getSaveFileName(self, "Save as", start, label)[0]
+
+    def choose_path(self) -> bool:
+        """Choose the file on this computer (the "Choose…" button)."""
+        folder = os.path.dirname(self.local_path) or str(Path.home())
+        name = os.path.basename(self.local_path) or self._default_name()
+        chosen = self.ask_path(os.path.join(folder, with_extension(name, self.export_request())))
+        if not chosen:
+            return False
+        self.destination = int(Destination.COMPUTER)
+        self.local_path = with_extension(chosen, self.export_request())
+        there = local_file(self.local_path) if self.local_path == chosen else None
+        if there is not None:  # the dialog asked
+            self._known[self.local_path] = there.version
+        self._show_state()
+        return True
+
+    def _format_changed(self) -> None:
+        export = self.export_request()
+        if self.file_name:
+            self.file_name = with_extension(self.file_name, export)
+        if self.place and not self.place.endswith("/"):
+            self.place = with_extension(self.place, export)
+        if self.local_path:
+            self.local_path = with_extension(self.local_path, export)
+        self._show_state()
+
+    # ------------------------------------------------------------------
+    # Saving
+
+    def _button_clicked(self) -> None:
+        if self.task is None:
+            self.save()
+            return
+        self.cancel()
+        self.Information.not_saved()
+        self._show_state()
+
+    def save(self) -> bool:
+        """Save the table (the Save button)."""
+        if self.data is None:
+            return False
+        here = self.current_destination() is Destination.COMPUTER
+        if here and not self.local_path and not self.choose_path():
+            return False
+        return self._start(clicked=True)
+
+    def _start(self, clicked: bool) -> bool:
+        """Save to the chosen place. Returns False if there is no machine."""
+        self._clear_messages()
+        target, destination = self.target(), self.current_destination()
+        if not self.session.is_connected:
+            self.Error.not_connected()
+            return False
+        if not target:
+            self.Error.no_place("Name the place first.")
+            return True
+        provider = self.storage_provider()
+        if destination is Destination.PLACE and (problem := place_problem(target, provider)):
+            self.Error.no_place(problem)
+            return True
+        if destination is Destination.STORAGE:
+            self.file_name = target  # later data goes to the same file
+        request = SaveRequest(
+            data=self.data,
+            export=self.export_request(),
+            destination=destination,
+            target=target,
+            provider=provider,
+            handle=self.session.handle,
+            known=dict(self._known),
+            clicked=clicked,
+            max_bytes=downloads.CONFIRM_DOWNLOAD_BYTES,
+        )
+        return self._run(request)
+
+    def _run(self, request: SaveRequest) -> bool:
+        started = self.run_cloud(
+            lambda task: save_table(task, request), on_done=partial(self._on_result, request)
+        )
+        self._show_state()
+        return started
+
+    def _run_again(self, request: SaveRequest) -> None:
+        """After a question. Not from the last task's result: a task can't start while
+        the last one finishes."""
+        QTimer.singleShot(0, lambda: self.data is request.data and self._run(request))
+
+    def _on_result(
+        self, request: SaveRequest, result: Saved | FileExists | TooLarge | NeedsStorage
+    ) -> None:
+        if isinstance(result, Saved):
+            self._known[result.file.uri] = result.file.version
+            self.saved = result
+            self._saved_at = datetime.now()
+            if result.warnings:
+                self.Warning.lost("\n".join(result.warnings))
+        elif isinstance(result, FileExists):
+            self._on_file_exists(request, result.file)
+        elif isinstance(result, TooLarge):
+            self._on_too_large(request, result.written)
+        else:
+            again = lambda bucket: self._run_again(replace(request, create_bucket=bucket))  # noqa: E731
+            self.ask_for_storage(result, again, self._no_storage)
+        self._show_state()
+
+    def _no_storage(self, where: str) -> None:
+        self.Error.no_storage(
+            f"The file needs storage on {where}. Save again to create it, or choose another place."
+        )
+
+    def confirm_replace(self, file: StoredFile) -> bool:
+        """Ask before replacing a file (tests replace it)."""
+        when = f", {file.updated[:16].replace('T', ' ')}" if file.updated else ""
+        answer = QMessageBox.question(
+            self,
+            "Replace file",
+            f"{file.uri} is there already ({format_bytes(file.size_bytes)}{when}).\n\nReplace it?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _on_file_exists(self, request: SaveRequest, file: StoredFile) -> None:
+        if not request.clicked:
+            self.Warning.not_replaced(file.uri)
+        elif self.confirm_replace(file):
+            self._known[file.uri] = file.version
+            self._run_again(replace(request, known=dict(self._known)))
+        else:
+            self.Information.not_saved()
+
+    def confirm_download(self, size: int) -> bool:
+        """Ask before a large file comes to this computer (tests replace it)."""
+        return downloads.confirm_download(self, "Save data", f"The file has {format_bytes(size)}.")
+
+    def _on_too_large(self, request: SaveRequest, written: Written) -> None:
+        if request.clicked and self.confirm_download(written.size_bytes):
+            self._run_again(replace(request, written=written, max_bytes=math.inf))
+            return
+        self.Information.too_large(format_bytes(written.size_bytes))
+        QTimer.singleShot(0, lambda: self._discard(written))
+
+    def _discard(self, written: Written) -> None:
+        """Delete the file that stays on the machine, unless something else runs."""
+        if self.task is None and self.session.is_connected:
+            self.run_cloud(lambda task: discard(task, written), on_done=lambda _: None)
+
+    def on_exception(self, ex: Exception) -> None:
+        super().on_exception(ex)
+        self._show_state()
+
+    def onDeleteWidget(self) -> None:
+        self.data = None  # nothing starts anymore
+        super().onDeleteWidget()
+
+    # ------------------------------------------------------------------
+    # Texts
+
+    def _show_state(self) -> None:
+        """What can be chosen, the info text and the button."""
+        self.update_files_button()
+        storage = self.storage_provider()
+        label = f"{storage.label} storage" if storage is not None else "Cloud storage"
+        self.storage_button.setText(f"The add-on's {label}")
+        self.place_button.setText(f"Another place in {label}")
+        destination = self.current_destination()
+        for button, edit, wanted in (
+            (self.storage_button, self.name_edit, Destination.STORAGE),
+            (self.place_button, self.place_edit, Destination.PLACE),
+        ):
+            button.setEnabled(storage is not None)
+            edit.setEnabled(destination is wanted)
+        self.places.buttons[destination].setChecked(True)
+        self.path_edit.setEnabled(destination is Destination.COMPUTER)
+        self.name_edit.setPlaceholderText(
+            with_extension(self._default_name(), self.export_request())
+        )
+        self.name_edit.setText(self.file_name)
+        self.name_edit.setProperty("shown", self.file_name)
+        if storage is not None:
+            self.place_edit.setPlaceholderText(storage.storage_examples()[0])
+        self.place_edit.setText(self.place)
+        self.path_edit.setText(self.local_path)
+        self.path_edit.setToolTip(self.local_path)
+        self.annotations_box.setEnabled(FORMATS[self.file_format][0].has_header_rows)
+        self.info_label.setText(self._describe())
+        self.save_button.setText("Cancel" if self.task is not None else "Save")
+        self.save_button.setEnabled(self.data is not None)
+
+    def _describe(self) -> str:
+        if self.data is None:
+            return "No data."
+        if self.saved is None:
+            return f"{self.data.ref.name}\nNot saved yet."
+        file = self.saved.file
+        size, when = format_bytes(file.size_bytes), f"{self._saved_at:%H:%M}"
+        return f"{self.data.ref.name}\nSaved to {file.uri} ({size}) at {when}."
+
+    def cloud_status_text(
+        self, info: InfoResponse | None, handle: MachineHandle | None, runtime: float | None
+    ) -> str:
+        return "" if runtime is None else f"Written by {machine_label(info, handle)}."
+
+    def send_report(self) -> None:
+        """Report the file."""
+        if self.data is not None:
+            file = self.saved.file.uri if self.saved is not None else "not saved"
+            self.report_items("", [("Table", self.data.ref.name), ("File", file)])
+
+
+if __name__ == "__main__":  # pragma: no cover
+    WidgetPreview(OWCloudSaveData).run()

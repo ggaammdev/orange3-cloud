@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.tables import (
@@ -142,12 +143,30 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         response_model=JobInfo,
         job=True,
     ),
+    Endpoint(
+        "POST",
+        f"{_P}/tables/{{id}}/export",
+        "Write a table to a file for other programs",
+        request_body="json",
+        request_model=ExportRequest,
+        response_model=JobInfo,
+        job=True,
+    ),
     Endpoint("DELETE", f"{_P}/tables/{{id}}", "Delete a table", response_model=DeleteResponse),
     Endpoint(
         "GET",
         f"{_P}/downloads/{{id}}",
         "Download a file that a job wrote",
         response_body="file",
+    ),
+    Endpoint(
+        "POST",
+        f"{_P}/downloads/{{id}}/send",
+        "Send a file that a job wrote to storage",
+        request_body="json",
+        request_model=SendFileRequest,
+        response_model=JobInfo,
+        job=True,
     ),
     Endpoint(
         "DELETE",

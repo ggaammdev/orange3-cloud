@@ -29,11 +29,13 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import pytest
 from AnyQt.QtWidgets import QApplication
+from azure.core import MatchConditions
 from azure.core.credentials import AccessToken
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError, ServiceRequestError
 from azure.storage.blob import (
@@ -42,6 +44,7 @@ from azure.storage.blob import (
     BlobProperties,
     BlobServiceClient,
     ContainerClient,
+    StorageErrorCode,
     UserDelegationKey,
 )
 from conftest import SPEC, https_server
@@ -158,10 +161,12 @@ class FakeBlobs:
         self.blobs = {}  # (account, container, name) -> bytes
         self.modified = {}
         self.blocks = {}  # (account, container, name) -> {block id: bytes}
+        self.committed = {}  # (account, container, name) -> block ids
         self.calls, self.block_calls, self.broken_calls, self.link_reads = [], [], set(), []
         self.options = []  # the options of each get_blob_properties
         #: Refuse this many calls, as before Azure applies a new role.
         self.refusing = 0
+        self.expired_links = 0  #: refuse this many links for blocks
         blobs = self
 
         class Links(http.server.BaseHTTPRequestHandler):
@@ -182,6 +187,24 @@ class FakeBlobs:
                 if body:
                     with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                         self.wfile.write(data)
+
+            def do_PUT(self):  # noqa: N802
+                parts = urlsplit(self.path)
+                query = parse_qs(parts.query)
+                data = self.rfile.read(int(self.headers["Content-Length"]))
+                assert query["comp"] == ["block"] and "skoid" in query and query["sp"] == ["w"]
+                assert self.headers["Content-MD5"]
+                refused = blobs.expired_links > 0
+                blobs.expired_links -= refused
+                if not refused:
+                    key = tuple(unquote(parts.path).lstrip("/").split("/", 2))
+                    block_id = base64.b64decode(query["blockid"][0]).decode()
+                    blobs.blocks.setdefault(key, {})[block_id] = data
+                body = b"<Error><Code>AuthenticationFailed</Code>secret</Error>" * refused
+                self.send_response(403 if refused else 201)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
             def do_HEAD(self):  # noqa: N802
                 self.answer(False)
@@ -267,6 +290,7 @@ class _Client:
         properties = BlobProperties()
         properties.name, properties.size = name, len(data)
         properties.last_modified = self.fake.modified[(self.account, self.container, name)]
+        properties.etag = f'"{zlib.crc32(data)}"'
         return properties
 
     # Blobs
@@ -301,6 +325,8 @@ class _Client:
         self.fake.block_calls.append(int(block_id.rsplit("-", 1)[1]))
 
     def _get_block_list(self, block_list_type):
+        if block_list_type == "committed":
+            return [BlobBlock(i) for i in self.fake.committed.get(self.key, [])], []
         assert block_list_type == "uncommitted"
         if self.key not in self.fake.blocks:
             raise storage_error(404, "BlobNotFound")
@@ -311,12 +337,19 @@ class _Client:
             listed.append(block)
         return [], listed
 
-    def _commit_block_list(self, block_list, content_settings):
+    def _commit_block_list(self, block_list, content_settings, etag=None, match_condition=None):
+        there = self.fake.blobs.get(self.key)
+        missing = match_condition is MatchConditions.IfMissing
+        if missing and there is not None:
+            raise storage_error(409, "BlobAlreadyExists")
+        if etag and (there is None or self._properties(self.name, there).etag != etag):
+            raise storage_error(412, StorageErrorCode.CONDITION_NOT_MET)
         blocks = self.fake.blocks.get(self.key, {})
         if any(b.id not in blocks for b in block_list):
             raise storage_error(400, "InvalidBlockList")
         assert content_settings.content_type == "application/octet-stream"
         self._store(b"".join(blocks[b.id] for b in block_list))
+        self.fake.committed[self.key] = [b.id for b in block_list]
 
 
 class _Download:

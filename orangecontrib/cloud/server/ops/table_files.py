@@ -6,32 +6,26 @@
   come in the request (Cloud Upload), without the formulas that this machine
   can't use.
 * ``POST /v1/tables/{id}/file`` starts a ``write_table_file`` job, which writes
-  all rows of a table to a file in ``<data dir>/downloads``
-  (Cloud Download). ``GET /v1/downloads/{id}`` serves it with ``Range``
-  support, so that a download that broke off continues. The add-on deletes the
-  file when it has it; of those left behind, the newest :data:`KEEP_FILES` stay.
+  all rows of a table to a file for the add-on to download
+  (Cloud Download, :mod:`~orangecontrib.cloud.server.downloads`).
 """
 
 from __future__ import annotations
 
 import os
-import re
 import zipfile
 import zlib
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
-from orangecontrib.cloud.protocol.machine import DeleteResponse
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.table_file import SUFFIX, loaded_bytes, read_table, write_table
 from orangecontrib.cloud.protocol.tables import TableFileRequest
-from orangecontrib.cloud.server.errors import ApiError
+from orangecontrib.cloud.server.downloads import downloads_folder, new_file
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
 from orangecontrib.cloud.server.resources import PeakMemory
 from orangecontrib.cloud.server.room import make_room
@@ -47,20 +41,14 @@ from orangecontrib.cloud.server.worker import (
     JobContext,
     LoadedFrom,
     OperationError,
-    new_id,
     operation,
 )
 
 __all__ = [
-    "KEEP_FILES",
     "load_table_file_operation",
     "router",
     "write_table_file_operation",
 ]
-
-#: Files for downloads that are kept until the add-on deletes them.
-KEEP_FILES = 4
-_DOWNLOAD_ID = re.compile(r"^d-[0-9a-f]{12}$")
 
 #: Share of a load's progress bar for copying the file from the storage.
 COPY_SHARE = 0.4
@@ -129,35 +117,21 @@ def load_table_file_operation(ctx: JobContext) -> dict[str, Any]:
 # Writing
 
 
-def _prune(folder: Path) -> None:
-    """Delete all but the newest files, to make place for one more."""
-    files = sorted(folder.glob(f"*{SUFFIX}"), key=lambda path: path.stat().st_mtime, reverse=True)
-    for old in files[KEEP_FILES - 1 :]:
-        old.unlink(missing_ok=True)
-
-
 @operation(JobKind.WRITE_TABLE_FILE, public=False)
 def write_table_file_operation(ctx: JobContext) -> dict[str, Any]:
     """Write all rows of the table ``inputs["data"]`` to a file in
     ``params["folder"]``. Values: ``download_id`` and ``size_bytes``."""
-    table, folder = ctx.table("data"), Path(ctx.params["folder"])
-    folder.mkdir(parents=True, exist_ok=True)
-    _prune(folder)
-    check_disk_space([table_memory(table)], str(folder))
-    download_id = new_id("d")
-    path = folder / f"{download_id}{SUFFIX}"
+    table = ctx.table("data")
 
     def progress(share: float) -> None:
         ctx.check_cancelled()
         ctx.progress(share, "Writing the table to a file")
 
-    unfinished = path.with_suffix(".tmp")
-    try:
-        write_table(table, unfinished, progress)
-        os.replace(unfinished, path)
-    finally:
-        unfinished.unlink(missing_ok=True)
-    return {"download_id": download_id, "size_bytes": path.stat().st_size}
+    with new_file(ctx.params["folder"], SUFFIX) as (file_id, path):
+        check_disk_space([table_memory(table)], ctx.params["folder"])
+        write_table(table, path, progress)
+        size = path.stat().st_size
+    return {"download_id": file_id, "size_bytes": size}
 
 
 # --------------------------------------------------------------------------
@@ -193,29 +167,5 @@ def write_table_file(table_id: str, request: Request) -> JobInfo:
     """Start a job that writes all rows of a table to a file to download."""
     manager = get_jobs(request)
     manager.table_info(table_id)
-    params = {"folder": str(_downloads(request))}
+    params = {"folder": str(downloads_folder(request))}
     return manager.submit(JobKind.WRITE_TABLE_FILE.value, {"data": table_id}, params)
-
-
-def _downloads(request: Request) -> Path:
-    return data_dir(request) / "downloads"
-
-
-def _download_path(request: Request, download_id: str) -> Path:
-    path = _downloads(request) / f"{download_id}{SUFFIX}"
-    if not _DOWNLOAD_ID.match(download_id) or not path.is_file():
-        raise ApiError(ErrorCode.NOT_FOUND, f"No download with ID '{download_id}'.")
-    return path
-
-
-@router.get("/downloads/{download_id}")
-def download_file(download_id: str, request: Request) -> FileResponse:
-    """A file that a job wrote; ``Range`` requests continue a download."""
-    return FileResponse(_download_path(request, download_id))
-
-
-@router.delete("/downloads/{download_id}", response_model=DeleteResponse)
-def delete_download(download_id: str, request: Request) -> DeleteResponse:
-    """Delete a file that a job wrote."""
-    _download_path(request, download_id).unlink(missing_ok=True)
-    return DeleteResponse(id=download_id)

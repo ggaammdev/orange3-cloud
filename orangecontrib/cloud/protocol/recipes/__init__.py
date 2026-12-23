@@ -37,6 +37,8 @@ them:
   Merge Data);
 * :mod:`.data_index`: ``ByDataIndex``, the rows that are also in another table
   (Cloud Select by Data Index);
+* :mod:`.instance`: ``CreatedInstance``, a row with given values, and
+  ``WithInstance``, the table with that row (Cloud Create Instance);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
 * :mod:`.learned`: ``LearnedFormula``, the formula of a column whose values come

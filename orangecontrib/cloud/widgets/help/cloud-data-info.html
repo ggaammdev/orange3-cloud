@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Data Info</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Data Info</h1>
+<p class="summary">Shows what a cloud table is: its size, its columns, its missing values, its memory on the machine, where it came from and the steps since then. It computes on all rows.</p>
+<p><img src="images/cloud-data-info.png" alt="Cloud Data Info with a sample of a table whose missing values were filled in"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<p>None.</p>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>What it shows</h2>
+<ul>
+<li><b>Name</b> and <b>Size</b>: the rows on the machine and the columns, also whether features, targets or metas are sparse.</li>
+<li><b>Features</b>, <b>Targets</b> and <b>Metas</b>: how many columns are categorical, numeric (times too) or text.</li>
+<li><b>Missing data</b>: how many values are missing in each of these parts, and which share of them that is.</li>
+<li><b>Memory</b>: what the table takes on the machine.</li>
+<li><b>Source</b>: the address that the data was loaded from, or "this computer" for a file or table from there.</li>
+<li><b>Steps</b>: what led from the loaded table to this one: Cloud widgets by their names, "Columns changed" for Orange's widgets such as Select Columns or Formula, and "Rows filtered" for Select Rows. Of more than 12 steps, it shows the first and the last six.</li>
+</ul>
+<p>If the table has attributes of its own, such as those of Orange's Datasets, they are listed below.</p>
+<h2>Where it differs from Orange's Data Info</h2>
+<ul>
+<li>Orange's widget shows no memory and no steps.</li>
+<li>In a table with several text columns, Orange 3.41 counts the missing texts of all of them once for each one. This widget counts each missing value once, as Cloud Feature Statistics does.</li>
+</ul>
+</body>
+</html>

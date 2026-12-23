@@ -24,7 +24,7 @@ orangecontrib/cloud/
     protocol/       API v1, shared by both sides: wire.py (version, headers), errors.py, machine.py, tables.py, jobs.py,
                     memory.py (estimates), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load),
                     whole tables on their way between the sides (table_file.py: their values as a file,
-                    local_columns.py: their columns) and the add-on's own recipes (recipes/: a module per family)
+                    local_columns.py: their columns), tables saved as files (exports.py) and the add-on's own recipes (recipes/: a module per family)
     env.py          the user's Python and package versions (EnvironmentSpec)
     settings.py     the add-on's settings, in Orange's settings store, with each provider's own (ProviderSettings)
     client/         HTTP client (api.py, with errors.py and downloads.py), CloudSession, machine providers
@@ -32,7 +32,8 @@ orangecontrib/cloud/
                     <cloud>_prices.json), setup_checks.py (the setup checks' results), cli_tools.py (the clouds'
                     command-line tools), cloud_vm.py (this computer's address, boot progress), cloud_init.py and
                     machine_images.py (machines that get their settings as files), uploads.py (what the clouds'
-                    storage of uploaded files shares), local Docker, Google Cloud (gcp*.py), AWS (aws*.py),
+                    storage of uploaded files shares), saving.py (files that the machine sends to storage
+                    through links; <cloud>_saving.py), local Docker, Google Cloud (gcp*.py), AWS (aws*.py),
                     Azure (azure*.py))
     data/           RemoteTable, CloudModel, CloudDistances, local_table.py (a local table on its way to the
                     machine), memory estimates
@@ -43,9 +44,9 @@ orangecontrib/cloud/
                     Orange quits with a cloud machine running)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
     widgets/        Cloud widgets; base.py is their base class, step.py that of the widgets that change a table with one
-                    step, uploads.py the base of those that send data from this computer, viewer.py the viewers', plots.py what the viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
+                    step, uploads.py the base of those that use the cloud's storage, save_targets.py where Cloud Save Data saves, viewer.py the viewers', plots.py what the viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
                     test widgets
-    server/         the API server on the machine: app, jobs (worker.py: the operations' side, with the table store; room.py: which derived tables go when memory runs out), file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
+    server/         the API server on the machine: app, jobs (worker.py: the operations' side, with the table store; room.py: which derived tables go when memory runs out), file loader (loader.py, with csv_file.py and parquet_file.py) and sources, table_writer.py (tables saved as files), links.py (sends them to storage), object downloads and downloads.py (files that jobs wrote), ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per
                     place it runs)
 scripts/            dev setup, local machine, demo data, benchmark, cloud test accounts, dev registry setup, the
@@ -87,7 +88,7 @@ These keep changes in one place: a new API version, a second cloud provider or a
 1. `protocol/` (the API models, the pickler and the recipes) imports nothing from the rest of the add-on, and no Qt. It is the contract both sides share.
 2. `server/` runs headless. It imports only `server/`, `protocol/` and its own libraries. It never imports Qt, Orange's widget code (`Orange.widgets`, `orangewidget`), or the add-on's `client/`, `data/`, `gui/`, `widgets/` or `settings.py`.
 3. The add-on's layers, top to bottom: `widgets/` → `gui/` and `data/` (independent of each other) → `client/` → `protocol/`, `env.py` and `settings.py`. A module imports only from its own layer or lower ones.
-4. Network code lives only in `client/`. The clouds' code (their libraries `google`, `boto3`, `botocore` and `azure`, and their command-line tools such as `gcloud`) stays in `client/providers/`, behind the `ClusterProvider` interface: another cloud is new modules there and its page in `gui/`. The one exception is the server's storage access through `fsspec`/`gcsfs`.
+4. Network code lives only in `client/`. The clouds' code (their libraries `google`, `boto3`, `botocore` and `azure`, and their command-line tools such as `gcloud`) stays in `client/providers/`, behind the `ClusterProvider` interface: another cloud is new modules there and its page in `gui/`. There are two exceptions, both in the server: its storage access through `fsspec`/`gcsfs`, and `links.py`, which sends a file to links that the add-on made (plain HTTP, no cloud's code).
 5. Qt appears only in `widgets/` and `gui/`, plus `client/session.py`, the bridge that turns the client's work into Qt signals, and `settings.py`, which reads Orange's settings store (`QSettings`, Qt's core, no GUI) and imports Qt only when it opens it.
 6. Functions stay small: complexity at most 12 and at most 6 arguments. Modules stay under about 800 lines; split a long module before adding much to it.
 7. Never swallow errors. Catch broad exceptions only at boundaries (the job runner, API handlers, widget callbacks), report them there as a protocol error code or a widget error message, and give the reason in a `# noqa: BLE001` comment. No bare `except`, and no `except …: pass`.

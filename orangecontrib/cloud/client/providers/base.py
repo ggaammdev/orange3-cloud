@@ -40,9 +40,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from orangecontrib.cloud.env import EnvironmentSpec
+
+if TYPE_CHECKING:
+    from orangecontrib.cloud.client.providers.saving import StoragePlaces
 from orangecontrib.cloud.settings import DEFAULT_IDLE_TIMEOUT, DEFAULT_MAX_LIFETIME
 
 __all__ = [
@@ -133,6 +136,8 @@ class StoredFile:
     name: str  #: the file's name, for the user
     size_bytes: int
     updated: str = ""  #: when it was uploaded (ISO 8601)
+    #: Changes with every change of the file ("": not asked for).
+    version: str = field(default="", compare=False)
 
 
 class MachineState(str, Enum):
@@ -371,6 +376,12 @@ class ClusterProvider(ABC):
         """Examples of locations in the provider's storage, for the user: one
         per :attr:`storage_schemes` (default ``<scheme>bucket/data.csv``)."""
         return [f"{scheme}bucket/data.csv" for scheme in self.storage_schemes]
+
+    def saving(self, handle: MachineHandle) -> StoragePlaces | None:
+        """The places in the provider's storage where the user can save files that the
+        machine of ``handle`` writes (:mod:`~orangecontrib.cloud.client.providers.saving`);
+        ``None`` (the default): it has no storage."""
+        return None
 
     def stored_files(self, handle: MachineHandle | None = None) -> list[StoredFile]:
         """The files uploaded to the provider's storage (default: none)."""

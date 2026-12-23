@@ -105,6 +105,8 @@ Files stay in the bucket, so loading the same file in a later session doesn't up
 
 The machine has no AWS access of its own. For each load, the add-on signs a short-lived link to the file with your sign-in, and the machine copies the file to its disk through it before reading it. So files in your own buckets (`s3://...`) load the same way, as long as your profile may read them. Files at `https://` URLs are loaded by the machine directly. Reading a bucket in the machine's region costs nothing; from another region, AWS charges for the transfer.
 
+Cloud Save Data saves files in the same bucket, or at another `s3://` place that your profile may write to. It works the same way: the machine sends the file through links that the add-on signs with your sign-in, each for a part of this one file and for at most 15 minutes. If the bucket at the other place has versioning on, S3 also keeps the file that is replaced.
+
 ## 9. Stop, and check that nothing is left
 
 - **Stop machine** in any Cloud widget, or **Stop** in Cloud settings, terminates the machine, deletes its volume, and deletes the security group.

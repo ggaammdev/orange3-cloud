@@ -108,6 +108,8 @@ Files stay in the bucket, so loading the same file in a later session doesn't up
 
 Files at `https://` URLs and in your own buckets (`gs://...`) are loaded by the machine directly and don't go through your computer. The machine reads `gs://` files as your project's default Compute Engine service account, so that account needs read access to them.
 
+Cloud Save Data saves files in the same bucket, or at another `gs://` place that you may write to. The machine needs no more access for that: the add-on opens an upload for this one file with your own sign-in, and the machine sends the file there.
+
 ## 9. Stop, and check that nothing is left
 
 - **Stop machine** in any Cloud widget, or **Stop** in Cloud settings, deletes the machine, its disk, and the firewall rule.
