@@ -174,6 +174,21 @@ def _dist_matrix(values: Any, row_items: Any, col_items: Any, axis: int) -> Any:
     return DistMatrix(values, row_items, col_items, axis)
 
 
+#: Orange's domain, which gets a new cache for comparing when it is unpickled.
+DOMAIN = "Orange.data.domain.Domain"
+
+
+def _restore_domain(domain: Any, state: Any) -> None:
+    """Set the state of an unpickled ``Domain``, with the cache for comparing
+    that a new one has. Orange's ``Domain.__setstate__`` puts a plain ``dict``
+    there, which looks its keys up by comparing them: ``==`` of two equal
+    domains then calls itself without end."""
+    domain.__setstate__(state)
+    new = type(domain)(())
+    if hasattr(new, "_eq_cache"):
+        domain._eq_cache = new._eq_cache
+
+
 def _enum_member(module: str, path: str, member: str) -> Any:
     """Unpickle a member of an Enum class kept as a class attribute."""
     owner: Any = importlib.import_module(module)
@@ -206,6 +221,7 @@ class Pickler(pickle.Pickler):
       that pickling it doesn't copy its values (``DistMatrix.__reduce__``
       makes a copy, gigabytes for a large matrix).
     * Variables travel without :data:`VARIABLE_CACHES`.
+    * Domains can be compared after unpickling (:func:`_restore_domain`).
     """
 
     def reducer_override(self, obj: Any) -> Any:
@@ -218,6 +234,9 @@ class Pickler(pickle.Pickler):
 
             values = obj.view(np.ndarray)
             return _dist_matrix, (values, obj.row_items, obj.col_items, obj.axis)
+        if name == DOMAIN:
+            func, args, state = obj.__reduce_ex__(PICKLE_PROTOCOL)[:3]
+            return func, args, state, None, None, _restore_domain
         if name in BY_NAME_CLASSES:
             func, args, *rest = obj.__reduce_ex__(PICKLE_PROTOCOL)
             new = func is copyreg.__newobj__

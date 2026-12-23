@@ -57,6 +57,10 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CREATE_CLASS}:OWCreateClass.update_counts": "51ccd0e8855a34f5",
         f"{_CREATE_CLASS}:OWCreateClass._create_variable": "182e2843897a5498",
     },
+    "protocol/pickles.py: _restore_domain": {
+        "Orange.data.domain:Domain.__eq__": "c21db76961025e5b",
+        "Orange.data.domain:Domain.__setstate__": "05921727eb52f01e",
+    },
     "widgets/owclouddiscretize.py: OWCloudDiscretize": {
         f"{_DISCRETIZE}:OWDiscretize": "593f564d5874458a",
     },

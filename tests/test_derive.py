@@ -19,6 +19,7 @@ from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.data import filter as data_filter
 from Orange.evaluation import CrossValidation
 from Orange.preprocess import Normalize
+from Orange.preprocess.preprocess import ProjectPCA
 from Orange.widgets.data.owcontinuize import OWContinuize
 from Orange.widgets.data.owfeatureconstructor import (
     ContinuousDescriptor,
@@ -81,6 +82,21 @@ def test_filters_pickle():
     assert restored.conditions[0].oper is data_filter.FilterContinuous.Between
     assert restored.conditions[1].oper is data_filter.FilterString.StartsWith
     assert restored.negate and restored.conditions[2].values == [0, 2]
+
+
+def test_unpickled_domains_can_be_compared():
+    """Orange's ``==`` of two equal domains that came out of pickles calls
+    itself without end once one of them was compared; the add-on's don't."""
+    domain = small_table().domain
+    first, second = loads(dumps(domain)), loads(dumps(domain))
+    assert first == first and first == second == domain
+    assert first != Domain(domain.attributes) and first["x1"] in second
+    # A table's domain too, and the domains that a column is computed from.
+    projected = ProjectPCA(n_components=1)(Table.from_numpy(domain, np.eye(4)[:, :3], np.eye(4)[0]))
+    one, other = loads(dumps(projected)).domain, loads(dumps(projected)).domain
+    assert one == one and one.class_vars == other.class_vars
+    one, other = (d.attributes[0].compute_value.compute_shared.projection for d in (one, other))
+    assert one.pre_domain == one.pre_domain and one.pre_domain == other.pre_domain
 
 
 def test_feature_constructor_without_qt(monkeypatch):
