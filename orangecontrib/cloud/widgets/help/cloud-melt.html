@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Melt</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Melt</h1>
+<p class="summary">Turns a wide cloud table into a long one with a row for each value, as Orange's Melt does, on the machine.</p>
+<p><img src="images/cloud-melt.png" alt="Cloud Melt with customers as row identifiers"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: a cloud table with three columns: what names the row of the value, the column that it is from, and the value</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Melt, with the same options and results. A table with a row for each customer and a column for each month becomes one with a row for each customer and month:</p>
+<ul>
+<li><b>Unique Row Identifier</b>: the column that names the rows, or their numbers, counted from 0. The machine offers the text and categorical columns that have a different value in each row. If there is only one, it is chosen. Rows in which it is missing are left out.</li>
+<li><b>Ignore non-numeric features</b>: leaves out categorical columns. Without it, their values become numbers: 0 for the first category, 1 for the second, and so on.</li>
+<li><b>Exclude zero values</b>: leaves out zeros in numeric columns too. Missing values are always left out.</li>
+<li><b>Names for generated features</b>: the names of the column with the original columns' names ("item") and of the one with the values ("value").</li>
+</ul>
+<p>Only features are melted, not the target or meta columns. The rows are in the order of the table, and the values of each row in the order of its columns.</p>
+<h2>Size</h2>
+<p>The result has as many rows as the melted columns have values: 1,000,000 rows with 8 columns give up to 8,000,000. Each needs 32 bytes on the machine. The machine counts them first. If they don't fit in its memory, the message says how many there would be: choose fewer columns with Select Columns, fewer rows, or a larger machine size in Cloud settings.</p>
+<p>A text column that names the rows becomes a categorical one, with a category for each row, as in Orange. The names of all categories are also sent to your computer. 100,000 of them are no problem; with a million, the widgets after it need a second or more to show the table.</p>
+</body>
+</html>

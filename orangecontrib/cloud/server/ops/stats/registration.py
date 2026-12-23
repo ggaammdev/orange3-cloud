@@ -22,6 +22,7 @@ KIND_MODULES = (
     "quantiles",
     "regions",
     "shared_values",
+    "unique",
     "values",
 )
 

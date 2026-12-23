@@ -21,7 +21,11 @@ rows of the table on the machine:
   a categorical column's values, or the distinct values of a numeric or text
   column (at most :data:`~.values.MAX_VALUES`);
 * :mod:`.regions`: the rows in regions of numeric columns that the user
-  selected on a plot of all rows, per group of the selection.
+  selected on a plot of all rows, per group of the selection;
+* :mod:`.shared_values`: how many values text columns of two tables have in
+  common, as Merge Data counts them (Cloud Merge Data);
+* :mod:`.unique`: which columns have a different value in each row, as Melt
+  finds them (Cloud Melt).
 
 :mod:`.columns` has what the kinds share, :mod:`.registration` lists them, and
 :mod:`.route` answers the requests.

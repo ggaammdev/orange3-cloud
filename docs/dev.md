@@ -562,10 +562,11 @@ Most widgets that change a table have options, "Apply", and the table with one m
 - **Random numbers:** `RandomSeed.draw_seed()` gives the seed for the recipe: a new one each time the user changes or applies the settings, and the last one again for new data. It is saved with the workflow. Where Orange's widget has a fixed seed ("replicable"), use that one, and the result is Orange's.
 - **Memory:** a recipe that needs less or more than a copy of its table says so with `result_share(data)` or `result_bytes(data)`. The latter can also set `size_reason`, a sentence that goes before the machine's message when the result doesn't fit (Cloud Split: how many new columns there would be).
   When finding that out takes much memory itself, `prepare_bytes(data)` says how much, and the machine checks that first (Cloud Merge Data matches the rows to know how many the result has).
+- **New columns:** a recipe whose result has other columns than the table, also under the same names, has `new_columns = True` (Cloud Melt and Cloud Transpose).
 - **Progress:** a recipe that works through the columns has a `progress_text` ("Aggregating column {column} of {columns}"). The machine then calls it with a second argument, `progress(i, n)`, to call before each column, which shows the message and stops a cancelled job.
 - **Refusing a table:** a recipe raises `RecipeError` (`protocol/errors.py`), whose message the widget shows as it is, for a table that it can't give a result for. In `result_bytes`, it does so before anything is computed.
 
-Cloud Data Sampler, Cloud Randomize, Cloud Unique, Cloud Group By, Cloud Aggregate Columns, Cloud Split, Cloud Merge Data and Cloud Select by Data Index are made this way. `tests/step_widgets.py` has what their tests share: a small table with all kinds of columns, and running a Cloud widget and Orange's on the same data and comparing them. The older ones (Cloud Categories, Cloud Create Class, Cloud Discretize, Cloud Purge Domain and Cloud Concatenate) have code of their own for it.
+Cloud Data Sampler, Cloud Randomize, Cloud Unique, Cloud Group By, Cloud Melt, Cloud Transpose, Cloud Aggregate Columns, Cloud Split, Cloud Merge Data and Cloud Select by Data Index are made this way. `tests/step_widgets.py` has what their tests share: a small table with all kinds of columns, and running a Cloud widget and Orange's on the same data and comparing them. The older ones (Cloud Categories, Cloud Create Class, Cloud Discretize, Cloud Purge Domain and Cloud Concatenate) have code of their own for it.
 
 ### Cloud tables
 
@@ -677,6 +678,33 @@ The widget (`widgets/owcloudpivottable.py`) is a viewer with a selection (see "S
 
 On the local Docker machine, with `examples/demo-data.csv.gz` (1,000,000 rows), from the click to the table shown, by the two categorical columns: 0.26 s for the count, 0.6 s with the mean or the median, 1.75 s for all ten aggregations (Orange's widget on the laptop: 0.14 to 2.2 s, with "Grouped Data"). "Grouped Data" with all ten for the ten columns takes 2.5 s. By a number with 300 values, all aggregations take 2 s (Orange: 4.6 s). The rows of the selected cells are in Cloud Feature Statistics after 0.6 s (134,287 rows) to 2.1 s (all).
 
+### Cloud Melt and Cloud Transpose
+
+Both have the options of Orange's widgets, and their recipes are in `protocol/recipes/reshape.py`. The columns of their results are new ones, also where a name is the same, so the recipes have `new_columns = True`: `preprocessed()` doesn't put the colors and labels of the old columns on them.
+
+**Cloud Melt** (`widgets/owcloudmelt.py`):
+
+- **`Melt`** makes the values of 500,000 cells at a time into rows, in Orange's order, and so needs little more memory than the result, 32 bytes per row. It counts the values first, for the check of the memory and its message.
+- **The row identifiers:** Orange offers the columns that have a different value in each row. Only the machine can tell which do (`unique` in `POST /v1/tables/{id}/stats`), so the widget asks before each step, and shows the answer as a partial result. The choice is saved with the names that were offered (`unique_names`). It counts again if the column is still offered, or if the same ones are, as in Orange's contexts; else the only one offered is chosen, or none.
+- **A text identifier becomes a categorical column** with a value per row, as in Orange, and these travel to the laptop with the columns: 0.06 s for 100,000 names, 0.8 s for a million.
+
+**Cloud Transpose** (`widgets/owcloudtranspose.py`):
+
+- **`Transpose`** calls Orange's own `Table.transpose`, which needs no Qt. It keeps the old columns in `table.attributes["old_domain"]`, on the machine as in Orange, so transposing twice gives the table back with its target and types. The widget puts it on its output too, so that a downloaded table can be turned back. Cloud Upload doesn't send a table's attributes: turn a table back where you turned it.
+- **Names that repeat** get numbers from `different_names`, not from Orange's `get_unique_names_duplicates`, which looks through all names for each one that repeats: 54 s for 10,000 rows of which each two have the same name. So the recipe gives Orange a text column with the names, all different already.
+- **Limit:** every row becomes a column, which all widgets after it have on the laptop. The measured times to show the result of n rows, on the laptop with the local Docker machine:
+
+  | Rows | Columns arrive | Cloud Data Table | Cloud Feature Statistics | Select Columns |
+  |---:|---:|---:|---:|---:|
+  | 1,000 | 0.01 s | 0.4 s | 0.5 s | 0.02 s |
+  | 5,000 | 0.09 s | 1.8 s | 2.1 s | 0.05 s |
+  | 10,000 | 0.09 s | 3.5 s | 4.0 s | 0.2 s |
+  | 20,000 | 0.17 s | 7.0 s | 8.2 s | 0.3 s |
+
+  So the widget's limit is 5,000 at first, and 20,000 (`MAX_TRANSPOSED_ROWS`) at most.
+
+On the local Docker machine, from the click to the output: melting 100,000 rows with 20 columns 0.3 s (1,910,287 rows; estimate 107 MB, measured peak 68), and the 8 numeric columns of `examples/demo-data.csv.gz` (1,000,000 rows) 0.6 s (8,000,000 rows; estimate 288 MB, peak 203). 1,000,000 rows with 120 columns still fit in 7.7 GB, and 150 are refused. Transposing takes the machine 0.2 s for 20,000 rows.
+
 ### Steps that use several cloud tables
 
 A widget with two or more data inputs records its step on the first table, with a recipe that names the other ones: a subclass of `TablesRecipe` (`protocol/recipes/other_tables.py`), made with `other_table(data, "Additional Data")` for each. It is sent with `preprocessed()` or `recorded()` like any other recipe, and its result takes further steps. The recipe holds each table's `CloudRef`, never a client or a secret, so the other tables may have steps of their own, which may use further tables, and the same table may come in twice. In the recipe's `__call__(data)`, `self.tables` are the other tables. It says how much memory it needs (`result_bytes`), because its result is larger than `data`.
@@ -712,7 +740,7 @@ Orange numbers the rows of every new table (`Table.ids`), and tables made from i
 
 - **The same IDs:** all tables made from one loaded table by steps (transforms, filters, recipes, selections in the viewers) and by jobs (k-Means, t-SNE, MDS, Hierarchical Clustering, Predictions). A step that repeats rows (a sample with replacement, a table concatenated with itself) repeats their IDs. A table that was dropped and is made again has the same ones, because its steps start from the loaded table. Cloud Concatenate's result has the IDs of all its inputs. Cloud Merge Data's has those of the data, and with "Concatenate tables" also those of the rows below, from the extra data.
 - **Other IDs:** every table that is loaded or uploaded, also a second time from the same file.
-- **New rows:** a recipe that makes rows (Cloud Group By's and Cloud Pivot Table's, one for each group) gives them the IDs of `new_row_ids(recipe, data, n_rows)` (`protocol/recipes/new_rows.py`). The machine may make its table again, so they can't be the next free numbers. They follow a number of 63 bits made from the recipe's settings and the IDs of its table: the same each time, never those of a loaded row, and other ones for another recipe or table. What a recipe notes while it runs isn't a setting (`messages`, `size_reason`, and attributes that begin with `_`).
+- **New rows:** a recipe that makes rows (Cloud Group By's and Cloud Pivot Table's, one for each group, Cloud Melt's and Cloud Transpose's) gives them the IDs of `new_row_ids(recipe, data, n_rows)` (`protocol/recipes/new_rows.py`). The machine may make its table again, so they can't be the next free numbers. They follow a number of 63 bits made from the recipe's settings and the IDs of its table: the same each time, never those of a loaded row, and other ones for another recipe or table. What a recipe notes while it runs isn't a setting (`messages`, `size_reason`, and attributes that begin with `_`).
 - **IDs don't travel** between Orange and the machine: a downloaded table, or an upload of a part of a local table, has new ones. (Orange gives an unpickled table new ones too.)
 
 A new step or job must keep the IDs of the rows it doesn't make: `Table.transform`, slices and Orange's filters do, `Table.from_numpy` needs `ids=`. `test_steps_keep_the_row_ids` and `test_ids_of_new_rows` check it.
@@ -944,7 +972,7 @@ A daily check (`.github/workflows/daily.yml`, or by hand with `gh workflow run d
 
 Failed tests get a second try. `scripts/daily-check.py` reports what still fails in an issue "Breaks with Orange X.Y": it opens the issue or, if it is open, comments on it, but only with failures that the issue doesn't list yet. The issue is assigned to the repository's owner, so GitHub notifies them of it and of each comment, by e-mail if their [notification settings](https://github.com/settings/notifications) say so. A scheduled run fails only when it reports something (or can't look up the versions to test), so a known problem doesn't fail it every day; the failed test job is marked in every run, and a run started by hand fails whenever a test does. Keep the issue open until the problem is fixed and released: once it's closed, the next failure opens a new one.
 
-Some of the add-on's code follows Orange's own code, because Orange's widgets can't be subclassed or need Qt: the Cloud widgets made from Orange's (Cloud Discretize, Cloud Categories, Cloud Create Class, Cloud Rank, Cloud Purge Domain, Cloud Concatenate, Cloud Data Sampler, Cloud Randomize, Cloud Unique, Cloud Group By, Cloud Pivot Table, Cloud Aggregate Columns, Cloud Split, Cloud Merge Data, Cloud Select by Data Index), the viewers' selections, the recipes in `protocol/recipes/`, the `rank` job and the machine's stand-ins for classes of Orange's widget modules. `tests/test_orange_copies.py` names the Orange functions and classes each copy follows, with a fingerprint of their source in the Orange version the copies follow (3.41; older versions aren't compared). When a newer Orange changes one, the test fails in the daily check and names the copy: update it, then record the new fingerprints with `python tests/test_orange_copies.py`. Dependabot (`.github/dependabot.yml`) proposes updates to the GitHub Actions, the Python dependencies and the machine image's base every week.
+Some of the add-on's code follows Orange's own code, because Orange's widgets can't be subclassed or need Qt: the Cloud widgets made from Orange's (Cloud Discretize, Cloud Categories, Cloud Create Class, Cloud Rank, Cloud Purge Domain, Cloud Concatenate, Cloud Data Sampler, Cloud Randomize, Cloud Unique, Cloud Group By, Cloud Pivot Table, Cloud Melt, Cloud Transpose, Cloud Aggregate Columns, Cloud Split, Cloud Merge Data, Cloud Select by Data Index), the viewers' selections, the recipes in `protocol/recipes/`, the `rank` job and the machine's stand-ins for classes of Orange's widget modules. `tests/test_orange_copies.py` names the Orange functions and classes each copy follows, with a fingerprint of their source in the Orange version the copies follow (3.41; older versions aren't compared). When a newer Orange changes one, the test fails in the daily check and names the copy: update it, then record the new fingerprints with `python tests/test_orange_copies.py`. Dependabot (`.github/dependabot.yml`) proposes updates to the GitHub Actions, the Python dependencies and the machine image's base every week.
 
 ## Baseline benchmark
 

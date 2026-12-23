@@ -29,6 +29,8 @@ them:
 * :mod:`.split`: ``SplitColumn``, a column for each value in a text or
   categorical column (Cloud Split), and the classes of Orange's Split where
   Orange's can't be used;
+* :mod:`.reshape`: ``Melt``, a row for each value, and ``Transpose``, the rows as
+  columns (Cloud Melt, Cloud Transpose);
 * :mod:`.merge`: ``MergeData``, the columns of two tables side by side (Cloud
   Merge Data);
 * :mod:`.data_index`: ``ByDataIndex``, the rows that are also in another table
@@ -55,9 +57,12 @@ A recipe may also have:
   if it has to compute something large to find out; checked first;
 * ``size_reason``, set by ``result_bytes(data)``: a sentence that says what makes
   the result large, for the message when it doesn't fit;
-* ``progress_text``, for one that works through the columns: a message with
-  ``{column}`` and ``{columns}``. It is then called with a second argument,
-  ``progress(i, n)``, to call before each column;
+* ``progress_text``, for one that works through the columns, or in
+  other parts: a message with ``{column}`` and ``{columns}``. It is then called with
+  a second argument, ``progress(i, n)``, to call before each of them;
+* ``new_columns = True``, if its result's columns aren't those of the table, also
+  where they have the same names: ``preprocessed()`` then doesn't give them the
+  colors and labels that the columns got on the user's computer;
 * ``messages``, set while it runs: texts for the user about what only the data
   could tell. The widget finds them in the table that ``preprocessed()`` returns.
 

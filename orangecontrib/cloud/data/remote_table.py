@@ -564,7 +564,8 @@ def preprocessed(
         domain = client.table_domain(table_id)
     except CloudNotFoundError as exc:
         raise TableUnavailableError() from exc
-    keep_attributes(domain, data.domain)
+    if not getattr(recipe, "new_columns", False):
+        keep_attributes(domain, data.domain)
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
     table = RemoteTable.placeholder(domain, ref, data.attributes)
     table.messages = tuple(info.messages)

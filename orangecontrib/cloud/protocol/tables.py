@@ -296,6 +296,9 @@ class StatsKind(str, Enum):
     #: How many different values text columns of two tables have in common
     #: (Cloud Merge Data's first choice of columns).
     SHARED_VALUES = "shared_values"
+    #: Which text and categorical columns have a different value in each row
+    #: (Cloud Melt's row identifiers).
+    UNIQUE = "unique"
 
 
 #: Curves that ``distribution`` can fit: those of Orange's Distributions

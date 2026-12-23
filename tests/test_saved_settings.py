@@ -10,6 +10,7 @@ import pickle
 
 import pytest
 from AnyQt.QtCore import Qt
+from Orange.data import StringVariable
 from Orange.widgets.data.owdiscretize import Methods, VarHint
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 from orangecanvas.scheme import readwrite
@@ -18,6 +19,7 @@ from test_demo import ROOT
 
 from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
+from orangecontrib.cloud.widgets.owcloudmelt import OWCloudMelt
 
 pytestmark = pytest.mark.skipif(
     not hasattr(readwrite, "PickleFallback"), reason="this Orange has no security warning"
@@ -54,6 +56,15 @@ class TestCloudWidgets(base.WidgetTest):
         readwrite.literal_dumps(w.settingsHandler.pack_data(w))  # needs no pickle
         old = {"sorting": (0, Qt.SortOrder.DescendingOrder)}
         assert open_safely(OWCloudFeatureStatistics, saved(old)) == old
+
+    def test_melt(self):
+        """Its contexts are those of Orange's Melt, which hold a set."""
+        w = self.create_widget(OWCloudMelt)
+        w.openContext([StringVariable("id")])
+        (context,) = open_safely(OWCloudMelt, saved(w.settingsHandler.pack_data(w)))[
+            "context_settings"
+        ]
+        assert context.potential_ids == {"id"}
 
 
 @pytest.mark.parametrize("path", sorted((ROOT / "examples").glob("*.ows")), ids=lambda p: p.stem)

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Transpose</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Transpose</h1>
+<p class="summary">Turns the rows of a cloud table into columns and its columns into rows, as Orange's Transpose does, on the machine.</p>
+<p><img src="images/cloud-transpose.png" alt="Cloud Transpose with column names from a text column"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: a cloud table with a row for each feature and a column for each row of the data</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Transpose, with the same options and results:</p>
+<ul>
+<li><b>Generic</b>: the new columns are called "Feature 1", "Feature 2", and so on, or have the prefix that you type.</li>
+<li><b>From column</b>: they are called after the values in a text or numeric column. If a name is there several times, each gets a number, and the widget says so.</li>
+<li><b>Remove redundant instance</b>: if that column is a feature, it doesn't become a row.</li>
+<li><b>Name for column with original column names</b>: the names of the features go into a text column, called "Column name" if you don't type another name.</li>
+</ul>
+<p>The values of the target and the meta columns become labels of the new columns. Transpose the result again, with the names from "Column name", to get the table back with its target and types.</p>
+<h2>Limit</h2>
+<p>Every row becomes a column. The names and labels of a cloud table's columns are also sent to your computer, and Orange isn't made for very many columns: with 5,000, Cloud Data Table and Cloud Feature Statistics need 2 seconds to show the table, with 20,000 about 7 to 8.</p>
+<p>So the widget refuses a table with more rows than the <b>Limit</b>, and says how many it has. It is 5,000 at first, and you can set up to 20,000. For a larger table, first take fewer rows, for example with Cloud Data Sampler or Orange's Select Rows.</p>
+<h2>Where it differs from Orange's Transpose</h2>
+<ul>
+<li>It also says so when names got a number because several values are missing. They are called "?".</li>
+<li>Orange's widget can't remove the redundant instance in a table with sparse features.</li>
+</ul>
+</body>
+</html>

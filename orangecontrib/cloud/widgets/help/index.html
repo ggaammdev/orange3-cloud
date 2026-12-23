@@ -30,6 +30,7 @@
 <li>Samples of a cloud table's rows come from <a href="cloud-data-sampler.html">Cloud Data Sampler</a>, and shuffled values from <a href="cloud-randomize.html">Cloud Randomize</a>: Orange's Data Sampler and Randomize get only the placeholder row.</li>
 <li>One row of each group of equal rows comes from <a href="cloud-unique.html">Cloud Unique</a>, a sum, mean, … of several columns from <a href="cloud-aggregate-columns.html">Cloud Aggregate Columns</a>, and a column for each value in a text from <a href="cloud-split.html">Cloud Split</a>, instead of Orange's Unique, Aggregate Columns and Split.</li>
 <li>Means, sums, counts, … of the values in each group of rows come from <a href="cloud-group-by.html">Cloud Group By</a>, and tables of them for each pair of values of two columns from <a href="cloud-pivot-table.html">Cloud Pivot Table</a>, instead of Orange's Group by and Pivot Table.</li>
+<li>Another shape of the same table comes from <a href="cloud-melt.html">Cloud Melt</a>, which makes a row for each value, and <a href="cloud-transpose.html">Cloud Transpose</a>, which turns the rows into columns, instead of Orange's Melt and Transpose.</li>
 <li>Data from other widgets on this computer (Datasets, Paint Data, SQL Table, ...) goes to the machine through <a href="cloud-upload.html">Cloud Upload</a>. For any widget that needs the rows themselves (Python Script, Save Data, other add-ons, ...), <a href="cloud-download.html">Cloud Download</a> brings a cloud table to this computer, if it fits.</li>
 <li>Widgets that <b>look at or compute from data</b> see only the placeholder row: use the Cloud widgets below instead. Learner widgets connect their Learner output, not data.</li>
 </ul>
@@ -55,6 +56,8 @@
 <li><a href="cloud-unique.html">Cloud Unique</a></li>
 <li><a href="cloud-group-by.html">Cloud Group By</a></li>
 <li><a href="cloud-pivot-table.html">Cloud Pivot Table</a></li>
+<li><a href="cloud-melt.html">Cloud Melt</a></li>
+<li><a href="cloud-transpose.html">Cloud Transpose</a></li>
 <li><a href="cloud-feature-statistics.html">Cloud Feature Statistics</a></li>
 <li><a href="cloud-distributions.html">Cloud Distributions</a></li>
 <li><a href="cloud-box-plot.html">Cloud Box Plot</a></li>
