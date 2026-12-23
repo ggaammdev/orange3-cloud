@@ -15,13 +15,13 @@ in the machine's free memory; the machine checks again itself.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import MachineType
 from orangecontrib.cloud.client.providers.sizes import largest_memory_gb, smallest_machine_type
-from orangecontrib.cloud.data.remote_table import RemoteTableError
+from orangecontrib.cloud.data.remote_table import RemoteTable, RemoteTableError
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.memory import (
     distances_memory_bytes,
@@ -31,8 +31,6 @@ from orangecontrib.cloud.protocol.memory import (
 )
 
 if TYPE_CHECKING:
-    from Orange.data import Domain
-
     from orangecontrib.cloud.client.api import CloudClient
 
 __all__ = [
@@ -77,8 +75,10 @@ class CloudDistances:
     n_items: int  #: rows (and columns) of the matrix
     metric: str  #: the metric's name as Orange shows it, e.g. "Euclidean (normalized)"
     axis: str  #: what was compared: "rows" or "columns"
-    table_id: str  #: the table the distances were computed from
-    domain: Domain | None = None  #: that table's domain
+    #: The table the distances were computed from. Get its ID with
+    #: :func:`~.remote_table.resolve` each time: the machine may have dropped
+    #: a derived table meanwhile, and then makes it again.
+    table: RemoteTable = field(repr=False, compare=False)
     labels: tuple[str, ...] | None = None  #: the column names, between columns
     machine_id: str | None = None  #: the machine's ``MachineHandle.machine_id``
     size_bytes: int | None = None  #: size of the download (the pickle)

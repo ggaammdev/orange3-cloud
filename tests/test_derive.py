@@ -193,7 +193,7 @@ def test_tables_kept_for_waiting_jobs_are_released():
     assert result["replayed_steps"] == 3 and kept in store.tables
     ctx_b, result = run("j-b", x2, "kB")
     assert result["replayed_steps"] == 1  # from the kept table
-    assert ctx_b.released_tables == [kept] and kept not in store.tables
+    assert kept not in store.tables
     assert ("t0", "k2") not in derive._DERIVED
     del store.tables[ctx_a.tables["table"].id]  # the user deleted it
     run("j-c", x2, "kB")

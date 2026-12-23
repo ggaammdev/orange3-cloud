@@ -42,10 +42,13 @@ _cache_lock = threading.Lock()
 def _stats_pickle(table_id: str, request_json: str) -> bytes | str | None:
     """The pickled answer; ``None`` for an unknown table, a message for a
     request that doesn't fit it."""
+    with worker_store().reading(table_id) as table:
+        return None if table is None else _answer(table_id, table, request_json)
+
+
+def _answer(table_id: str, table: Any, request_json: str) -> bytes | str:
+    """The pickled statistics of ``table``, kept for the next request."""
     store = worker_store()
-    table = store.tables.get(table_id)
-    if table is None:
-        return None
     key = (table_id, request_json)
     with _cache_lock:
         for old in [k for k in _CACHE if k[0] not in store.tables]:

@@ -61,6 +61,7 @@ from orangecontrib.cloud.server.worker import (
     delete_object,
     delete_table,
     error_dict,
+    hold_inputs,
     in_worker_thread,
     mark_cancelled,
     new_id,
@@ -287,14 +288,9 @@ class JobManager:
             raise ApiError(ErrorCode.SHUTTING_DOWN, "The job system isn't running.")
         op = self.operation(kind, public_only=public_only)
         inputs = dict(inputs or {})
+        job = _Job(id=new_id("j"), kind=op.kind)
+        self._hold_inputs(job.id, inputs)
         with self._lock:
-            for ref in inputs.values():
-                for ref_id in ref if isinstance(ref, list) else [ref]:
-                    if ref_id not in self.tables and ref_id not in self.objects:
-                        raise ApiError(
-                            ErrorCode.NOT_FOUND, f"No table or object with ID '{ref_id}'."
-                        )
-            job = _Job(id=new_id("j"), kind=op.kind)
             self._jobs[job.id] = job
             self._prune()
         future = self.client.submit(
@@ -312,6 +308,17 @@ class JobManager:
             job.future = future
         future.add_done_callback(lambda f, job_id=job.id: self._on_done(job_id, f))
         return job.info()
+
+    def _hold_inputs(self, job_id: str, inputs: dict[str, str | list[str]]) -> None:
+        """Check that the job's inputs exist, and have the worker keep them
+        until the job ends."""
+        ids = [i for ref in inputs.values() for i in (ref if isinstance(ref, list) else [ref])]
+        with self._lock:
+            missing = [i for i in ids if i not in self.tables and i not in self.objects]
+        if ids and not missing:
+            missing = self.run_on_worker(hold_inputs, job_id, ids)
+        if missing:
+            raise ApiError(ErrorCode.NOT_FOUND, f"No table or object with ID '{missing[0]}'.")
 
     def _job(self, job_id: str) -> _Job:
         job = self._jobs.get(job_id)
@@ -443,11 +450,22 @@ class JobManager:
         with self._lock:
             return sum(t.memory_bytes for t in self.tables.values())
 
+    @property
+    def derived_memory(self) -> int:
+        """Memory of the tables made by ``derive`` jobs, at most: tables that
+        share arrays are counted in full."""
+        with self._lock:
+            return sum(t.memory_bytes for t in self.tables.values() if t.steps_key)
+
     # Dask callbacks
 
     def _on_event(self, event) -> None:
         _, msg = event
         with self._lock:
+            if "released_table" in msg:
+                self.tables.pop(msg["released_table"], None)
+                self._holder.pop(msg["released_table"], None)
+                return
             job = self._jobs.get(msg.get("job"))
             if job is None or job.state.finished:
                 return
@@ -536,9 +554,6 @@ class JobManager:
             self.objects[info.id] = info
             if worker:
                 self._holder[info.id] = worker
-        for table_id in payload.get("released_tables", []):
-            self.tables.pop(table_id, None)
-            self._holder.pop(table_id, None)
         job.result = result
         job.progress = 1.0
         job.finish(JobState.DONE)

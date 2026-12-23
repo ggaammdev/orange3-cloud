@@ -39,7 +39,7 @@ import numpy as np
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.server.ops.learn import learner_name, use_all_cores
-from orangecontrib.cloud.server.resources import memory_budget
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = [
@@ -155,11 +155,15 @@ def scoring_data(data: Any) -> Any:
     return data.transform(Domain(data.domain.attributes, data.domain.class_vars))
 
 
-def check_memory(data: Any, budget: int) -> int:
-    """The memory scoring ``data`` needs; fails with ``payload_too_large``
-    above ``budget``."""
+def needed_memory(data: Any) -> int:
+    """The memory scoring ``data`` needs."""
     columns = len(data.domain.attributes) + len(data.domain.class_vars)
-    needed = DATA_COPIES * len(data) * columns * 8
+    return DATA_COPIES * len(data) * columns * 8
+
+
+def check_memory(data: Any, budget: int) -> int:
+    """:func:`needed_memory`; fails with ``payload_too_large`` above ``budget``."""
+    needed = needed_memory(data)
     if needed > budget:
         raise OperationError(
             ErrorCode.PAYLOAD_TOO_LARGE,
@@ -209,7 +213,7 @@ def rank_operation(ctx: JobContext) -> dict[str, Any]:
     methods = _methods(ctx.params)
     scorers = _scorers(ctx.parts.get("scorers"))
     data = ctx.table("data")
-    check_memory(data, memory_budget())
+    check_memory(data, make_room(ctx, needed_memory(data)))
     started = time.perf_counter()
     ctx.progress(0.0, f"Preparing {len(data):,} rows")
     data = scoring_data(data)

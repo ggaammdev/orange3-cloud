@@ -78,6 +78,7 @@ from orangecontrib.cloud.client.errors import (
     CloudCancelled,
     CloudConnectionError,
     CloudError,
+    CloudNotFoundError,
     CloudOutOfMemoryError,
 )
 from orangecontrib.cloud.client.providers.base import (
@@ -263,6 +264,19 @@ class CloudTask:
                 self.set_progress(low + (high - low) * received / total)
 
         return self.client.get_object(object_id, on_progress)
+
+
+def _run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:
+    """``fn(task)``, and once more if something it used on the machine was
+    gone (``not_found``): the machine may drop a derived table to make room
+    after ``fn`` got its ID, and resolving the cloud table makes it again."""
+    try:
+        return fn(task)
+    except CloudError as exc:
+        if not any(isinstance(e, CloudNotFoundError) for e in (exc, exc.__cause__)):
+            raise
+        log.info("Something the task used is gone, running it again: %s", exc)
+    return fn(task)
 
 
 @dataclass
@@ -460,6 +474,10 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         in the GUI thread; exceptions become the widget's error messages. A
         running task is cancelled first (and its job on the machine).
         Returns False (and shows "not connected") when there's no machine.
+
+        ``fn`` runs a second time if something it used on the machine was gone,
+        such as a derived table that was dropped to make room: resolve the
+        cloud table in it, not before.
         """
         self.cancel()
         self._clear_cloud_messages()
@@ -476,7 +494,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
             task = CloudTask(client, state)
             # Once cancelled, its failed calls aren't repeated, so it ends soon.
             with client.giving_up_when(task.is_cancelled):
-                value = fn(task)
+                value = _run_again_if_gone(fn, task)
             return _Outcome(value, callback, info, handle, task.job_results)
 
         self.start(work)

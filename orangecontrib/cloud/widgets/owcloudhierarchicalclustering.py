@@ -35,7 +35,7 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_distances import CloudDistances
-from orangecontrib.cloud.data.remote_table import RemoteTable
+from orangecontrib.cloud.data.remote_table import RemoteTable, resolve
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 
@@ -98,7 +98,8 @@ def _run(task: CloudTask, distances: CloudDistances, params: dict, linkage_id: s
     """Run the ``hclust`` job, reusing the linkage object if given (worker thread)."""
     inputs = {"distances": distances.resolve(distances.machine_id)}
     if distances.axis == "rows":
-        inputs["data"] = distances.table_id
+        table, machine_id = distances.table, distances.machine_id
+        inputs["data"] = resolve(table, task.client, machine_id, wait=task.wait_for_job)
     if linkage_id is not None:
         try:
             return task.run_job(JobKind.HCLUST, {**inputs, "linkage": linkage_id}, params), True

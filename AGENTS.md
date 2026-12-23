@@ -42,7 +42,7 @@ orangecontrib/cloud/
     widgets/        Cloud widgets; base.py is their base class, viewer.py the viewers', plots.py what the
                     viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
                     test widgets
-    server/         the API server on the machine: app, jobs (worker.py: the operations' side), table store, file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
+    server/         the API server on the machine: app, jobs (worker.py: the operations' side, with the table store; room.py: which derived tables go when memory runs out), file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per
                     place it runs)
 scripts/            dev setup, local machine, demo data, benchmark, cloud test accounts, dev registry setup, the

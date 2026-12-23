@@ -35,6 +35,7 @@ import numpy as np
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.server.resources import worker_threads
+from orangecontrib.cloud.server.room import array_bytes, make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = ["RANDOM_STATE", "STEP_ITERATIONS", "Options", "embed", "options", "tsne_operation"]
@@ -256,6 +257,7 @@ def tsne_operation(ctx: JobContext) -> dict[str, Any]:
     opts = options(ctx.params)
     data = ctx.table("data")
     check_data(data)
+    make_room(ctx, array_bytes(data))
     n_jobs = worker_threads()
     embedded = embed(data, opts, n_jobs, ctx)
     ctx.progress(0.98, "Storing the embedding")

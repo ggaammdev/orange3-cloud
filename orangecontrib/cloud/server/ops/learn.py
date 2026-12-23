@@ -14,6 +14,7 @@ from typing import Any
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
+from orangecontrib.cloud.server.room import array_bytes, make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = ["fit_operation", "learner_name", "use_all_cores"]
@@ -62,6 +63,7 @@ def fit_operation(ctx: JobContext) -> dict[str, Any]:
     rows = len(data)
     ctx.progress(0.0, f"Training {name} on {rows:,} rows")
     ctx.check_cancelled()
+    make_room(ctx, array_bytes(data))
     use_all_cores(learner, data)
     started = time.monotonic()
     model = learner(data)

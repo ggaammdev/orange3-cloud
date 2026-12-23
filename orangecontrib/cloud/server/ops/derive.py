@@ -57,10 +57,16 @@ it), so a widget's time and cost don't count another's. A table kept so
 is dropped when a ``derive`` job ends and no other waiting or running one
 starts with its steps, unless a request got it as its result meanwhile
 (:func:`claim_kept`); derived tables that were deleted are forgotten.
+
+When a step needs more memory than is free, the derived tables unused longest
+are dropped first (:mod:`orangecontrib.cloud.server.room`): replaying their
+steps makes them again. That isn't so for steps with random results
+(:func:`repeatable`), whose tables stay.
 """
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -74,8 +80,9 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns
 from orangecontrib.cloud.protocol.tables import DeriveRequest
+from orangecontrib.cloud.server.expressions import RANDOM_NAMES
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
-from orangecontrib.cloud.server.resources import memory_budget
+from orangecontrib.cloud.server.room import array_bytes, make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation, worker_store
 
 __all__ = [
@@ -91,6 +98,8 @@ __all__ = [
     "check_transform",
     "claim_kept",
     "derive_operation",
+    "fit_memory",
+    "repeatable",
     "replay",
     "router",
 ]
@@ -115,6 +124,27 @@ ALLOWED_COMPUTE_VALUES = frozenset({
     _FEATURE_FUNC,
     _LOOKUP,
 })  # fmt: skip
+
+#: Preprocess's recipes, and Impute's methods, that give the same result each
+#: time (not PCA, CUR and random values or columns). Add a kind only after
+#: checking that it does.
+REPEATABLE_RECIPES = frozenset({
+    "Orange.preprocess.fss.SelectBestFeatures",
+    "Orange.preprocess.impute.AsValue",
+    "Orange.preprocess.impute.Average",
+    "Orange.preprocess.impute.Default",
+    "Orange.preprocess.impute.DoNotImpute",
+    "Orange.preprocess.preprocess.Continuize",
+    "Orange.preprocess.preprocess.Discretize",
+    "Orange.preprocess.preprocess.Normalize",
+    "Orange.preprocess.preprocess.RemoveNaNColumns",
+    "Orange.preprocess.preprocess.RemoveNaNRows",
+    "Orange.preprocess.preprocess.RemoveSparse",
+    "Orange.preprocess.preprocess.Scale",
+    "Orange.preprocess.remove.Remove",
+})  # fmt: skip
+#: The add-on's own recipes: all are repeatable, see the package.
+_OWN_RECIPES = "orangecontrib.cloud.protocol.recipes."
 
 LEARNED_MESSAGE = (
     "'{name}' was made by a step that learns its settings from the data. "
@@ -261,6 +291,48 @@ def check_categorical(domain: Any, table: Any) -> None:
             raise _refuse(VALUES_MESSAGE.format(name=var.name, values=values))
 
 
+def _random_column(var: Any, source: Any) -> bool:
+    """Whether a column that ``source`` (a Domain) doesn't have may get other
+    values each time it is computed."""
+    compute_value = var.compute_value
+    if var in source or compute_value is None:
+        return False
+    if _class_name(compute_value) not in ALLOWED_COMPUTE_VALUES:
+        return True
+    if _class_name(compute_value) == _FEATURE_FUNC and not RANDOM_NAMES.isdisjoint(
+        re.findall(r"\w+", compute_value.expression)
+    ):
+        return True
+    return any(_random_column(of, source) for of in _sources(compute_value))
+
+
+def _repeatable_recipe(recipe: Any) -> bool:
+    if (items := getattr(recipe, "preprocessors", None)) is not None:
+        return all(_repeatable_recipe(item) for item in items if item is not None)
+    name = _class_name(recipe)
+    if name == "Orange.preprocess.preprocess.Impute":
+        name = _class_name(recipe.method)
+    if name == "Orange.preprocess.preprocess.Randomize":
+        return recipe.rand_seed is not None
+    return name in REPEATABLE_RECIPES or name.startswith(_OWN_RECIPES)
+
+
+def repeatable(steps: list[tuple[str, Any]], domain: Any) -> bool:
+    """Whether replaying the steps on a table with ``domain`` gives the same
+    rows and values each time, as far as we know."""
+    for kind, value in steps:
+        if kind == "preprocess":
+            same = _repeatable_recipe(value)
+        elif kind == "filter":
+            same = _class_name(value) != "Orange.data.filter.Random"
+        else:
+            same = not any(_random_column(var, domain) for var in value.variables + value.metas)
+            domain = value
+        if not same:
+            return False
+    return True
+
+
 # --------------------------------------------------------------------------
 # Replay
 # --------------------------------------------------------------------------
@@ -307,27 +379,19 @@ def _validate(steps: Any) -> list[tuple[str, Any]]:
     return list(steps)
 
 
-def _array_bytes(table: Any) -> int:
-    """Memory of a table's arrays, without the text that meta columns hold."""
-    total = 0
-    for array in (table.X, table.Y, table.metas, table.W):
-        if hasattr(array, "indices"):  # scipy.sparse
-            total += array.data.nbytes + array.indices.nbytes + array.indptr.nbytes
-        else:
-            total += array.nbytes
-    return total
-
-
-def check_fit_memory(table: Any, recipe: Any, budget: int) -> int:
+def fit_memory(table: Any, recipe: Any) -> int:
     """The memory fitting ``recipe`` on ``table`` needs at least: its result,
     a new table, holds new arrays as large as ``table``'s (the text in meta
     columns is shared), or the share of them that the recipe's
-    ``result_share(table)`` gives. Fails with ``payload_too_large`` above
-    ``budget``."""
-    needed = _array_bytes(table)
+    ``result_share(table)`` gives."""
+    needed = array_bytes(table)
     result_share = getattr(recipe, "result_share", None)
-    if result_share is not None:
-        needed = int(needed * result_share(table))
+    return needed if result_share is None else int(needed * result_share(table))
+
+
+def check_fit_memory(table: Any, recipe: Any, budget: int) -> int:
+    """:func:`fit_memory`; fails with ``payload_too_large`` above ``budget``."""
+    needed = fit_memory(table, recipe)
     if needed > budget:
         message = TOO_LARGE_MESSAGE.format(
             recipe=_recipe_names(recipe), rows=len(table), needed=needed / 1e9, free=budget / 1e9
@@ -340,7 +404,7 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
     """``recipe`` fitted on all rows of ``table``, with Orange's own code.
     Cloud Discretize's recipe reports each column and can be cancelled
     between them; ``done`` is (this step, number of steps)."""
-    check_fit_memory(table, recipe, memory_budget())
+    check_fit_memory(table, recipe, make_room(ctx, fit_memory(table, recipe)))
     if ctx is None or not isinstance(recipe, DiscretizeColumns):
         return recipe(table)
     step, steps = done
@@ -352,6 +416,13 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
         )
 
     return recipe(table, progress=progress)
+
+
+def _transform_memory(table: Any, domain: Any) -> int:
+    """The memory of ``table`` transformed to ``domain``, about, and at most:
+    columns in the same places share their arrays."""
+    columns, before = (len(d.variables) + len(d.metas) for d in (domain, table.domain))
+    return array_bytes(table) * columns // max(1, before)
 
 
 def replay(
@@ -369,10 +440,12 @@ def replay(
         if kind == "preprocess":
             table = _fit(value, table, ctx, (i, len(steps)))
         elif kind == "filter":
+            make_room(ctx, array_bytes(table))  # at most: all rows
             table = value(table)
         elif value != table.domain:
             check_transform(value, table.domain)
             check_categorical(value, table)
+            make_room(ctx, _transform_memory(table, value))
             table = table.transform(value)
         if after_step is not None and i < len(steps) - 1:
             after_step(i, table)
@@ -402,6 +475,7 @@ def _turn(ctx: JobContext, parent_id: str, keys: list[str]) -> Iterator[None]:
     """Wait (cancellably) for the other ``derive`` jobs, then replay."""
     with _STATE:
         _WAITING[ctx.job_id] = (parent_id, keys)
+    _start(ctx, parent_id, keys)  # keeps the table until this job's turn
     try:
         if not _REPLAYING.acquire(blocking=False):
             ctx.progress(0.0, "Waiting for another table to be derived")
@@ -426,7 +500,7 @@ def _derived(ctx: JobContext, parent_id: str, key: str) -> Any:
 
 
 def _forget_deleted(ctx: JobContext) -> None:
-    """Forget the derived tables that were deleted."""
+    """Forget the derived tables that were deleted or dropped."""
     with _STATE:
         for where, info in list(_DERIVED.items()):
             if info.id not in ctx.store.tables:
@@ -455,46 +529,60 @@ def claim_kept(table_id: str) -> bool:
     the worker no longer has it. Runs in the worker (``run_on_worker``)."""
     with _STATE:
         _KEPT.pop(table_id, None)
-        return table_id in worker_store().tables
+    worker_store().touch(table_id)
+    return table_id in worker_store().tables
 
 
 def _start(ctx: JobContext, parent_id: str, keys: list[str]) -> tuple[Any, int]:
-    """The longest beginning of the steps already replayed on the table
-    (its TableInfo, or ``None``) and how many steps it has."""
+    """The longest beginning of the steps already replayed on the table (its
+    TableInfo, or ``None``) and how many steps it has; the job holds it."""
     for k in range(len(keys), 0, -1):
-        if keys[k - 1] and (info := _derived(ctx, parent_id, keys[k - 1])) is not None:
+        info = _derived(ctx, parent_id, keys[k - 1]) if keys[k - 1] else None
+        if info is not None and not ctx.store.hold(ctx.job_id, [info.id]):
             return info, k
     return None, 0
 
 
-def _keep_wanted(ctx: JobContext, parent_id: str, keys: list[str], done: int) -> Callable:
-    """``after_step`` for :func:`replay`: keep the table after a step when a
-    waiting job starts with the same steps and goes on with other ones (a job
-    that shares the next step too starts from a later table)."""
+def _keep_wanted(
+    ctx: JobContext, parent_id: str, keys: list[str], steps: list[tuple[str, Any]], done: int
+) -> Callable:
+    """``after_step`` for :func:`replay` from the step ``done`` on: keep the
+    table after a step when a waiting job starts with the same steps and goes
+    on with other ones (a job that shares the next step too starts from a
+    later table)."""
 
     def after_step(i: int, table: Any) -> None:
         key, next_key = keys[done + i], keys[done + i + 1]
         with _STATE:
-            wanted = any(
-                job_id != ctx.job_id
+            waiting = [
+                job_id
+                for job_id, (parent, their_keys) in _WAITING.items()
+                if job_id != ctx.job_id
                 and parent == parent_id
                 and key in their_keys
                 and next_key not in their_keys
-                for job_id, (parent, their_keys) in _WAITING.items()
-            )
-        if wanted and key and _derived(ctx, parent_id, key) is None:
-            info = _remember(ctx, parent_id, key, f"steps-{done + i + 1}", table)
+            ]
+        if waiting and key and _derived(ctx, parent_id, key) is None:
+            replayed = steps[: done + i + 1]
+            info = _remember(ctx, key, f"steps-{len(replayed)}", table, replayed)
             with _STATE:
                 _KEPT[info.id] = (parent_id, key)
+                for job_id in _WAITING.keys() & set(waiting):  # not one that ended
+                    ctx.store.hold(job_id, [info.id])
 
     return after_step
 
 
-def _remember(ctx: JobContext, parent_id: str, key: str, name: str, table: Any) -> Any:
-    """Keep ``table`` as output ``name``, derived from ``parent_id`` with the
-    steps of ``key``."""
+def _remember(
+    ctx: JobContext, key: str, name: str, table: Any, steps: list[tuple[str, Any]]
+) -> Any:
+    """Keep ``table`` as output ``name``, derived from the job's input with
+    ``steps``, whose key is ``key``."""
+    parent_id = str(ctx.inputs["data"])
     info = ctx.add_table(name, table, table_name=ctx.params.get("name"), parent_id=parent_id)
     info.steps_key = key
+    if repeatable(steps, ctx.table("data").domain):
+        ctx.store.rebuildable[info.id] = parent_id
     with _STATE:
         _DERIVED[(parent_id, key)] = info
     return info
@@ -520,9 +608,9 @@ def derive_operation(ctx: JobContext) -> dict[str, Any]:
             _release_unwanted(ctx)
             return {"rows": start.n_rows, "replayed_steps": 0}
         table = ctx.table("data") if start is None else ctx.store.tables[start.id]
-        after_step = _keep_wanted(ctx, parent_id, keys, done)
+        after_step = _keep_wanted(ctx, parent_id, keys, steps, done)
         table = replay(table, steps[done:], ctx, after_step)
-        info = _remember(ctx, parent_id, keys[-1], "table", table)
+        info = _remember(ctx, keys[-1], "table", table, steps)
         _release_unwanted(ctx)
     info.steps = [describe(kind, value) for kind, value in steps]
     ctx.progress(1.0, "Done")

@@ -494,7 +494,8 @@ def _info(config: ServerConfig, state: ServerState, packages: dict[str, str]) ->
         machine=config.machine,
         cpu_count=machine_cpu_count(),
         memory_total_bytes=total,
-        memory_free_bytes=free,
+        # Derived tables are dropped when work needs their memory.
+        memory_free_bytes=min(total, free + (manager.derived_memory if manager else 0)),
         memory_tables_bytes=manager.tables_memory if manager is not None else 0,
         disk_total_bytes=disk.total,
         disk_free_bytes=disk.free,

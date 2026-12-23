@@ -39,7 +39,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
 from orangecontrib.cloud.protocol.memory import mds_memory_bytes, mds_too_large_message
 from orangecontrib.cloud.server.ops.distances import data_bytes
 from orangecontrib.cloud.server.ops.hclust import check_matrix
-from orangecontrib.cloud.server.resources import memory_budget
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = [
@@ -235,11 +235,11 @@ class _Input:
 
 def _input(ctx: JobContext) -> _Input:
     """The distances (given, or computed from ``data``) and the output table."""
-    budget = memory_budget()
     data = ctx.table("data") if "data" in ctx.inputs else None
     if "distances" not in ctx.inputs:
         if data is None:
             raise OperationError(ErrorCode.BAD_REQUEST, "The job needs 'distances' or 'data'.")
+        budget = make_room(ctx, mds_memory_bytes(len(data), data_bytes(data)))
         needed = check_memory(len(data), "rows", data, budget)
         started = time.perf_counter()
         ctx.progress(0.0, f"Computing the distances between {len(data):,} rows")
@@ -252,6 +252,7 @@ def _input(ctx: JobContext) -> _Input:
         raise OperationError(ErrorCode.BAD_REQUEST, MATRIX_TOO_SMALL)
     if data is not None and len(data) != len(matrix):
         raise OperationError(ErrorCode.BAD_REQUEST, MISMATCHING)
+    budget = make_room(ctx, mds_memory_bytes(len(matrix), None))
     needed = check_memory(len(matrix), axis, None, budget)
     check_matrix(matrix)
     return _Input(matrix, data, axis, {}, needed, budget)

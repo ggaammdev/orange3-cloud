@@ -5,6 +5,7 @@ The changes in each release of orange3-cloud.
 ## Unreleased
 
 - What you select in Cloud Data Table, Cloud Distributions, Cloud Box Plot and Cloud Scatter Plot goes on as a cloud table, as in Orange: "Selected Data" has the selected rows, and "Data" all rows with a "Selected" column. The machine picks the rows, so a selection of millions works like one of ten. It is saved with the workflow. In Cloud Scatter Plot, dragging now selects: choose Pan or Zoom below the options to move the plot, or zoom with the mouse wheel.
+- The machine's memory no longer fills up with the tables that it makes for the steps and selections of a workflow. When work needs their memory, those unused longest go, and are made again when a widget needs them. Before, they stayed until the machine stopped, and the machine then refused new steps with "Choose a larger machine size".
 - Cloud Box Plot also shows the rows whose value is missing, in gray, as Orange's Box Plot does.
 - Steps after a cloud table no longer fail with "ImportError: ('PyQt6', 'PyQt5', …)" once one of Orange's own widgets that color their display by a column, such as Column Statistics, has been connected to the table.
 - [docs/supported-widgets.md](docs/supported-widgets.md) covers every widget of Orange 3.41, also the learner widgets, model viewers and distance widgets it left out.

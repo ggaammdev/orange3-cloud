@@ -37,6 +37,7 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
+from orangecontrib.cloud.server.room import array_bytes, make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = [
@@ -433,6 +434,7 @@ def kmeans_operation(ctx: JobContext) -> dict[str, Any]:
     rows = len(data)
     kind = EXACT if rows <= opts.silhouette_rows else SIMPLIFIED
     ctx.progress(0.0, f"Preparing {rows:,} rows")
+    make_room(ctx, array_bytes(data))
     prepared, normalized = preprocess(data, opts.normalize)
     started = time.monotonic()
     clusterings = _cluster(ctx, prepared, opts, data.domain)

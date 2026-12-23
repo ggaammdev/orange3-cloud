@@ -106,10 +106,8 @@ def load_table_operation(ctx: JobContext) -> dict[str, Any]:
 
 
 def _domain_pickle(table_id: str) -> bytes | None:
-    table = worker_store().tables.get(table_id)
-    if table is None:
-        return None
-    return dumps(table.domain)
+    with worker_store().reading(table_id) as table:
+        return None if table is None else dumps(table.domain)
 
 
 #: Sort orders kept in the worker, so paging through a sorted table doesn't
@@ -139,19 +137,19 @@ def _rows_pickle(
 ) -> bytes | str | None:
     """A page of rows as a pickled ``Table``; ``None`` for an unknown table,
     a message for an unknown column."""
-    table = worker_store().tables.get(table_id)
-    if table is None:
-        return None
-    n = len(table)
-    start, stop = min(start, n), min(stop, n)
-    if sort is None:
-        page = table[start:stop]
-    else:
-        domain = table.domain
-        if sort not in [v.name for v in domain.variables + domain.metas]:
-            return f"The table has no column '{sort}'."
-        page = table[_sort_order(table_id, table, sort, descending)[start:stop]]
-    return dumps(page)
+    with worker_store().reading(table_id) as table:
+        if table is None:
+            return None
+        n = len(table)
+        start, stop = min(start, n), min(stop, n)
+        if sort is None:
+            page = table[start:stop]
+        else:
+            domain = table.domain
+            if sort not in [v.name for v in domain.variables + domain.metas]:
+                return f"The table has no column '{sort}'."
+            page = table[_sort_order(table_id, table, sort, descending)[start:stop]]
+        return dumps(page)
 
 
 # --------------------------------------------------------------------------

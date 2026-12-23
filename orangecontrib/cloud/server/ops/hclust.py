@@ -36,7 +36,7 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
-from orangecontrib.cloud.server.resources import memory_budget
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = [
@@ -229,7 +229,8 @@ def _linkage(ctx: JobContext, matrix: np.ndarray, opts: Options, axis: str) -> t
         if not isinstance(z, np.ndarray) or z.shape != (n - 1, 4):
             raise OperationError(ErrorCode.BAD_REQUEST, "'linkage' isn't this matrix's linkage.")
         return z, 0, 0.0
-    needed = check_memory(n, opts.linkage, axis, memory_budget())
+    budget = make_room(ctx, memory_bytes(n, opts.linkage))
+    needed = check_memory(n, opts.linkage, axis, budget)
     check_matrix(matrix, ctx)
     ctx.progress(0.1, f"{opts.linkage.capitalize()} linkage of {n:,} {axis}")
     started = time.perf_counter()

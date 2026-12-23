@@ -117,7 +117,7 @@ class TestCloudDistances(CloudTableTest):
     def test_default_equals_orange(self):
         w, out = self.assert_same()
         assert out.n_items == self.N_ROWS and out.axis == "rows" and out.labels is None
-        assert out.metric == "Euclidean (normalized)" and out.table_id == self.table_id
+        assert out.metric == "Euclidean (normalized)" and out.table is self.data
         assert f"{self.N_ROWS:,} rows" in w.info_label.text()
         assert out.resolve(self.machine_id) == out.object_id
         with pytest.raises(DistancesUnavailableError):

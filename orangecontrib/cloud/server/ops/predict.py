@@ -27,6 +27,7 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.server.ops.evaluate import score_results, usable_scorers
 from orangecontrib.cloud.server.ops.learn import learner_name
+from orangecontrib.cloud.server.room import array_bytes, make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = ["BLOCK_BYTES", "predict_operation"]
@@ -241,6 +242,7 @@ def predict_operation(ctx: JobContext) -> dict[str, Any]:
     ]
     rows = len(data)
     ctx.progress(0.0, f"Predicting {rows:,} rows with {len(preds)} models")
+    make_room(ctx, array_bytes(data))
     started = time.monotonic()
     _predict(ctx, data, preds)
     if ctx.cancelled:

@@ -38,6 +38,7 @@ __all__ = [
     "DateTimeCast",
     "FeatureFunc",
     "MappingTransformCast",
+    "RANDOM_NAMES",
     "ValueFromDiscreteSubstring",
     "ValueFromStringSubstring",
     "map_by_substring",
@@ -95,6 +96,11 @@ _GLOBALS.update({
     "argmin": lambda *args: np.argmin(args),
     "var": lambda *args: np.var(args),
 })  # fmt: skip
+
+#: Of them, the functions that give other values each time.
+RANDOM_NAMES = frozenset(
+    name for name, f in _GLOBALS.items() if isinstance(getattr(f, "__self__", None), random.Random)
+)
 
 
 def _arguments(names) -> ast.arguments:

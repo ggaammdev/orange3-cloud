@@ -109,7 +109,7 @@ def _inputs(
     if distances is not None:
         inputs["distances"] = distances.resolve(machine_id)
         if data is None and distances.axis == "rows":
-            inputs["data"] = distances.table_id
+            inputs["data"] = resolve(distances.table, client, machine_id, wait=task.wait_for_job)
         return inputs, distances.n_items, distances.axis, None
     rows = client.table_info(inputs["data"]).n_rows
     return inputs, rows, "rows", rows * len(data.domain.attributes) * 8

@@ -31,7 +31,7 @@ from typing import Any
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
 from orangecontrib.cloud.protocol.memory import distances_memory_bytes, distances_too_large_message
-from orangecontrib.cloud.server.resources import memory_budget
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = ["AXES", "METRIC_CLASSES", "distances_operation", "prepare"]
@@ -125,10 +125,14 @@ def data_bytes(data: Any) -> int:
     return int(x.nbytes)
 
 
+def needed_memory(data: Any, opts: Options) -> int:
+    """The memory the job needs."""
+    return distances_memory_bytes(n_items(data, opts), opts.metric, data_bytes(data))
+
+
 def check_memory(data: Any, opts: Options, budget: int) -> int:
     """The memory the job needs; fails with ``payload_too_large`` above ``budget``."""
-    items = n_items(data, opts)
-    needed = distances_memory_bytes(items, opts.metric, data_bytes(data))
+    items, needed = n_items(data, opts), needed_memory(data, opts)
     if needed > budget:
         raise OperationError(
             ErrorCode.PAYLOAD_TOO_LARGE,
@@ -238,7 +242,7 @@ def distances_operation(ctx: JobContext) -> dict[str, Any]:
     """
     opts = options(ctx.params)
     data = ctx.table("data")
-    budget = memory_budget()
+    budget = make_room(ctx, needed_memory(data, opts))
     needed = check_memory(data, opts, budget)
     started = time.perf_counter()
     items = n_items(data, opts)

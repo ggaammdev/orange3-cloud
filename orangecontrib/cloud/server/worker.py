@@ -35,7 +35,7 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -150,6 +150,10 @@ class WorkerStore:
 
     There is one per process (:func:`worker_store`). Operations reach it as
     ``ctx.store``; the server reaches it with :meth:`JobManager.run_on_worker`.
+
+    It also knows which tables are in use and when each was last used, because
+    derived tables are dropped when work needs their memory (:mod:`.room`). So
+    read a table with :meth:`reading`, or as a job's input.
     """
 
     def __init__(self):
@@ -157,6 +161,61 @@ class WorkerStore:
         self.objects: dict[str, Any] = {}
         #: IDs of jobs cancelled while they run.
         self.cancelled: set[str] = set()
+        #: Derived tables that the add-on can have made again, the same, from
+        #: their parent and steps: table ID -> the parent's ID.
+        self.rebuildable: dict[str, str] = {}
+        #: When each table was last used (``time.monotonic()``).
+        self.last_used: dict[str, float] = {}
+        #: Tables that must stay: a job's ID (queued jobs too) or a request ->
+        #: the IDs it uses.
+        self.in_use: dict[Any, set[str]] = {}
+        #: Guards the tables' use, so none goes just as something starts to use it.
+        self.lock = threading.RLock()
+
+    def hold(self, user: Any, ids: Iterable[str]) -> list[str]:
+        """Keep the tables for ``user`` until :meth:`let_go`. Returns the IDs
+        that no table or object has; then it holds nothing more."""
+        with self.lock:
+            missing = [i for i in ids if i not in self.tables and i not in self.objects]
+            if not missing:
+                self.in_use.setdefault(user, set()).update(ids)
+            return missing
+
+    def let_go(self, user: Any) -> None:
+        """``user`` no longer uses the tables it held."""
+        with self.lock:
+            for table_id in self.in_use.pop(user, ()):
+                self.touch(table_id)
+
+    def touch(self, table_id: str) -> None:
+        """The table was used now, and so were the derived tables it was made
+        from: whoever asks for it again starts from them."""
+        now = time.monotonic()
+        with self.lock:
+            following: str | None = table_id
+            while following in self.tables:
+                self.last_used[following] = now
+                following = self.rebuildable.get(following)
+
+    @contextmanager
+    def reading(self, table_id: str) -> Iterator[Any]:
+        """The table (``None`` if there is none), kept while the block runs."""
+        reader = object()
+        self.hold(reader, [table_id])
+        try:
+            yield self.tables.get(table_id)
+        finally:
+            self.let_go(reader)
+
+    def remove_table(self, table_id: str) -> bool:
+        """Drop a table; False if there was none."""
+        with self.lock:
+            self.rebuildable.pop(table_id, None)
+            self.last_used.pop(table_id, None)
+            return self.tables.pop(table_id, _MISSING) is not _MISSING
+
+
+_MISSING = object()
 
 
 _store: WorkerStore | None = None
@@ -277,8 +336,6 @@ class JobContext:
         #: Outputs added with :meth:`add_table` and :meth:`add_object`.
         self.tables: dict[str, TableInfo] = {}
         self.objects: dict[str, ObjectInfo] = {}
-        #: IDs of earlier jobs' tables dropped with :meth:`release_table`.
-        self.released_tables: list[str] = []
         #: Seconds spent in :meth:`waiting`, left out of the job's runtime.
         self.waited_seconds = 0.0
         self._last_progress = (0.0, None)
@@ -371,14 +428,15 @@ class JobContext:
             created_at=utc_now(),
         )
         self.store.tables[table_id] = table
+        self.store.touch(table_id)
         self.tables[name] = info
         return info
 
     def release_table(self, table_id: str) -> None:
-        """Drop an earlier job's table that nothing needs any more; the
-        server forgets it when this job is done."""
-        if self.store.tables.pop(table_id, _MISSING) is not _MISSING:
-            self.released_tables.append(table_id)
+        """Drop an earlier job's table; the server forgets it at once, also
+        if this job then fails or is cancelled."""
+        if self.store.remove_table(table_id):
+            _emit({"job": self.job_id, "released_table": table_id})
 
     def add_object(
         self,
@@ -406,7 +464,7 @@ class JobContext:
 
     def _discard_outputs(self) -> None:
         for info in self.tables.values():
-            self.store.tables.pop(info.id, None)
+            self.store.remove_table(info.id)
         for info in self.objects.values():
             self.store.objects.pop(info.id, None)
 
@@ -475,7 +533,6 @@ def run_operation(
             "ok": True,
             "tables": {n: i.model_dump(mode="json") for n, i in ctx.tables.items()},
             "objects": {n: i.model_dump(mode="json") for n, i in ctx.objects.items()},
-            "released_tables": ctx.released_tables,
             "values": values,
             "runtime_seconds": time.monotonic() - started - ctx.waited_seconds,
             "worker": getattr(current_worker(), "address", None),
@@ -491,6 +548,7 @@ def run_operation(
         error = error_dict(ErrorCode.JOB_FAILED, message, exc)
     finally:
         store.cancelled.discard(job_id)
+        store.let_go(job_id)
     if ctx is not None:
         ctx._discard_outputs()
     return {"ok": False, "error": error}
@@ -499,9 +557,17 @@ def run_operation(
 # Small functions the server runs on the worker with ``client.run``.
 
 
+def hold_inputs(job_id: str, ids: list[str]) -> list[str]:
+    """Keep the tables of a job that is about to be queued until it ends;
+    returns the IDs that the worker doesn't have."""
+    return worker_store().hold(job_id, ids)
+
+
 def mark_cancelled(job_id: str) -> None:
-    """Mark a job as cancelled, so its operation stops at its next check."""
+    """Mark a job as cancelled, so its operation stops at its next check (a
+    queued one never runs)."""
     worker_store().cancelled.add(job_id)
+    worker_store().let_go(job_id)
 
 
 def delete_object(object_id: str) -> bool:
@@ -511,10 +577,7 @@ def delete_object(object_id: str) -> bool:
 
 def delete_table(table_id: str) -> bool:
     """Drop a stored table; False if there was none."""
-    return worker_store().tables.pop(table_id, _MISSING) is not _MISSING
-
-
-_MISSING = object()
+    return worker_store().remove_table(table_id)
 
 
 async def in_worker_thread(func: Callable, *args: Any) -> Any:

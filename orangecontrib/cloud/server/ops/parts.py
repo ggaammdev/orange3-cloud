@@ -15,8 +15,9 @@ at a time, in threads, which gains no speed.
 
 **Memory.** A part starts only while the memory counted for the running
 parts and the new one fits in the budget: 0.9 × the worker's memory limit,
-less what the worker and the forked processes use when the parts start. One
-part always runs.
+less what the worker and the forked processes use when the parts start
+(derived tables go first when the parts need their memory, :mod:`..room`).
+One part always runs.
 
 - *In threads,* the first part of each learner runs alone with all cores
   while the worker's memory is sampled. Its parts then count with that peak,
@@ -51,6 +52,7 @@ from orangecontrib.cloud.protocol.pickles import loads
 from orangecontrib.cloud.server import forked
 from orangecontrib.cloud.server.forked import ForkedParts, PartCrashed, PartKilled, PartStopped
 from orangecontrib.cloud.server.resources import LIMIT_SHARE, memory_limit, rss, worker_threads
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import (
     JobContext,
     OperationError,
@@ -305,6 +307,7 @@ def run_parts(
         with worker_client() as client:
             runner.client = client
             try:
+                make_room(ctx, min_part_bytes)
                 runner.measure_first_parts(min_part_bytes)
                 if runner.todo:
                     runner.run_the_rest()
@@ -428,13 +431,14 @@ class _PartRunner:
 
         schedule, todo = self.schedule, self.todo
         _trim_memory()
-        processes = self.run.forked.memory() if self.run.forked is not None else 0
-        budget = LIMIT_SHARE * memory_limit() - rss() - processes
         n_gil = sum(map(self._gil_bound_thread, todo))
         possible = min(self.limit, len(todo) - n_gil + min(n_gil, MAX_PARALLEL_GIL_BOUND))
         # Cores per part: for the parallelism that the parts' average
         # memory allows.
         mean = sum(schedule.part_memory[k[1]] for k in todo) // len(todo)
+        make_room(self.ctx, mean * possible)
+        processes = self.run.forked.memory() if self.run.forked is not None else 0
+        budget = LIMIT_SHARE * memory_limit() - rss() - processes
         _, per_part = parallel_plan(possible, self.threads, mean, int(max(budget, 0)))
         schedule.threads_per_part = per_part
         # BLAS limits are for the whole process; parts set OpenMP's themselves.

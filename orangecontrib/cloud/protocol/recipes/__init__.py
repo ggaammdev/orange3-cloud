@@ -17,6 +17,10 @@ them:
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
   ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share.
 
+A recipe's result must depend only on the recipe and on the table: the machine
+may drop a derived table to make room, and fits the recipe again when a widget
+needs the table. So a recipe that draws random numbers holds their seed.
+
 A new family of recipes is a new module here. It needs no registration: a
 recipe travels as a pickle, which names its class and module. So a recipe
 never goes into a widget's settings, which stay in workflow files when a
