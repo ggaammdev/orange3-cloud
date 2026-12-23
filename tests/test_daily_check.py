@@ -41,11 +41,12 @@ def check(tmp_path, monkeypatch):
         def gh(*args, text=None):
             if args[:2] == ("issue", "list"):
                 return json.dumps(list(issues))
+            assert args[1] == "comment" or "--assignee=owner" in args  # who gets the e-mail
             posts.append((args[1], text))
             return "https://github.com/o/r/issues/1\n"
 
         monkeypatch.setattr(daily, "gh", gh)
-        versions = ["--orange=3.41.0", "--python=3.15", "--run-url=https://run"]
+        versions = ["--orange=3.41.0", "--python=3.15", "--run-url=https://run", "--assignee=owner"]
         code = daily.main(["report", str(tmp_path), "main", "v1.0.4", *versions, *options])
         return code, posts
 

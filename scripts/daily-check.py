@@ -4,7 +4,7 @@ running tests::
 
     python scripts/daily-check.py versions
     python scripts/daily-check.py report RESULTS TARGET... --orange 3.41.0
-        --python 3.15 --run-url URL [--by-hand]
+        --python 3.15 --run-url URL --assignee LOGIN [--by-hand]
 
 ``versions`` prints what to test, as ``name=value`` lines: the newest
 ``orange`` on PyPI, the newest ``python`` it has Linux wheels for, and the
@@ -13,7 +13,8 @@ add-on's latest ``release`` on GitHub (its tag).
 ``report`` reads the results of the tests of each target (``main`` and the
 release's tag) and reports failures in the issue "Breaks with Orange X.Y": it
 opens the issue or, if it is open, comments on it, but only with the failures
-that the issue doesn't list yet. ``RESULTS`` has a folder per target:
+that the issue doesn't list yet. The issue is assigned to ``LOGIN``, so GitHub
+notifies them of it and of each comment. ``RESULTS`` has a folder per target:
 
 - ``outcome``: how the test step ended (``success``, ``failure``, ...),
 - ``failed.json``: pytest's ``lastfailed``, whose keys are the failed tests,
@@ -87,7 +88,7 @@ def reported(issue: dict) -> set[str]:
     return {line.strip() for body in ours for line in body.splitlines()}
 
 
-def report(found: list[str], title: str, intro: str) -> bool:
+def report(found: list[str], title: str, intro: str, assignee: str) -> bool:
     """Report the failures that the open issue ``title`` doesn't list yet;
     whether there were any."""
     fields = "number,title,url,body,author,comments"
@@ -103,7 +104,8 @@ def report(found: list[str], title: str, intro: str) -> bool:
     if issue:
         print(gh("issue", "comment", str(issue["number"]), "--body-file=-", text=body))
     else:
-        print(gh("issue", "create", f"--title={title}", "--body-file=-", text=body))
+        options = (f"--title={title}", f"--assignee={assignee}", "--body-file=-")
+        print(gh("issue", "create", *options, text=body))
     return True
 
 
@@ -115,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     command = commands.add_parser("report")
     command.add_argument("results", type=Path)
     command.add_argument("targets", nargs="+")
-    for option in ("--orange", "--python", "--run-url"):
+    for option in ("--orange", "--python", "--run-url", "--assignee"):
         command.add_argument(option, required=True)
     command.add_argument("--by-hand", action="store_true")
     args = parser.parse_args(argv)
@@ -138,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         f"The daily check failed with Orange {args.orange} on Python {args.python}: "
         f"{args.run_url}\n\nInstalled: {packages(args.results, args.targets)}."
     )
-    return int(report(found, title, intro) or args.by_hand)
+    return int(report(found, title, intro, args.assignee) or args.by_hand)
 
 
 if __name__ == "__main__":
