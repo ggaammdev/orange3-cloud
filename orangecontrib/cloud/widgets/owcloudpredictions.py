@@ -28,7 +28,7 @@ from Orange.widgets.widget import Input, Msg, MultiInput, Output
 
 from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_model import CloudModel, ModelUnavailableError
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.tables import TableInfo
 from orangecontrib.cloud.widgets import owcloudlearner  # noqa: F401 (CloudModel summaries)
@@ -206,7 +206,7 @@ class OWCloudPredictions(OWCloudBaseWidget):
                 if old.info is not None and old.machine_id == machine_id:
                     with contextlib.suppress(CloudError):
                         client.delete_table(old.info.id)
-            table_id = resolve(data, client, machine_id)
+            table_id = task.resolve(data)
             model_ids = [model.resolve(machine_id) for model in models]
             try:
                 result = task.run_job(

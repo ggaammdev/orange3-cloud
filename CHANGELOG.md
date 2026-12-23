@@ -29,6 +29,8 @@ The changes in each release of orange3-cloud.
 - Cloud Rank works on tables with sparse data.
 - The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.
 - The machine's memory no longer fills up with the tables that it makes for the steps and selections of a workflow. When work needs their memory, those unused longest go, and are made again when a widget needs them. Before, they stayed until the machine stopped, and the machine then refused new steps with "Choose a larger machine size".
+- New input for Cloud Data Table, Cloud Learner, Cloud Predictions and Cloud Test & Score, or closing them, also stops the machine's work on the steps before them. A job that is cancelled at its very end no longer leaves its table in the machine's memory.
+- Sorting Cloud Data Table by a text column no longer takes the memory of the longest text for every row.
 - Cloud Box Plot also shows the rows whose value is missing, in gray, as Orange's Box Plot does.
 - Steps after a cloud table no longer fail with "ImportError: ('PyQt6', 'PyQt5', …)" once one of Orange's own widgets that color their display by a column, such as Column Statistics, has been connected to the table.
 - [docs/supported-widgets.md](docs/supported-widgets.md) covers every widget of Orange 3.41, also the learner widgets, model viewers and distance widgets it left out.

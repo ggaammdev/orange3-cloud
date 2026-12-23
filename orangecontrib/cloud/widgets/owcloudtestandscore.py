@@ -38,7 +38,6 @@ from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
     LOCAL_INPUT,
     is_cloud_table,
-    resolve,
 )
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo
@@ -322,9 +321,9 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
                             task.client.delete_object(old.results_info.id)
                     except CloudError as exc:  # best effort: the job still runs
                         log.warning("Couldn't delete the replaced results: %s", exc)
-            inputs = {"data": resolve(data, task.client, machine_id)}
+            inputs = {"data": task.resolve(data)}
             if test_on_test:
-                inputs["test_data"] = resolve(test, task.client, machine_id)
+                inputs["test_data"] = task.resolve(test)
             result = task.run_job(
                 JobKind.EVALUATE,
                 inputs=inputs,

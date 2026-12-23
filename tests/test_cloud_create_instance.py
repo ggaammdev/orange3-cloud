@@ -98,6 +98,27 @@ class TestCloudCreateInstance(StepWidgetTest):
             self.wait_until_finished(w, timeout=60000)
             compare()
 
+    def test_reference_with_other_categories(self):
+        """Its most frequent category counts by its name. One that the data doesn't
+        have, and a column without values, give a missing value."""
+
+        def table(categories, codes):
+            domain = Domain([DiscreteVariable("color", categories), ContinuousVariable("n")])
+            return Table.from_numpy(domain, np.array([codes, range(len(codes))], dtype=float).T)
+
+        data = self.upload(table(("blue", "red"), [0, 0, 1]))
+        for categories, codes, expected in (
+            (("red",), [0], 1),
+            (("green", "red", "yellow"), [2, 1, 1], 1),
+            (("green", "red", "yellow"), [2], np.nan),
+            (("blue", "red"), [np.nan, np.nan], np.nan),
+        ):
+            reference = self.upload(table(categories, codes))
+            w, _ = self.run_widget(OWCloudCreateInstance, data, {"reference": reference})
+            w.set_values("input")
+            self.wait_until_finished(w, timeout=60000)
+            np.testing.assert_equal(w.current_values()["color"], expected)
+
     def test_random_values_are_in_the_range(self):
         w, _ = self.run_widget(OWCloudCreateInstance, self.cloud)
         for _ in range(5):

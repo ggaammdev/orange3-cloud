@@ -26,7 +26,7 @@ from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.estimate import format_bytes
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.machine import InfoResponse
@@ -161,7 +161,7 @@ class OWCloudLearner(OWCloudBaseWidget):
                 if old.machine_id == machine_id:
                     with contextlib.suppress(CloudError):
                         task.client.delete_object(old.object_id)
-            table_id = resolve(data, task.client, machine_id)
+            table_id = task.resolve(data)
             result = task.run_job(
                 JobKind.FIT, inputs={"data": table_id}, objects={"learner": learner}
             )

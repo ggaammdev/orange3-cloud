@@ -230,6 +230,22 @@ class TestCloudPivotTable(TransformTest):
         assert other.row_feature.name == "kind" and other.selection == ()
         assert self.outputs(other)[1] is None and self.outputs(other)[0] is not None
 
+    def test_selection_after_other_aggregations(self):
+        """The rows of the table are other ones then, so the selection is gone."""
+        w, _ = self.opened("kind", "y", "z", ["Count"])
+        mouse(w.table_view, (4, 2))
+        selected = self.rows(self.outputs(w)[1])
+        for name, kept in ((None, True), ("Mean", False)):
+            self.send_signal(w.Inputs.data, None, widget=w)
+            if name:
+                w.boxes[name].click()
+            self.send_signal(w.Inputs.data, self.cloud, widget=w)
+            self.wait_until_finished(w, timeout=60000)
+            assert bool(w.selection) == kept
+            filtered = self.outputs(w)[1]
+            assert (filtered is not None) == kept
+            assert not kept or len(self.rows(filtered)) == len(selected)
+
     def test_apply(self):
         """Without "Apply automatically", changes wait for the button, and clicks on the
         table shown before do nothing meanwhile."""

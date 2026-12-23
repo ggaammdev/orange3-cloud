@@ -265,7 +265,10 @@ class OWCloudScatterPlot(OWCloudSelectionViewer):
 
     def _selection_changed(self) -> None:
         self._save()
-        self.replot()
+        if self.result.rows is not None:
+            self.replot()
+        else:
+            self.redraw()  # an older density doesn't have a new color or axis
         self.commit.deferred()
 
     @property

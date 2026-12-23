@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from Orange.data import ContinuousVariable, Domain, Table
 from Orange.preprocess import Normalize
 from Orange.widgets.data.owconcatenate import OWConcatenate
@@ -238,6 +239,17 @@ class TestCloudConcatenate(CloudTableTest):
         with pytest.raises(TableUnavailableError, match="Additional Data of Cloud Concatenate"):
             resolve(self.select_columns(out), self.client, "another machine")
 
+    def test_no_old_output_without_a_machine(self):
+        w, out = self.concatenate([self.data, self.data])
+        assert out is not None
+        self.session.disconnect(forget=False, wait=True)
+        w.controls.merge_type.buttons[1].click()
+        assert self.get_output(w.Outputs.data, widget=w) is None
+        self.session.reattach(wait=True)
+        self.process_events()
+        self.wait_until_finished(w)
+        assert self.get_output(w.Outputs.data, widget=w) is not None
+
     def test_one_table_passes_through(self):
         w, out = self.concatenate([self.data])
         assert out is self.data and w.task is None
@@ -250,6 +262,16 @@ def test_local_tables():
     iris = Table("iris")
     result = Concatenate([OtherTable("Additional Data", iris)])(iris[:10])
     assert len(result) == 160 and result.domain == iris.domain
+
+
+def test_memory_of_sparse_tables():
+    """Only the values that they have count, but all cells if the columns differ."""
+    x = [ContinuousVariable(f"x{i}") for i in range(2000)]
+    table = Table.from_numpy(Domain(x), sp.random(1000, 2000, 0.001, "csr", random_state=0))
+    other = Table.from_numpy(Domain(x[1:]), table.X[:, 1:])
+    for extra, least, most in ((table, 2 * table.X.nnz * 12, 10**6), (other, 32 * 10**6, 10**8)):
+        recipe = Concatenate([OtherTable("Additional Data", extra)])
+        assert least <= recipe.result_bytes(table) <= most
 
 
 def test_infinity_stays_in_the_tables_put_together():

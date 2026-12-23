@@ -5,6 +5,7 @@ selection is saved with the workflow and comes back with the same table. The
 """
 
 import time
+import tracemalloc
 from ast import literal_eval
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -26,9 +27,16 @@ from orangecanvas.scheme import readwrite
 from test_cloud_viewers import ViewerTest
 from test_saved_settings import open_safely, saved
 
+from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
+from orangecontrib.cloud.protocol.jobs import JobState
 from orangecontrib.cloud.protocol.pickles import dumps, loads
-from orangecontrib.cloud.protocol.recipes.selection import RowsAt, SelectedRows, row_groups
+from orangecontrib.cloud.protocol.recipes.selection import (
+    RowsAt,
+    SelectedRows,
+    row_groups,
+    row_order,
+)
 from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, StatsKind, StatsRequest
 from orangecontrib.cloud.server.ops.stats.route import compute_stats
 from orangecontrib.cloud.widgets import owcloudscatterplot
@@ -322,6 +330,13 @@ class TestSelections(SelectionTest):
             self.assert_same(w, orange)
             # Not restored on another table (here: with fewer rows).
             assert self.reopened(w, self.fewer_rows()).selection is None
+            # A click beside the points while another axis is loading.
+            w.attr_x = self.data.domain["x2"]
+            w.refresh()
+            w._select_nothing()
+            assert w.selection is None and w.plot.getAxis("bottom").labelText == "x1"
+            self.wait(w)
+            assert w.plot.getAxis("bottom").labelText == "x2"
 
     def fewer_rows(self):
         """Another cloud table with the same columns."""
@@ -409,6 +424,29 @@ class TestSelections(SelectionTest):
         w.restore_button.click()
         self.wait_page(w)
         assert self.outputs(w)[0] is self.data and w.stored_sort is None
+
+    def test_data_table_cancels_the_steps_before_it(self):
+        """New input stops the machine's work on the rows of the old one."""
+        cancelled, info, end = [], CloudClient.job_info, time.monotonic() + 4
+
+        def running(client, job_id):
+            found = info(client, job_id)
+            if time.monotonic() > end:
+                return found
+            return found.model_copy(update={"state": JobState.RUNNING})
+
+        w = self.create_widget(OWCloudDataTable)
+        with (
+            patch.object(CloudClient, "job_info", running),
+            patch.object(CloudClient, "cancel_job", lambda _, job_id, *a: cancelled.append(job_id)),
+        ):
+            self.send_signal(w.Inputs.data, self.fewer_rows(), widget=w)
+            deadline = time.monotonic() + 1
+            while time.monotonic() < deadline:
+                self.process_events()
+            self.send_signal(w.Inputs.data, self.data, widget=w)
+            self.wait_page(w)
+        assert len(cancelled) == 1 and w.model.rowCount() > 0
 
     def test_data_table_columns(self):
         """Without "Select full rows": the selected rows of the selected columns."""
@@ -526,6 +564,30 @@ def shown_rows(w):
 
 # --------------------------------------------------------------------------
 # Without a machine
+
+
+def test_order_of_texts():
+    """Missing ones last and equal ones in the table's order, both ways, without the
+    memory of the longest text for every row."""
+    texts = ["b", "", "é", "a", None, "b", "B", "10", "9", np.nan, "a"]
+    metas = np.array([*texts, "x" * 100_000] * 200, dtype=object)[:, None]
+    data = Table.from_numpy(
+        Domain([], None, [StringVariable("s")]), np.empty((2400, 0)), metas=metas
+    )
+    tracemalloc.start()
+    up, down = (row_order(data, "s", descending) for descending in (False, True))
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    known = [i for i, (text,) in enumerate(metas) if isinstance(text, str) and text]
+    missing = [i for i in range(len(metas)) if i not in set(known)]
+    assert list(up) == sorted(known, key=lambda i: metas[i, 0]) + missing
+    backwards = sorted(known, key=lambda i: metas[i, 0], reverse=True)  # also stable
+    assert list(down) == backwards + missing
+    assert peak < 5_000_000  # 960,000,000 as an array of NumPy's strings
+    # Other objects, as Feature Constructor may give, go by their texts.
+    others = np.array([{"b": 1}, 1.0, "1", {"a": 1}], dtype=object)[:, None]
+    data = Table.from_numpy(data.domain, np.empty((4, 0)), metas=others)
+    assert list(row_order(data, "s")) == [2, 1, 3, 0]
 
 
 def test_recipes():

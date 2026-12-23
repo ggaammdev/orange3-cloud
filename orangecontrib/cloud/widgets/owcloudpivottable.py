@@ -289,7 +289,8 @@ class OWCloudPivotTable(OWCloudSelectionViewer):
         if renamed:
             self.Warning.renamed_vars(", ".join(renamed))
         n_rows, n_columns = len(result.pivot), len(result.pivot.domain.attributes) - 2
-        if saved and saved[0] == result.info.n_rows:
+        # The table's rows depend on the aggregations too, which aren't of the context.
+        if saved and saved[::2] == (result.info.n_rows, tuple(self.aggregations)):
             ranges = [r for r in saved[1] if r[1] < n_rows and r[3] < n_columns]
             self.table_view.select_ranges(ranges)
             self._save_selection()
@@ -321,7 +322,9 @@ class OWCloudPivotTable(OWCloudSelectionViewer):
 
     def _save_selection(self) -> None:
         ranges = self.table_view.ranges()
-        self.selection = (self.result.info.n_rows, ranges) if ranges else ()
+        self.selection = ()
+        if ranges:
+            self.selection = (self.result.info.n_rows, ranges, tuple(self.aggregations))
 
     def _conditions(self) -> list[Values]:
         """The rows of the cloud table that each range of selected cells is made of."""

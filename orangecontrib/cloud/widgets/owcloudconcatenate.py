@@ -300,7 +300,8 @@ class OWCloudConcatenate(OWCloudBaseWidget):
             task.set_status("Concatenating all rows")
             return preprocessed(first, recipe, task.client, machine_id, task.wait_for_job)
 
-        self.run_cloud(work, on_done=partial(self._concatenated, recipe))
+        if not self.run_cloud(work, on_done=partial(self._concatenated, recipe)):
+            self._send(None)  # not that of other options
 
     def _concatenated(self, recipe: Concatenate, output: RemoteTable) -> None:
         # Colors and labels that widgets here set on columns aren't on the machine.

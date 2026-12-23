@@ -29,7 +29,6 @@ from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
     RemoteTable,
     is_cloud_table,
-    resolve,
 )
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt
@@ -84,7 +83,6 @@ class _Anchor(NamedTuple):
 def _look_up_selection(
     task: CloudTask,
     data: RemoteTable,
-    machine_id: str | None,
     page: _Page,
     selection: RowSelection,
 ) -> _Page:
@@ -92,7 +90,7 @@ def _look_up_selection(
     the machine marks the rows, as for the output "Data"."""
     marked = annotated_rows(data, [annotation(selection.marks())])
     selected = marked.domain.metas[-1] if data.domain.class_vars else marked.domain.class_var
-    table_id = resolve(marked, task.client, machine_id)
+    table_id = task.resolve(marked)
     stop = page.start + len(page.rows)
     rows = task.client.table_rows(table_id, page.start, stop, *(page.order or ()))
     positions = rows.get_column(selected.name).nonzero()[0] + page.start
@@ -261,19 +259,17 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
         data = self.data
         if not is_cloud_table(data):
             return False
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
         start, stop, order = self.page_start, self.page_start + self.rows_per_page, self.order
         selection = RowSelection(self.selection.layers)
 
         def work(task: CloudTask) -> _Page:
             task.set_status("Fetching rows from the machine")
-            table_id = resolve(data, task.client, machine_id)
+            table_id = task.resolve(data)
             info = task.client.table_info(table_id)
             rows = task.client.table_rows(table_id, start, stop, *(order or ()))
             page = _Page(info, rows, start, order)
             if selection.ranges(order, info.n_rows) is None and len(rows):
-                page = _look_up_selection(task, data, machine_id, page, selection)
+                page = _look_up_selection(task, data, page, selection)
             return page
 
         return self.run_cloud(work)

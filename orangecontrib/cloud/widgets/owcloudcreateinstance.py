@@ -78,8 +78,9 @@ class Numbers:
         rows with each value. The ``mode`` of the former is Feature Statistics', which
         is missing if more rows have no value than any of them."""
         names = ("min", "max", "median", "mean")
-        mode = NAN if counts is None else float(np.argmax(counts))
-        return cls(*(float(stats[name]) for name in names), mode, stats["missing"] < n_rows)
+        known = stats["missing"] < n_rows
+        mode = float(np.argmax(counts)) if known and counts is not None else NAN
+        return cls(*(float(stats[name]) for name in names), mode, known)
 
     def bounds(self) -> tuple[float, float]:
         """The ends of the slider, which infinite values can't be."""
@@ -102,6 +103,26 @@ def _statistics(task: CloudTask, data: RemoteTable) -> dict[Variable, Numbers]:
         domain[index]: Numbers.of(column, stats["n_rows"], counts.get(index, {}).get("counts"))
         for index, column in stats["columns"].items()
     }
+
+
+def _numbers_for(
+    variables: Iterable[Variable], numbers: Mapping[Variable, Numbers]
+) -> dict[Variable, Numbers]:
+    """The ``numbers`` of a Reference's columns, for the ``variables`` of the same names.
+    Their categories may be others, or in another order: the most frequent one counts by
+    its name, and is missing if the variable doesn't have it."""
+    columns = {var: var for var in numbers}
+    found = {}
+    for var in variables:
+        column = columns.get(var)
+        if column is None:
+            continue
+        found[var] = numbers[column]
+        if var.is_discrete and not math.isnan(numbers[column].mode):
+            name = column.values[int(numbers[column].mode)]
+            mode = float(var.values.index(name)) if name in var.values else NAN
+            found[var] = replace(numbers[column], mode=mode)
+    return found
 
 
 def _editable(var: Variable, numbers: Numbers) -> Variable:
@@ -359,14 +380,16 @@ class OWCloudCreateInstance(OWCloudBaseWidget):
             ]
         if kind != "input":
             self._set_from(self.numbers, kind, rows)
-        elif is_cloud_table(self.reference):
-            reference = self.reference
+            return
+        variables = [var for var, _ in self.model.rows()]
+        if is_cloud_table(self.reference):
             self.run_cloud(
-                partial(self._work, reference),
-                on_done=lambda numbers: self._set_from(numbers, "mean", rows),
+                partial(self._work, self.reference),
+                on_done=lambda numbers: self._set_from(
+                    _numbers_for(variables, numbers), "mean", rows
+                ),
             )
         elif self.reference is not None:
-            variables = [var for var, _ in self.model.rows()]
             self._set_from(_numbers_of_local(self.reference, variables), "mean", rows)
 
     def _set_from(self, numbers: Mapping[Variable, Numbers], kind: str, rows: list[int]) -> None:
