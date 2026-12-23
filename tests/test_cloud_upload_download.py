@@ -34,6 +34,7 @@ from orangecontrib.cloud.gui import downloads
 from orangecontrib.cloud.widgets import owcloudupload
 from orangecontrib.cloud.widgets.owclouddownload import OWCloudDownload
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
+from orangecontrib.cloud.widgets.owcloudtranspose import OWCloudTranspose
 from orangecontrib.cloud.widgets.owcloudupload import OWCloudUpload
 
 
@@ -164,6 +165,28 @@ class TestCloudUploadDownload(CloudTableTest):
                 _, back = self.download(cloud)
                 assert_identical(back, local)
         assert not list((Path(os.environ["ORANGE3_CLOUD_STATE_DIR"]) / "table-files").iterdir())
+
+    def test_transposed_table_turns_back(self):
+        """Orange's Transpose keeps the old columns in the table's ``attributes``, with
+        which Cloud Transpose turns it back on the machine."""
+        heart = Table("heart_disease")[:20]
+        transposed = Table.transpose(heart)
+        transposed.attributes["old_domain"] = heart.domain
+        transposed.attributes["here only"] = lambda: None  # can't be sent
+        w, cloud = self.upload(transposed)
+        assert is_cloud_table(cloud), [str(m) for m in w.Error.active]
+        t = self.create_widget(OWCloudTranspose)
+        self.send_signal(t.Inputs.data, cloud, widget=t)
+        self.wait_until_finished(t, timeout=60000)
+        _, back = self.download(self.get_output(t.Outputs.data, widget=t))
+        assert back.domain.attributes == heart.domain.attributes
+        assert back.domain.class_vars == heart.domain.class_vars
+        np.testing.assert_array_equal(back.X, heart.X)
+        np.testing.assert_array_equal(back.Y, heart.Y)
+        # Another note is another table.
+        first = prepare(heart).key
+        heart.attributes = {"old_domain": Table("iris").domain}
+        assert prepare(heart).key not in (first, prepare(Table("iris")).key)
 
     def test_models_work_on_both(self):
         """A model trained on the cloud table recognizes the local table's

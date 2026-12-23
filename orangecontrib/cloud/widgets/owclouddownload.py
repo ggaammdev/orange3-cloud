@@ -40,6 +40,7 @@ from orangecontrib.cloud.data.remote_table import (
 )
 from orangecontrib.cloud.gui import downloads
 from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.local_columns import pickled_notes
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.pickles import is_light, stable_digest
 from orangecontrib.cloud.protocol.table_file import read_table
@@ -160,7 +161,10 @@ class OWCloudDownload(OWCloudBaseWidget):
         data = self.data
         domain = data.domain
         columns = (domain.attributes, domain.class_vars, domain.metas)
-        return stable_digest((data.key, data.ref.name, columns, data.attributes))
+        known = pickled_notes(data.attributes)
+        notes = {name: value for name, value in data.attributes.items() if name in known}
+        others = [(name, id(value)) for name, value in data.attributes.items() if name not in known]
+        return stable_digest((data.key, data.ref.name, columns, notes, others))
 
     def on_cloud_connected(self) -> None:
         if self.data is not None and self.downloaded is None and self.task is None:

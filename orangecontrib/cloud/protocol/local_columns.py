@@ -11,23 +11,33 @@ need Qt or a package that the machine hasn't. Such a column goes without its
 formula. It then matches neither the local column nor its models, so the widget
 says which columns these are.
 
+A table has notes of its own too (``Table.attributes``): a transposed one keeps the
+columns that it had before, so that it can be turned back. They go along, except those
+that can't be sent or that the machine can't read.
+
 Positions of columns are those in ``domain.variables + domain.metas``.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from orangecontrib.cloud.protocol.pickles import dumps, loads, stable_digest
 
-__all__ = ["MAX_FORMULA_BYTES", "LocalColumns", "different_columns", "without_formulas"]
+__all__ = [
+    "MAX_FORMULA_BYTES",
+    "LocalColumns",
+    "different_columns",
+    "pickled_notes",
+    "without_formulas",
+]
 
 log = logging.getLogger(__name__)
 
-#: Formulas with larger pickles stay here, e.g. a model with its training data.
+#: Formulas and notes with larger pickles stay here, e.g. a model with its training data.
 MAX_FORMULA_BYTES = 20 * 1024**2
 
 
@@ -80,24 +90,43 @@ def _can_travel(var: Any) -> bool:
         return False
 
 
+def pickled_notes(attributes: Mapping[str, Any]) -> dict[str, bytes]:
+    """The pickles of a table's notes (``Table.attributes``) that can be sent."""
+    notes = {}
+    for name, value in attributes.items():
+        try:
+            data = dumps(value)
+            loads(data)
+        except Exception as exc:  # noqa: BLE001 - any add-on can add a note
+            log.info("The table's note '%s' can't be sent: %r", name, exc)
+            continue
+        if len(data) <= MAX_FORMULA_BYTES:
+            notes[name] = data
+    return notes
+
+
 @dataclass
 class LocalColumns:
-    """The columns as they are sent."""
+    """The columns as they are sent, with the table's notes."""
 
     domain: Any  #: the ``Domain`` without any formulas
     #: Where the columns with a formula are, and a pickle of these columns: the
     #: machine may not be able to read it.
     positions: list[int]
     formulas: bytes
+    #: A pickle of each of the table's ``attributes``.
+    notes: dict[str, bytes] = field(default_factory=dict)
 
     @classmethod
-    def of(cls, domain: Any) -> LocalColumns:
-        """The columns of a local table, with the formulas that can be sent."""
+    def of(cls, domain: Any, attributes: Mapping[str, Any] | None = None) -> LocalColumns:
+        """The columns of a local table, with the formulas and those of its
+        ``attributes`` that can be sent."""
         columns = _columns(domain)
         computed = [i for i, var in enumerate(columns) if var.compute_value is not None]
         positions = [i for i in computed if _can_travel(columns[i])]
         plain = without_formulas(domain, computed)
-        return cls(plain, positions, dumps([columns[i] for i in positions]))
+        formulas = dumps([columns[i] for i in positions])
+        return cls(plain, positions, formulas, pickled_notes(attributes or {}))
 
     def restored(self) -> Any:
         """On the machine: the ``Domain``, with the formulas that can be used
@@ -114,6 +143,16 @@ class LocalColumns:
                 columns[i] = var
         return _with_columns(self.domain, columns)
 
+    def table_attributes(self) -> dict[str, Any]:
+        """On the machine: the table's ``attributes`` that can be read here."""
+        attributes = {}
+        for name, data in self.notes.items():
+            try:
+                attributes[name] = loads(data)
+            except Exception as exc:  # noqa: BLE001 - e.g. a class that needs Qt
+                log.info("Can't read the uploaded table's note '%s': %r", name, exc)
+        return attributes
+
     def digest(self, content: str) -> str:
         """The key of the table with these columns and the values that
         ``content`` names (:func:`~orangecontrib.cloud.protocol.table_file.
@@ -121,4 +160,5 @@ class LocalColumns:
         domain = self.domain
         plain = (domain.attributes, domain.class_vars, domain.metas)
         computed = loads(self.formulas) if self.positions else []
-        return stable_digest((content, plain, self.positions, computed))
+        notes = {name: loads(data) for name, data in self.notes.items()}
+        return stable_digest((content, plain, self.positions, computed, notes))

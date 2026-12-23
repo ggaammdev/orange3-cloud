@@ -116,6 +116,7 @@ def load_table_file_operation(ctx: JobContext) -> dict[str, Any]:
         finally:
             if is_remote(p["location"]) and os.path.exists(path):
                 os.unlink(path)
+    table.attributes = ctx.parts["columns"].table_attributes()
     # What the values themselves take isn't on top of the table.
     extra = max(0, peak.extra_bytes - table_memory(table))
     loaded_from = LoadedFrom(p["source"], None, extra)

@@ -1,14 +1,14 @@
 """A table from this computer on its way to the machine (Cloud Upload).
 
-:func:`prepare` finds out what is sent, without sending anything: the columns,
-with the formulas that can go along (:mod:`~orangecontrib.cloud.protocol.
-local_columns`), and two names by content. ``key`` names the table, columns and
-values: the machine keeps it with the table, so the same table is found there
-again whatever it is called and wherever it comes from, also after Orange was
-restarted. ``content`` names only the values, and so their file
-(:meth:`LocalTable.file`): the providers name an upload after the file's path,
-size and time, which are always the same for the same values, so a file that is
-in the user's storage already isn't uploaded again.
+:func:`prepare` finds out what is sent, without sending anything: the columns, with
+the formulas and the table's notes (``attributes``) that can go along
+(:mod:`~orangecontrib.cloud.protocol.local_columns`), and two names by content.
+``key`` names the table, columns and values: the machine keeps it with the table, so
+the same table is found there again whatever it is called and wherever it comes from,
+also after Orange was restarted. ``content`` names only the values, and so their file
+(:meth:`LocalTable.file`): the providers name an upload after the file's path, size
+and time, which are always the same for the same values, so a file that is in the
+user's storage already isn't uploaded again.
 """
 
 from __future__ import annotations
@@ -113,6 +113,6 @@ def _delete_leftovers(folder: Path) -> None:
 
 def prepare(table: Table, progress: Progress | None = None) -> LocalTable:
     """What is sent for ``table``."""
-    columns = LocalColumns.of(table.domain)
+    columns = LocalColumns.of(table.domain, table.attributes)
     content = content_key(table, progress)
     return LocalTable(table, columns, other_objects(table), content, columns.digest(content))
