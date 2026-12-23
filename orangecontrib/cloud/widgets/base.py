@@ -177,8 +177,9 @@ class CloudTask:
     * :attr:`client`: the machine's :class:`CloudClient`,
     * :meth:`run_job`: submit a job and wait for it, with progress, status
       text and cancelling wired to the widget,
-    * :meth:`resolve` / :meth:`preprocessed`: a cloud table's ID on the
-      machine, and the table with one more step that the machine computes,
+    * :meth:`resolve` / :meth:`n_rows` / :meth:`preprocessed`: a cloud
+      table's ID on the machine, its number of rows, and the table with one
+      more step that the machine computes,
     * :meth:`set_progress` / :meth:`set_status` for other steps,
     * :meth:`send_partial`: hand something to the widget before the end,
     * :meth:`is_cancelled`: check it in long loops of your own.
@@ -258,6 +259,13 @@ class CloudTask:
         """The ID on the machine of the cloud table ``data``, with its steps
         replayed (:func:`~orangecontrib.cloud.data.remote_table.resolve`)."""
         return resolve(data, self.client, self.machine_id, self.wait_for_job)
+
+    def n_rows(self, data: RemoteTable) -> int:
+        """The rows of the cloud table ``data``, from the machine if they aren't
+        known here (after a filter)."""
+        if data.ref.n_rows is not None:
+            return data.ref.n_rows
+        return self.client.table_info(self.resolve(data)).n_rows
 
     def preprocessed(self, data: Any, recipe: Any) -> RemoteTable:
         """The cloud table ``data`` with one more step, ``recipe``, computed on

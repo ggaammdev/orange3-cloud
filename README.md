@@ -111,6 +111,8 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Categories | Counts a column's values on all rows, makes a numeric or text column categorical and merges infrequent values, as Orange's Edit Domain. |
 | Cloud Create Class | Makes a class column from substrings of a column's values, as Orange's Create Class, on all rows. |
 | Cloud Concatenate | Puts the rows of two or more cloud tables into one, as Orange's Concatenate. |
+| Cloud Merge Data | Merges the columns of two cloud tables by the values of chosen columns, the row index or the rows' identity, as Orange's Merge Data. |
+| Cloud Select by Data Index | Finds the rows of a subset in the cloud table that it comes from, as Orange's Select by Data Index. |
 | Cloud Randomize | Shuffles the values of the target, the features or the metas, as Orange's Randomize. |
 | Cloud Aggregate Columns | Adds the sum, mean, maximum, … of several columns as a new column, as Orange's Aggregate Columns. |
 | Cloud Split | Splits a text or categorical column by a delimiter into a column for each value found on all rows, as Orange's Split. |

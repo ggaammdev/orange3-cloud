@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 __all__ = [
+    "MissingTableError",
     "StatsError",
     "column_indices",
     "column_values",
@@ -19,6 +20,10 @@ __all__ = [
 
 class StatsError(ValueError):
     """A request that doesn't fit the table; the message says why."""
+
+
+class MissingTableError(Exception):
+    """The machine doesn't have a table that the request names; its ID."""
 
 
 def column_indices(table: Any, columns: list[int] | None) -> list[int]:

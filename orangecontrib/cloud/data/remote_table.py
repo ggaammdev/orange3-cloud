@@ -89,6 +89,7 @@ __all__ = [
     "TableUnavailableError",
     "is_cloud_table",
     "is_placeholder",
+    "keep_attributes",
     "other_table",
     "preprocessed",
     "recorded",
@@ -533,7 +534,7 @@ def resolve(
     return data.resolve(client, machine_id, wait)
 
 
-def _keep_attributes(domain: Domain, source: Domain) -> None:
+def keep_attributes(domain: Domain, source: Domain) -> None:
     """Give the columns of the ``domain`` that the machine sent the colors and
     labels of the same columns in ``source``. Orange's widgets set them here
     without a step (columns that differ only in them are equal), so the machine
@@ -563,7 +564,7 @@ def preprocessed(
         domain = client.table_domain(table_id)
     except CloudNotFoundError as exc:
         raise TableUnavailableError() from exc
-    _keep_attributes(domain, data.domain)
+    keep_attributes(domain, data.domain)
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
     table = RemoteTable.placeholder(domain, ref, data.attributes)
     table.messages = tuple(info.messages)

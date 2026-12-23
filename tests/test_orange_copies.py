@@ -27,6 +27,8 @@ _FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
 _RANK = "Orange.widgets.data.owrank"
 _TABLE = "Orange.widgets.data.owtable"
 _CONCATENATE = "Orange.widgets.data.owconcatenate:OWConcatenate"
+_MERGE = "Orange.widgets.data.owmergedata:OWMergeData"
+_DATA_INDEX = "Orange.widgets.data.owselectbydataindex:OWSelectByDataIndex"
 _SAMPLER = "Orange.widgets.data.owdatasampler"
 _RANDOMIZE = "Orange.widgets.data.owrandomize:OWRandomize"
 _UNIQUE = "Orange.widgets.data.owunique:OWUnique"
@@ -70,6 +72,24 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CONCATENATE}._get_part": "7bc47bf77068ae44",
         f"{_CONCATENATE}._unique_vars": "a7039d5be3f13002",
     },
+    "protocol/recipes/merge.py: MergeData and its functions": {
+        f"{_MERGE}.merge": "d32fcf56da241812",
+        f"{_MERGE}._check_uniqueness": "08fc8f892cbfbde9",
+        f"{_MERGE}._compute_reduced_extra_data": "a243954f799c78ec",
+        f"{_MERGE}._values": "b3962cdb9351d9a1",
+        f"{_MERGE}._left_join_indices": "828157eef1c83ace",
+        f"{_MERGE}._inner_join_indices": "ac5310e1b35d8b89",
+        f"{_MERGE}._outer_join_indices": "c4cb49c637f08c08",
+        f"{_MERGE}._join_table_by_indices": "25ce9e7c426e8636",
+        f"{_MERGE}._domain_rename_duplicates": "613667a31de4633a",
+        f"{_MERGE}._join_array_by_indices": "321dff1c7b578676",
+    },
+    "server/ops/stats/shared_values.py: shared_value_stats": {
+        f"{_MERGE}._find_best_match": "35d37983d485e99d",
+    },
+    "protocol/recipes/data_index.py: ByDataIndex": {
+        f"{_DATA_INDEX}.commit": "a5c85d68861a80c5",
+    },
     "protocol/recipes/sampling.py: Sampling and Sample": {
         f"{_SAMPLER}:SampleFoldIndices": "c2d3d934aedcb615",
         f"{_SAMPLER}:SampleRandomN": "6a9ae261b0996fb7",
@@ -110,6 +130,12 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudconcatenate.py: OWCloudConcatenate": {
         _CONCATENATE: "6a73e6b30c999c0c",
+    },
+    "widgets/owcloudmergedata.py: OWCloudMergeData": {
+        _MERGE: "8504572bcddacf12",
+    },
+    "widgets/owcloudselectbydataindex.py: OWCloudSelectByDataIndex": {
+        _DATA_INDEX: "d692cbba394e8500",
     },
     "widgets/owclouddatasampler.py: OWCloudDataSampler": {
         f"{_SAMPLER}:OWDataSampler": "4c0119bc681caba4",

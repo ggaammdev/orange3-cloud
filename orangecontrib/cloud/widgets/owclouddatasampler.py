@@ -199,9 +199,7 @@ class OWCloudDataSampler(RandomSeed, OWCloudStepWidget):
 
     def compute(self, task: CloudTask, data: RemoteTable, recipe: Sample) -> _Sampled:
         """The sample and the other rows, or why there are none."""
-        n_rows, sampling = data.ref.n_rows, recipe.sampling
-        if n_rows is None:  # after a filter
-            n_rows = task.client.table_info(task.resolve(data)).n_rows
+        n_rows, sampling = task.n_rows(data), recipe.sampling
         if not sampling.repeats_rows:  # as the widget limits it when it knows the rows
             sampling = replace(sampling, size=min(sampling.size, n_rows))
         problem = _problem(sampling, n_rows, data.domain)

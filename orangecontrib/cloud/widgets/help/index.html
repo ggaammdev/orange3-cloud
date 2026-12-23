@@ -26,6 +26,7 @@
 <li>Feature scores and selection by score go through <a href="cloud-rank.html">Cloud Rank</a>, discretizing through <a href="cloud-discretize.html">Cloud Discretize</a>, and removing unused values and constant columns through <a href="cloud-purge-domain.html">Cloud Purge Domain</a>. Orange's own Rank, Discretize and Purge Domain see only the placeholder row: they stop with an error that names the Cloud widget to use, or give the wrong columns.</li>
 <li>Edit Domain's "As categorical" and "Merge infrequent" go through <a href="cloud-categories.html">Cloud Categories</a>, and Create Class through <a href="cloud-create-class.html">Cloud Create Class</a>: on a cloud table, Orange's own versions see only the placeholder row.</li>
 <li>The rows of several cloud tables are put together with <a href="cloud-concatenate.html">Cloud Concatenate</a>: Orange's Concatenate gets only their placeholder rows.</li>
+<li>The columns of two cloud tables are merged by their values with <a href="cloud-merge-data.html">Cloud Merge Data</a>, and the rows of a subset are found again in the table that it comes from with <a href="cloud-select-by-data-index.html">Cloud Select by Data Index</a>, instead of Orange's Merge Data and Select by Data Index.</li>
 <li>Samples of a cloud table's rows come from <a href="cloud-data-sampler.html">Cloud Data Sampler</a>, and shuffled values from <a href="cloud-randomize.html">Cloud Randomize</a>: Orange's Data Sampler and Randomize get only the placeholder row.</li>
 <li>One row of each group of equal rows comes from <a href="cloud-unique.html">Cloud Unique</a>, a sum, mean, … of several columns from <a href="cloud-aggregate-columns.html">Cloud Aggregate Columns</a>, and a column for each value in a text from <a href="cloud-split.html">Cloud Split</a>, instead of Orange's Unique, Aggregate Columns and Split.</li>
 <li>Data from other widgets on this computer (Datasets, Paint Data, SQL Table, ...) goes to the machine through <a href="cloud-upload.html">Cloud Upload</a>. For any widget that needs the rows themselves (Python Script, Save Data, other add-ons, ...), <a href="cloud-download.html">Cloud Download</a> brings a cloud table to this computer, if it fits.</li>
@@ -62,6 +63,8 @@
 <li><a href="cloud-categories.html">Cloud Categories</a></li>
 <li><a href="cloud-create-class.html">Cloud Create Class</a></li>
 <li><a href="cloud-concatenate.html">Cloud Concatenate</a></li>
+<li><a href="cloud-merge-data.html">Cloud Merge Data</a></li>
+<li><a href="cloud-select-by-data-index.html">Cloud Select by Data Index</a></li>
 <li><a href="cloud-randomize.html">Cloud Randomize</a></li>
 <li><a href="cloud-aggregate-columns.html">Cloud Aggregate Columns</a></li>
 <li><a href="cloud-split.html">Cloud Split</a></li>

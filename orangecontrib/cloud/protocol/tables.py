@@ -293,6 +293,9 @@ class StatsKind(str, Enum):
     #: The rows in regions of numeric columns (rectangles selected on a
     #: scatter plot's density), per group.
     REGIONS = "regions"
+    #: How many different values text columns of two tables have in common
+    #: (Cloud Merge Data's first choice of columns).
+    SHARED_VALUES = "shared_values"
 
 
 #: Curves that ``distribution`` can fit: those of Orange's Distributions
@@ -334,6 +337,9 @@ class StatsRequest(BaseModel):
     grid: int = Field(default=100, ge=2, le=1000)
     #: ``regions``: applied in order.
     regions: list[Region] = Field(default_factory=list)
+    #: ``shared_values``: the other table's ID and its columns.
+    other_table: str | None = None
+    other_columns: list[int] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _known_fit(self) -> StatsRequest:

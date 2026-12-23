@@ -37,8 +37,11 @@ __all__ = [
     "MarkColumn",
     "RowsAt",
     "SelectedRows",
+    "as_slice",
+    "filled",
     "row_groups",
     "row_order",
+    "with_columns",
     "within",
 ]
 
@@ -125,7 +128,7 @@ class MarkColumn(NamedTuple):
     codes: tuple[int | None, ...]
 
 
-def _with_columns(domain: Domain, columns: Iterable[tuple[str, Sequence[str]]]) -> Domain:
+def with_columns(domain: Domain, columns: Iterable[tuple[str, Sequence[str]]]) -> Domain:
     """``domain`` with new categorical columns ``(name, values)``, each placed
     as Orange's ``domain_with_annotation_column`` does: as the target if there
     is none, else as a meta column."""
@@ -138,8 +141,8 @@ def _with_columns(domain: Domain, columns: Iterable[tuple[str, Sequence[str]]]) 
     return domain
 
 
-def _filled(data: Table, domain: Domain, columns: Sequence[np.ndarray]) -> Table:
-    """``data`` transformed to ``domain`` (from :func:`_with_columns`), with the
+def filled(data: Table, domain: Domain, columns: Sequence[np.ndarray]) -> Table:
+    """``data`` transformed to ``domain`` (from :func:`with_columns`), with the
     values of its new columns."""
     table = data.transform(domain)
     new_class = len(domain.class_vars) > len(data.domain.class_vars)
@@ -154,7 +157,7 @@ def _filled(data: Table, domain: Domain, columns: Sequence[np.ndarray]) -> Table
     return table
 
 
-def _as_slice(rows: np.ndarray) -> Any:
+def as_slice(rows: np.ndarray) -> Any:
     """``rows`` as a slice if they are consecutive, so that their table shares
     the memory of the table they come from."""
     if len(rows) and np.array_equal(rows, np.arange(rows[0], rows[0] + len(rows))):
@@ -183,7 +186,7 @@ class SelectedRows(Preprocess):
 
     def domain(self, domain: Domain) -> Domain:
         """The result's domain for data with ``domain``."""
-        return domain if self.name is None else _with_columns(domain, [(self.name, self.values)])
+        return domain if self.name is None else with_columns(domain, [(self.name, self.values)])
 
     def result_share(self, data: Table) -> float:
         """The size of the result, as a share of the data's; at most for rows
@@ -202,10 +205,10 @@ class SelectedRows(Preprocess):
         else:
             rows = row_order(data, *self.order)
             rows = rows[groups[rows] > 0]
-        kept = data[_as_slice(rows)]
+        kept = data[as_slice(rows)]
         if self.name is None:
             return kept
-        return _filled(kept, self.domain(data.domain), [groups[rows] - 1.0])
+        return filled(kept, self.domain(data.domain), [groups[rows] - 1.0])
 
 
 class AnnotatedRows(Preprocess):
@@ -216,7 +219,7 @@ class AnnotatedRows(Preprocess):
 
     def domain(self, domain: Domain) -> Domain:
         """The result's domain for data with ``domain``."""
-        return _with_columns(domain, [(column.name, column.values) for column in self.columns])
+        return with_columns(domain, [(column.name, column.values) for column in self.columns])
 
     def result_share(self, data: Table) -> float:
         """The size of the result's new arrays as a share of the data's: the
@@ -231,4 +234,4 @@ class AnnotatedRows(Preprocess):
         for column in self.columns:
             codes = np.array([np.nan if c is None else c for c in column.codes], dtype=float)
             columns.append(codes[row_groups(data, column.marks)])
-        return _filled(data, self.domain(data.domain), columns)
+        return filled(data, self.domain(data.domain), columns)

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Merge Data</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Merge Data</h1>
+<p class="summary">Puts the columns of a second cloud table next to the matching rows of the first one, as Orange's Merge Data does, on the machine.</p>
+<p><img src="images/cloud-merge-data.png" alt="Cloud Merge Data after appending the columns of a table with a row per group to a table of a million rows"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table</li>
+<li><b>Extra Data</b>: the cloud table to merge with it</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the merged cloud table</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Merge Data, with the same options. <b>Merging</b> says which rows the result has:</p>
+<ul>
+<li><b>Append columns from Extra data</b>: all rows of the data, with the columns of the matching row of the extra data. Where no row matches, they are missing. For example, a table of sales gets the address of each shop from a table of shops.</li>
+<li><b>Find matching pairs of rows</b>: only the rows of the data that have a match.</li>
+<li><b>Concatenate tables</b>: all rows of both tables, matching ones as one row.</li>
+</ul>
+<p><b>Row matching</b> says which rows match: those with the same value in a column of each table. With <b>+</b>, rows must match in several pairs of columns.</p>
+<ul>
+<li>Numbers match numbers. Categories and texts match by their names, also with each other. A missing value matches nothing.</li>
+<li><b>Row index</b> matches the first row with the first one, the second with the second, and so on.</li>
+<li><b>Instance id</b> matches the rows of tables that were made from the same loaded table, whatever was done to them since. See <a href="cloud-select-by-data-index.html">Cloud Select by Data Index</a>.</li>
+</ul>
+<p>For new tables, the machine looks for the two text columns that have the most values in common, and the widget chooses these, or else the row index.</p>
+<p>The columns that were compared come only once into the result, and so does a column that both tables have with the same values. Other columns with the same name are renamed, and the widget says which.</p>
+<p>A row can't match several rows of the extra data. The widget then says that some combinations of values appear in multiple rows; keep one of them with <a href="cloud-unique.html">Cloud Unique</a>. With the first option, several rows of the data can match the same row of the extra data.</p>
+<h2>Memory</h2>
+<p>The machine matches the rows first, so it knows how large the merged table will be before it makes it. If that doesn't fit in its memory, the widget says how many rows and columns the table would have. Leave out columns with Select Columns, or choose a larger machine size in Cloud settings.</p>
+</body>
+</html>

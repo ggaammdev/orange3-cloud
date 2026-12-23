@@ -139,6 +139,9 @@ EXAMPLES: list[BaseModel] = [
     StatsRequest(kind=StatsKind.DISTRIBUTION, columns=[0, -1], group_by=4, binning=2, fit="norm"),
     REGION,
     StatsRequest(kind=StatsKind.REGIONS, regions=[REGION]),
+    StatsRequest(
+        kind=StatsKind.SHARED_VALUES, columns=[0], other_table="t-2", other_columns=[1, 2]
+    ),
     OBJECT,
     JobRequest(
         kind=JobKind.EVALUATE,

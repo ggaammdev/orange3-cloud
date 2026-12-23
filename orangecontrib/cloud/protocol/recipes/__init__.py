@@ -25,6 +25,10 @@ them:
 * :mod:`.split`: ``SplitColumn``, a column for each value in a text or
   categorical column (Cloud Split), and the classes of Orange's Split where
   Orange's can't be used;
+* :mod:`.merge`: ``MergeData``, the columns of two tables side by side (Cloud
+  Merge Data);
+* :mod:`.data_index`: ``ByDataIndex``, the rows that are also in another table
+  (Cloud Select by Data Index);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
@@ -39,6 +43,8 @@ A recipe may also have:
 * ``result_share(data)``, the size of its result as a share of the table's, or
   ``result_bytes(data)``, all the memory it needs, for the machine's check before
   it runs; without them it counts a copy of the table;
+* ``prepare_bytes(data)``, the memory that ``result_bytes(data)`` itself needs,
+  if it has to compute something large to find out; checked first;
 * ``size_reason``, set by ``result_bytes(data)``: a sentence that says what makes
   the result large, for the message when it doesn't fit;
 * ``messages``, set while it runs: texts for the user about what only the data

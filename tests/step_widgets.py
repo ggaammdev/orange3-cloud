@@ -24,10 +24,12 @@ class StepWidgetTest(CloudTableTest):
         np.testing.assert_array_equal(got.metas.astype(str), local.metas.astype(str))
         assert cloud.ref.n_rows in (None, len(local))
 
-    def run_widget(self, cls, data, **settings):
-        """The widget after it got the data, and its outputs."""
+    def run_widget(self, cls, data, more=None, **settings):
+        """The widget after it got the data (``more``: tables for its other
+        inputs, by their attribute names), and its outputs."""
         w = self.create_widget(cls, stored_settings=settings)
-        self.send_signal(w.Inputs.data, data, widget=w)
+        others = [(getattr(w.Inputs, name), table) for name, table in (more or {}).items()]
+        self.send_signals([(w.Inputs.data, data), *others], widget=w)
         self.wait_until_finished(w, timeout=60000)
         return w, self.outputs(w)
 
@@ -37,7 +39,7 @@ class StepWidgetTest(CloudTableTest):
     def messages(self, w):
         return {"".join(str(m)) for m in (*w.Error.active, *w.Warning.active)}
 
-    def reopened(self, w, data):
+    def reopened(self, w, data, more=None):
         """The widget of a saved and opened workflow, and its outputs."""
         settings = w.settingsHandler.pack_data(w)
         contexts = settings.pop("context_settings", [])  # Orange's own class
@@ -46,7 +48,7 @@ class StepWidgetTest(CloudTableTest):
         readwrite.literal_dumps([vars(context) for context in contexts])
         if contexts:
             settings["context_settings"] = contexts
-        return self.run_widget(type(w), data, **settings)
+        return self.run_widget(type(w), data, more, **settings)
 
     def upload(self, local):
         """The cloud table of a table made here."""

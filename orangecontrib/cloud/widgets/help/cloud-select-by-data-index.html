@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Select by Data Index</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Select by Data Index</h1>
+<p class="summary">Splits a cloud table into the rows that are also in another cloud table and the other ones, as Orange's Select by Data Index does, on the machine.</p>
+<p><img src="images/cloud-select-by-data-index.png" alt="Cloud Select by Data Index after finding the rows of a sample in the table that it was drawn from"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table</li>
+<li><b>Data Subset</b>: a cloud table with some of its rows</li>
+</ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Matching Data</b>: the rows of the data that are in the subset</li>
+<li><b>Unmatched Data</b>: the other rows of the data</li>
+<li><b>Annotated Data</b>: all rows of the data, with a column <b>Selected</b> that says whether each one is in the subset</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It has no options. Each row of a loaded table has an identity, and keeps it in every table that is made from it: by Select Rows, Select Columns, a Cloud widget such as <a href="cloud-data-sampler.html">Cloud Data Sampler</a>, <a href="cloud-k-means.html">Cloud k-Means</a> or <a href="cloud-preprocess.html">Cloud Preprocess</a>, or a selection in a Cloud viewer. The widget compares these identities, not the values. So it finds the rows of a subset in the original table, even if the subset has other columns by now.</p>
+<p>Two tables that were loaded separately share no rows, also when they come from the same file: load it once, with one Cloud File or Cloud Upload, and connect both ways to it. If no row matches, the widget shows "Input tables do not share any instances". To match the rows of such tables by their values, use <a href="cloud-merge-data.html">Cloud Merge Data</a>.</p>
+</body>
+</html>

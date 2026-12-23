@@ -430,6 +430,10 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
     """``recipe`` fitted on all rows of ``table``, with Orange's own code.
     Cloud Discretize's recipe reports each column and can be cancelled
     between them; ``done`` is (this step, number of steps)."""
+    prepare_bytes = getattr(recipe, "prepare_bytes", None)
+    if prepare_bytes is not None:  # it computes a lot to find out how much it needs
+        needed = prepare_bytes(table)
+        check_fit_memory(table, recipe, make_room(ctx, needed), needed)
     needed = fit_memory(table, recipe)
     check_fit_memory(table, recipe, make_room(ctx, needed), needed)
     if ctx is None or not isinstance(recipe, DiscretizeColumns):
