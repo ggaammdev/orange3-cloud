@@ -277,7 +277,9 @@ def test_size_is_known_before_the_result_is_made():
     with pytest.raises(RecipeError, match=r"^Some combinations of values in Data appear in"):
         step.result_bytes(data)
     step = merge(data, data, Merging.LEFT, (RowKey.INDEX, RowKey.INDEX))
-    with pytest.raises(OperationError, match=r"^The merged table has 100,000 rows and 2 col.* Fit"):
+    with pytest.raises(
+        OperationError, match=r"^The merged table has 100,000 rows and 2 col.* This"
+    ):
         check_fit_memory(data, step, 10**6)
 
 

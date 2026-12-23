@@ -205,7 +205,7 @@ VALUES_MESSAGE = (
 CHECK_ROWS = 1_000_000
 
 TOO_LARGE_MESSAGE = (
-    "Fitting {recipe} on {rows:,} rows needs at least {needed:.1f} GB of memory, but "
+    "{work} on {rows:,} rows needs at least {needed:.1f} GB of memory, but "
     "the machine has {free:.1f} GB free. Choose a larger machine size in Cloud settings."
 )
 
@@ -432,8 +432,11 @@ def check_fit_memory(table: Any, recipe: Any, budget: int, needed: int | None = 
     needed = fit_memory(table, recipe) if needed is None else needed
     if needed > budget:
         rows = sum(len(t) for t in (table, *getattr(recipe, "tables", ())))
+        # The names of the add-on's own recipes mean nothing to the user.
+        own = _class_name(recipe).startswith(_OWN_RECIPES)
+        work = "This step" if own else f"Fitting {_recipe_names(recipe)}"
         message = TOO_LARGE_MESSAGE.format(
-            recipe=_recipe_names(recipe), rows=rows, needed=needed / 1e9, free=budget / 1e9
+            work=work, rows=rows, needed=needed / 1e9, free=budget / 1e9
         )
         reason = getattr(recipe, "size_reason", "")
         raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, f"{reason} {message}".strip())

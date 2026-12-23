@@ -229,7 +229,7 @@ def test_long_texts_need_memory():
     data = Table.from_numpy(domain, np.zeros((5_000, 1)), None, np.full((5_000, 1), text, object))
     assert array_bytes(data) < 10**6
     check_fit_memory(data, GroupBy(["x"], {"t": ["First value", "Count"]}), 10**7)
-    with pytest.raises(OperationError, match=r"1 rows and 2 columns, with 0\.5 GB of texts\. Fit"):
+    with pytest.raises(OperationError, match=r"1 rows and 2 columns, with 0\.5 GB of texts\. This"):
         check_fit_memory(data, GroupBy(["x"], {"t": ["Concatenate"]}), 10**8)
     model = RowsModel()
     model.set_page(data[:1])

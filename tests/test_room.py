@@ -109,7 +109,7 @@ def test_unused_longest_goes_first(machine):
     assert np.array_equal(machine.store.tables[again].X, before)
     # With all of them in use, a selection that doesn't fit is refused.
     assert machine.store.hold("j-queued", [first, fifth, again]) == []
-    with pytest.raises(OperationError, match="Fitting SelectedRows on 10,000 rows") as error:
+    with pytest.raises(OperationError, match="This step on 10,000 rows") as error:
         machine.select(6)
     assert error.value.code == ErrorCode.PAYLOAD_TOO_LARGE
     assert all(machine.has("t0", first, third, fifth, again))
@@ -168,7 +168,7 @@ def test_other_tables_of_a_step(machine):
     # Using the result uses the tables it was made from: it goes before them.
     machine.store.touch(shared)
     assert machine.store.last_used[part] == machine.store.last_used[shared]
-    with pytest.raises(OperationError, match="Fitting Concatenate on 50,000 rows") as error:
+    with pytest.raises(OperationError, match="This step on 50,000 rows") as error:
         machine.concatenate("five times", *["t0"] * 4)
     assert error.value.code == ErrorCode.PAYLOAD_TOO_LARGE
     with pytest.raises(OperationError, match="doesn't say which table 't-other' is"):

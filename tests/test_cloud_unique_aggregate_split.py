@@ -257,7 +257,7 @@ class TestCloudSplit(ModelTest):
         w, (out,) = self.run_widget(OWCloudSplit, self.upload(local))
         assert out is None and "'id' has more than 5,000 different" in str(w.Error.cloud_error)
         step = SplitColumn("id", ";")
-        with pytest.raises(OperationError, match=r"^Splitting 'id' gives 5,000 new columns\. Fit"):
+        with pytest.raises(OperationError, match=r"^Splitting 'id' gives 5,000 new columns\. This"):
             check_fit_memory(local[1:], step, 10**8)
 
 

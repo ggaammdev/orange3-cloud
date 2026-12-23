@@ -129,7 +129,7 @@ class TestRecipe(base.WidgetTest):
         assert check_fit_memory(table, recipe, 10**9) == table.X.nbytes + table.Y.nbytes + (
             table.metas.nbytes + table.W.nbytes
         )
-        with pytest.raises(OperationError, match="Fitting DiscretizeColumns on 300 rows") as e:
+        with pytest.raises(OperationError, match="This step on 300 rows") as e:
             check_fit_memory(table, recipe, 1000)
         assert e.value.code == ErrorCode.PAYLOAD_TOO_LARGE
 
