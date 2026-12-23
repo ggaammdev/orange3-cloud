@@ -14,7 +14,7 @@ no Qt.
 * :mod:`.pickles`: the pickler for every pickle payload
   (:func:`~.pickles.dumps`, :func:`~.pickles.loads`);
 * :mod:`.recipes`: the add-on's own recipes, which the machine fits on all
-  rows (the one module that needs Orange).
+  rows, a module per family (the only modules that need Orange).
 
 The models depend only on Pydantic and the standard library, so the add-on
 can use them without the server's dependencies. The full description, with

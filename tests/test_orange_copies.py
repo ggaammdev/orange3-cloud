@@ -29,7 +29,7 @@ _RANK = "Orange.widgets.data.owrank"
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
 COPIES: dict[str, dict[str, str]] = {
-    "protocol/recipes.py: DiscretizeColumns and its functions": {
+    "protocol/recipes/discretize.py: DiscretizeColumns and its functions": {
         f"{_DISCRETIZE}:Methods": "fb13a5ff84594bd5",
         f"{_DISCRETIZE}:variable_key": "56528c22056bbc22",
         f"{_DISCRETIZE}:_fixed_width_discretization": "240fba263651e010",
@@ -38,14 +38,14 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_DISCRETIZE}:_custom_discretization": "503733646253ae5b",
         f"{_DISCRETIZE}:OWDiscretize._discretize_var": "15b14a8eb15b44a7",
     },
-    "protocol/recipes.py: ColumnCategories and its functions": {
+    "protocol/recipes/categories.py: ColumnCategories and its functions": {
         f"{_EDIT_DOMAIN}:GroupItemsDialog": "48eb7fa888c8a262",
         f"{_EDIT_DOMAIN}:categorical_from_vector": "844ade8774d8465b",
         f"{_EDIT_DOMAIN}:apply_reinterpret_c": "e0e5d70e461d4eba",
         f"{_EDIT_DOMAIN}:apply_reinterpret_s": "9e29d2f38246da1e",
         f"{_EDIT_DOMAIN}:apply_transform_discete": "83f5888bbec468ae",
     },
-    "protocol/recipes.py: CreateClass and its functions": {
+    "protocol/recipes/create_class.py: CreateClass and its functions": {
         f"{_CREATE_CLASS}:unique_in_order_mapping": "88b43fe63ec0e475",
         f"{_CREATE_CLASS}:OWCreateClass.class_labels": "72a6c5266ec78364",
         f"{_CREATE_CLASS}:OWCreateClass.update_counts": "51ccd0e8855a34f5",

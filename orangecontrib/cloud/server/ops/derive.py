@@ -71,7 +71,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
-from orangecontrib.cloud.protocol.recipes import DiscretizeColumns
+from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
 from orangecontrib.cloud.server.resources import memory_budget

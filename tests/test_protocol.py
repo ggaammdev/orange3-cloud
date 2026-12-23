@@ -229,8 +229,8 @@ def test_every_error_code_has_a_status_and_docs():
 IMPORT_ALL = """
 import importlib, pkgutil
 from orangecontrib.cloud import protocol
-for module in pkgutil.iter_modules(protocol.__path__):
-    importlib.import_module(f"{protocol.__name__}.{module.name}")
+for module in pkgutil.walk_packages(protocol.__path__, f"{protocol.__name__}."):
+    importlib.import_module(module.name)
 """
 
 

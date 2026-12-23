@@ -23,7 +23,7 @@ How they fit together:
 orangecontrib/cloud/
     protocol/       API v1, shared by both sides: wire.py (version, headers), errors.py, machine.py, tables.py, jobs.py,
                     memory.py (estimates), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load)
-                    and the add-on's own recipes (recipes.py)
+                    and the add-on's own recipes (recipes/: a module per family)
     env.py          the user's Python and package versions (EnvironmentSpec)
     settings.py     the add-on's settings, in Orange's settings store, with each provider's own (ProviderSettings)
     client/         HTTP client (api.py, with errors.py and downloads.py), CloudSession, machine providers
@@ -39,9 +39,9 @@ orangecontrib/cloud/
                     background threads), stop_machine.py (Stop: when it can, its question, the machine's cost),
                     quit_question.py (the question when Orange quits with a cloud machine running)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
-    widgets/        Cloud widgets; base.py is their base class, viewer.py the viewers', help/ their help pages,
-                    dev/ holds test widgets
-    server/         the API server on the machine: app, jobs (worker.py: the operations' side), table store, file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py)
+    widgets/        Cloud widgets; base.py is their base class, viewer.py the viewers', plots.py what the
+                    viewers' plots share, help/ their help pages, dev/ holds test widgets
+    server/         the API server on the machine: app, jobs (worker.py: the operations' side), table store, file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per
                     place it runs)
 scripts/            dev setup, local machine, demo data, benchmark, cloud test accounts, dev registry setup, the

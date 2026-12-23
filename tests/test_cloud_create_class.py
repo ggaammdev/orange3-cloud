@@ -19,7 +19,8 @@ from test_derive import CloudTableTest
 from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, resolve
 from orangecontrib.cloud.protocol.pickles import dumps, loads
-from orangecontrib.cloud.protocol.recipes import CreateClass, value_counts
+from orangecontrib.cloud.protocol.recipes.create_class import CreateClass
+from orangecontrib.cloud.protocol.recipes.value_counts import value_counts
 from orangecontrib.cloud.server import expressions
 from orangecontrib.cloud.widgets.owcloudcreateclass import OWCloudCreateClass
 

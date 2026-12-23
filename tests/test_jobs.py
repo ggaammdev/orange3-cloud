@@ -163,6 +163,14 @@ def test_every_job_kind_is_registered():
     assert modules == set(registration.OPERATION_MODULES)
 
 
+def test_every_statistics_kind_is_registered():
+    """The ``stats`` endpoint computes every statistics kind of the API."""
+    from orangecontrib.cloud.protocol.tables import StatsKind
+    from orangecontrib.cloud.server.ops.stats.route import KINDS
+
+    assert set(KINDS) == set(StatsKind)
+
+
 #: Two jobs in a new Python process: one imports Orange.classification and,
 #: while it does, the other unpickles a class of one of its modules.
 RACING_JOBS = """

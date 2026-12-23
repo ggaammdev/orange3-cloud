@@ -113,7 +113,7 @@ include_external_packages = true
 
 [[tool.importlinter.contracts]]
 # protocol/ is a package: the API models (a module per part of the API), the pickler
-# (pickles.py) and the add-on's recipes (recipes.py). The pickler imports Orange's widget
+# (pickles.py) and the add-on's recipes (recipes/). The pickler imports Orange's widget
 # modules only at run time, to unpickle their classes, which no contract can see; a test
 # checks that importing protocol/ imports no Qt.
 name = "Rule 1: protocol/ imports nothing from the rest of the add-on, and no Qt"

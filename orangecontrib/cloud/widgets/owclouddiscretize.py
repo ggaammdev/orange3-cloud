@@ -10,7 +10,7 @@ which can't be subclassed.
 
 Orange's widget finds the cut points on the data it sees; on a cloud table
 that is the empty placeholder row. This widget sends its settings as a
-recipe, :class:`~orangecontrib.cloud.protocol.recipes.DiscretizeColumns`,
+recipe, :class:`~orangecontrib.cloud.protocol.recipes.discretize.DiscretizeColumns`,
 and the machine finds the cut points on all rows with Orange's own
 discretizers (a ``derive`` job with the step ``("preprocess", recipe)``, as
 Cloud Preprocess does). The list then shows the cut points from the fitted
@@ -63,7 +63,7 @@ from orangecontrib.cloud.data.remote_table import (
     is_cloud_table,
     preprocessed,
 )
-from orangecontrib.cloud.protocol.recipes import DiscretizeColumns, known_outcome
+from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns, known_outcome
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 
 __all__ = ["OWCloudDiscretize", "fitted_notes", "make_recipe"]

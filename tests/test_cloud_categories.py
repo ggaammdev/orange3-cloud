@@ -20,10 +20,11 @@ from Orange.widgets.tests import base  # not WidgetTest itself: pytest would col
 from test_derive import CloudTableTest
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, resolve
-from orangecontrib.cloud.protocol.recipes import ColumnCategories, Merge, value_counts
+from orangecontrib.cloud.protocol.recipes.categories import ColumnCategories, Merge
+from orangecontrib.cloud.protocol.recipes.value_counts import value_counts
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.server.ops import stats
-from orangecontrib.cloud.server.ops.stats import compute_stats
+from orangecontrib.cloud.server.ops.stats import values as stats
+from orangecontrib.cloud.server.ops.stats.route import compute_stats
 from orangecontrib.cloud.widgets import owcloudcategories
 from orangecontrib.cloud.widgets.owcloudcategories import OWCloudCategories
 

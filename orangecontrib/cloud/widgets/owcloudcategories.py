@@ -7,7 +7,7 @@ gives no categories and "merge" merges nothing. This widget does these two
 things on all rows: the user picks a column, the machine counts its values
 on all rows (the ``values`` statistics) and the widget shows the counts and
 what each value becomes. Its settings go as a recipe,
-:class:`~orangecontrib.cloud.protocol.recipes.ColumnCategories`, which the
+:class:`~orangecontrib.cloud.protocol.recipes.categories.ColumnCategories`, which the
 machine fits on all rows (a ``derive`` job with the step ``("preprocess",
 recipe)``, as Cloud Preprocess does). The output is the cloud table with that
 step, which the machine replays. Edit Domain keeps everything else.
@@ -38,13 +38,13 @@ from orangecontrib.cloud.data.remote_table import (
     preprocessed,
     resolve,
 )
-from orangecontrib.cloud.protocol.recipes import (
+from orangecontrib.cloud.protocol.recipes.categories import (
     MERGED_NAME,
     ColumnCategories,
     Merge,
-    ValueCounts,
     category_names,
 )
+from orangecontrib.cloud.protocol.recipes.value_counts import ValueCounts
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 

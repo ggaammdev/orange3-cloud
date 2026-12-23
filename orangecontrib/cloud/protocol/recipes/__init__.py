@@ -1,0 +1,32 @@
+"""Recipes that the add-on sends for the machine to fit on all rows, a module
+per family.
+
+A recipe is an Orange ``Preprocess``. A Cloud widget records it on a cloud
+table as the step ``("preprocess", recipe)``, and the machine fits it on all
+rows of the table with Orange's own code (the ``derive`` job). Cloud
+Preprocess sends recipes from Orange's Preprocess widget, and Cloud Purge
+Domain sends Orange's own ``Remove``. Where Orange has no recipe for what a
+widget does, the Cloud widget sends one defined here, because both sides use
+them:
+
+* :mod:`.discretize`: ``DiscretizeColumns`` (Cloud Discretize);
+* :mod:`.categories`: ``ColumnCategories`` (Cloud Categories);
+* :mod:`.create_class`: ``CreateClass`` (Cloud Create Class);
+* :mod:`.value_counts`: a column's values and their counts on all rows, which
+  the last two and the ``values`` statistics share.
+
+A new family of recipes is a new module here. It needs no registration: a
+recipe travels as a pickle, which names its class and module. So a recipe
+never goes into a widget's settings, which stay in workflow files when a
+class moves or changes: save plain values, and make the recipe from them.
+(The machine always runs the add-on's own version, so the recorded steps and
+the keys of their results on the machine can hold recipes.)
+
+Orange's widget modules need Qt, which the machine doesn't have, so the few
+functions with which the widgets do these things are repeated here
+(``tests/test_orange_copies.py`` names them).
+
+Unlike the rest of :mod:`orangecontrib.cloud.protocol`, these modules need
+Orange (both sides have it), so the package doesn't import them. Like the
+rest, they import nothing from the add-on and no Qt.
+"""

@@ -9,11 +9,12 @@ Orange 3.41, GPL-3.0-or-later), which can't be subclassed.
 Orange's Create Class keeps a rule only while the rows it sees aren't all
 matched by the rules above it; on a cloud table that is the empty
 placeholder row, so it keeps only its first rule. This widget sends its
-settings as a recipe, :class:`~orangecontrib.cloud.protocol.recipes.
-CreateClass`, which the machine fits on all rows (a ``derive`` job with the
-step ``("preprocess", recipe)``, as Cloud Preprocess does): it keeps the
-rules as Create Class does on all rows and makes the same class column. The
-output is the cloud table with that step, which the machine replays.
+settings as a recipe,
+:class:`~orangecontrib.cloud.protocol.recipes.create_class.CreateClass`, which
+the machine fits on all rows (a ``derive`` job with the step ``("preprocess",
+recipe)``, as Cloud Preprocess does): it keeps the rules as Create Class does
+on all rows and makes the same class column. The output is the cloud table
+with that step, which the machine replays.
 
 The counts next to each rule come from the column's values and their counts
 on all rows (the ``values`` statistics), as Create Class counts them. A text
@@ -37,7 +38,8 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, preprocessed
-from orangecontrib.cloud.protocol.recipes import CreateClass, ValueCounts, class_labels
+from orangecontrib.cloud.protocol.recipes.create_class import CreateClass, class_labels
+from orangecontrib.cloud.protocol.recipes.value_counts import ValueCounts
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 from orangecontrib.cloud.widgets.owcloudcategories import fetch_values
 

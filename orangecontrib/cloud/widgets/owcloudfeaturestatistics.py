@@ -15,19 +15,19 @@ import numpy as np
 from AnyQt.QtCore import QModelIndex, QRectF, Qt
 from AnyQt.QtGui import QBrush, QColor, QPen
 from AnyQt.QtWidgets import QGraphicsRectItem, QGraphicsScene, QHeaderView
-from Orange.data import DiscreteVariable, Table
+from Orange.data import Table
 from Orange.widgets import gui
 from Orange.widgets.data.owfeaturestatistics import (
     FeatureStatisticsTableModel,
     FeatureStatisticsTableView,
 )
-from Orange.widgets.settings import ContextSetting, DomainContextHandler, Setting
+from Orange.widgets.settings import ContextSetting, Setting
 from Orange.widgets.utils import enum2int
-from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Output
 
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets.plots import value_colors
 from orangecontrib.cloud.widgets.viewer import OWCloudViewer, ViewerResult, column_index
 
 __all__ = ["CloudStatisticsModel", "OWCloudFeatureStatistics"]
@@ -138,9 +138,6 @@ class OWCloudFeatureStatistics(OWCloudViewer):
     priority = 60
     keywords = "cloud, feature, column, statistics"
 
-    class Inputs:
-        data = Input("Data", Table, doc="A cloud table (from Cloud File).")
-
     class Outputs:
         reduced_data = Output("Reduced Data", Table, default=True)
         statistics = Output("Statistics", Table)
@@ -150,7 +147,6 @@ class OWCloudFeatureStatistics(OWCloudViewer):
     #: (orange-widget-base 4.30 and newer).
     settings_pickle_types = ["PyQt6.QtCore:Qt.SortOrder", "PyQt5.QtCore:Qt.SortOrder"]
 
-    settingsHandler = DomainContextHandler()
     color_var = ContextSetting(None)
     sorting = Setting((0, enum2int(Qt.SortOrder.AscendingOrder)))
     selected_vars = ContextSetting([], schema_only=True)
@@ -165,32 +161,15 @@ class OWCloudFeatureStatistics(OWCloudViewer):
         self.mainArea.layout().addWidget(self.table_view)
 
         box = gui.vBox(self.controlArea, "Histograms")
-        self.color_var_model = DomainModel(valid_types=DiscreteVariable, placeholder="None")
-        gui.comboBox(
-            box, self, "color_var", model=self.color_var_model, label="Color:",
-            orientation=Qt.Orientation.Horizontal, callback=self.refresh,
-        )  # fmt: skip
+        self.add_group_choice(box, "color_var", "Color:")
         gui.rubber(self.controlArea)
 
-    @Inputs.data
-    def set_data(self, data: Table | None) -> None:
-        """Receive the Data input."""
-        self.closeContext()
+    def clear_view(self) -> None:
         self.selected_vars = []
         self.model.resetSorting()
         self.model.clear()
         self.Outputs.reduced_data.send(None)
         self.Outputs.statistics.send(None)
-        if self.set_cloud_data(data):
-            domain = self.data.domain
-            self.color_var_model.set_domain(domain)
-            class_var = domain.class_var
-            self.color_var = class_var if class_var is not None and class_var.is_discrete else None
-            self.openContext(self.data)
-        else:
-            self.color_var_model.set_domain(None)
-            self.color_var = None
-        self.refresh()
 
     def refresh(self) -> None:
         if self.data is None:
@@ -206,8 +185,7 @@ class OWCloudFeatureStatistics(OWCloudViewer):
 
     def show_stats(self, result: ViewerResult) -> None:
         """Show the machine's statistics and send the outputs."""
-        color = self.color_var
-        self.model.set_colors([QColor(*c) for c in color.colors] if color else None)
+        self.model.set_colors(value_colors(self.color_var) or None)
         self.model.set_cloud_stats(
             self.data, result.info.n_rows, result.stats["basic"], result.stats["histograms"]
         )

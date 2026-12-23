@@ -18,16 +18,16 @@ import scipy.special
 from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QColor, QFontMetrics
 from AnyQt.QtWidgets import QLabel
-from Orange.data import DiscreteVariable, Table
+from Orange.data import Domain
 from Orange.widgets import gui
-from Orange.widgets.settings import ContextSetting, DomainContextHandler, Setting
+from Orange.widgets.settings import ContextSetting, Setting
 from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
-from Orange.widgets.widget import Input
 from scipy.stats import chi2_contingency
 
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.viewer import OWCloudViewer, column_index
+from orangecontrib.cloud.widgets.plots import plot_widget, value_colors
+from orangecontrib.cloud.widgets.viewer import OWCloudViewer, column_index, first_column
 
 __all__ = ["Box", "OWCloudBoxPlot", "chi_square", "compare_text"]
 
@@ -125,10 +125,6 @@ class OWCloudBoxPlot(OWCloudViewer):
     priority = 62
     keywords = "cloud, box plot, whisker"
 
-    class Inputs:
-        data = Input("Data", Table, doc="A cloud table (from Cloud File).")
-
-    settingsHandler = DomainContextHandler()
     attribute = ContextSetting(None)
     group_var = ContextSetting(None)
     compare = Setting(COMPARE_MEANS)
@@ -142,10 +138,9 @@ class OWCloudBoxPlot(OWCloudViewer):
         self.stat_test = ""
         box = gui.vBox(self.controlArea, "Variable")
         self.attr_model = DomainModel(valid_types=DomainModel.PRIMITIVE, separators=False)
-        gui.comboBox(box, self, "attribute", model=self.attr_model, callback=self.refresh)
+        self.add_column_choice(box, "attribute", self.attr_model)
         box = gui.vBox(self.controlArea, "Subgroups")
-        self.group_model = DomainModel(placeholder="None", valid_types=DiscreteVariable)
-        gui.comboBox(box, self, "group_var", model=self.group_model, callback=self.refresh)
+        self.add_group_choice(box, "group_var")
         box = gui.vBox(self.controlArea, "Display")
         gui.radioButtons(
             box, self, "compare",
@@ -158,28 +153,11 @@ class OWCloudBoxPlot(OWCloudViewer):
         self.test_label = QLabel()
         self.test_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.mainArea.layout().addWidget(self.test_label)
-        self.plot = pg.PlotWidget(background=None)
-        self.plot.setMouseEnabled(False, False)
-        self.plot.hideButtons()
+        self.plot = plot_widget()
         self.mainArea.layout().addWidget(self.plot)
 
-    @Inputs.data
-    def set_data(self, data: Table | None) -> None:
-        """Receive the Data input."""
-        self.closeContext()
-        self.attribute = self.group_var = None
-        domain = data.domain if self.set_cloud_data(data) else None
-        self.attr_model.set_domain(domain)
-        self.group_model.set_domain(domain)
-        if domain is not None:
-            n_class = len(domain.class_vars)
-            if self.attr_model:
-                self.attribute = self.attr_model[min(n_class, len(self.attr_model) - 1)]
-            if domain.has_discrete_class:
-                self.group_var = domain.class_var
-            self.openContext(domain)
-        self.replot()
-        self.refresh()
+    def choose_columns(self, domain: Domain) -> None:
+        self.attribute = first_column(domain, self.attr_model)
 
     def refresh(self) -> None:
         if self.data is None or self.attribute is None:
@@ -201,7 +179,7 @@ class OWCloudBoxPlot(OWCloudViewer):
         attr, group = self.attribute, self.group_var
         if self.result is None or attr is None:
             return
-        column = next(iter(self.result.stats["stats"]["columns"].values()))
+        column = self.result.column("stats")
         n_rows = self.result.info.n_rows
         if attr.is_continuous:
             labels = list(group.values) if group is not None else [""]
@@ -266,12 +244,11 @@ class OWCloudBoxPlot(OWCloudViewer):
         total = counts.sum()
         widths = counts / total if self.stretched else counts
         left = np.concatenate([[0], np.cumsum(widths)[:-1]])
-        for x0, width, count, color in zip(
-            left, widths, counts, self.attribute.colors, strict=False
-        ):
+        colors = value_colors(self.attribute)
+        for x0, width, count, color in zip(left, widths, counts, colors, strict=False):
             if count:
                 self.plot.addItem(
-                    pg.BarGraphItem(x0=[x0], width=[width], y=[y], height=0.6, brush=QColor(*color))
+                    pg.BarGraphItem(x0=[x0], width=[width], y=[y], height=0.6, brush=color)
                 )
 
 

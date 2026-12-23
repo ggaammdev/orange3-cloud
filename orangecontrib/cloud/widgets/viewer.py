@@ -6,20 +6,41 @@ anything computed on this computer from the placeholder row. In the worker
 thread it resolves the table (the machine replays recorded steps, if any)
 and asks for the statistics; the GUI thread draws them.
 
-Writing a viewer::
+Writing a viewer: its choices of columns, the statistics it needs, and how it
+draws them (:mod:`.plots` has what plots share)::
 
     class OWCloudSomething(OWCloudViewer):
-        @Inputs.data
-        def set_data(self, data):
-            if self.set_cloud_data(data):  # False for no data or local data
-                ...  # set up the variable choices
-            self.refresh()
+        name = "Cloud Something"
+        var = ContextSetting(None)
+        group = ContextSetting(None)
 
-        def refresh(self):
-            self.fetch_stats({"basic": StatsRequest(kind=StatsKind.BASIC)}, self.show)
+        def __init__(self):
+            super().__init__()
+            box = gui.vBox(self.controlArea, "Columns")
+            self.var_model = DomainModel(valid_types=ContinuousVariable)
+            self.add_column_choice(box, "var", self.var_model)
+            self.add_group_choice(box, "group", "Split by")
+            self.plot = plot_widget()
+            self.mainArea.layout().addWidget(self.plot)
 
-        def show(self, result: ViewerResult):
-            ...  # result.stats["basic"], result.info.n_rows
+        def choose_columns(self, domain):  # for a new cloud table
+            self.var = first_column(domain, self.var_model)
+
+        def refresh(self):  # ask the machine for what the view shows
+            if self.data is None or self.var is None:
+                return
+            domain = self.data.domain
+            request = StatsRequest(kind=StatsKind.QUANTILES, columns=[domain.index(self.var)],
+                                   group_by=column_index(domain, self.group))
+            self.fetch_stats({"stats": request}, lambda _: self.replot())
+
+        def replot(self):  # draw self.result; nothing without one
+            self.plot.clear()
+            if self.result is not None:
+                ...  # self.result.column("stats"), self.result.info.n_rows
+
+The base class takes the Data input (:meth:`OWCloudViewer.set_data`) and
+starts the status line with "From all N rows.".
 """
 
 from __future__ import annotations
@@ -28,13 +49,19 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from Orange.data import Domain, Table
+from AnyQt.QtCore import Qt
+from AnyQt.QtWidgets import QWidget
+from Orange.data import DiscreteVariable, Domain, Table, Variable
+from Orange.widgets import gui
+from Orange.widgets.settings import DomainContextHandler
+from Orange.widgets.utils.itemmodels import DomainModel
+from Orange.widgets.widget import Input
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
 from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, StatsRequest, TableInfo
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 
-__all__ = ["OWCloudViewer", "ViewerResult", "column_index"]
+__all__ = ["OWCloudViewer", "ViewerResult", "column_index", "first_column"]
 
 
 @dataclass
@@ -46,10 +73,20 @@ class ViewerResult:
     #: All rows, when asked for and the table has at most that many.
     rows: Table | None = None
 
+    def column(self, name: str) -> dict[str, Any]:
+        """The answer to the request ``name`` for its only column."""
+        return next(iter(self.stats[name]["columns"].values()))
+
 
 def column_index(domain: Domain, var: Any) -> int | None:
     """The variable's index in the domain, as the stats requests take it."""
     return None if var is None else domain.index(var)
+
+
+def first_column(domain: Domain, model: DomainModel) -> Variable | None:
+    """The column of ``model`` to show first: the first one after the targets,
+    which it lists first; a target if there is no other."""
+    return model[min(len(domain.class_vars), len(model) - 1)] if model else None
 
 
 def _all_rows(task: CloudTask, table_id: str, n_rows: int) -> Table:
@@ -62,6 +99,11 @@ def _all_rows(task: CloudTask, table_id: str, n_rows: int) -> Table:
 class OWCloudViewer(OWCloudBaseWidget, openclass=True):
     """Base class of the Cloud viewers (see the module's documentation)."""
 
+    class Inputs:
+        data = Input("Data", Table, doc="A cloud table (from Cloud File).")
+
+    settingsHandler = DomainContextHandler()
+
     def __init__(self):
         super().__init__()
         #: The cloud table; ``None`` for no data or local data.
@@ -69,6 +111,57 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         #: The last result, ``None`` until it arrives.
         self.result: ViewerResult | None = None
         self._pending = False
+        #: The settings that hold the chosen columns, and the columns to choose from.
+        self._column_models: dict[str, DomainModel] = {}
+        self._group_setting: str | None = None
+
+    # ------------------------------------------------------------------
+    # The choices of columns
+
+    def add_column_choice(
+        self, box: QWidget, name: str, model: DomainModel, label: str | None = None
+    ) -> None:
+        """Add a combo box for the setting ``name`` (a ``ContextSetting``) with
+        the columns of ``model``. New data fills the model and clears the
+        setting (:meth:`choose_columns` chooses the first column), and a
+        choice refreshes the view."""
+        gui.comboBox(
+            box, self, name, label=label, orientation=Qt.Orientation.Horizontal,
+            model=model, callback=self.refresh,
+        )  # fmt: skip
+        self._column_models[name] = model
+
+    def add_group_choice(
+        self, box: QWidget, name: str, label: str | None = None, none: str = "None"
+    ) -> None:
+        """Add a combo box for the setting ``name`` with the categorical column
+        that splits or colours the view, or ``none``. New data chooses its
+        categorical target."""
+        model = DomainModel(placeholder=none, valid_types=DiscreteVariable)
+        self.add_column_choice(box, name, model, label)
+        self._group_setting = name
+
+    # ------------------------------------------------------------------
+    # Input
+
+    @Inputs.data
+    def set_data(self, data: Table | None) -> None:
+        """Receive the Data input: choose the columns to show (the user's, when
+        the workflow has them for this data) and ask for the statistics."""
+        self.closeContext()
+        self.clear_view()
+        for name in self._column_models:
+            setattr(self, name, None)
+        domain = data.domain if self.set_cloud_data(data) else None
+        for model in self._column_models.values():
+            model.set_domain(domain)
+        if domain is not None:
+            if self._group_setting is not None and domain.has_discrete_class:
+                setattr(self, self._group_setting, domain.class_var)
+            self.choose_columns(domain)
+            self.openContext(domain)
+        self.replot()
+        self.refresh()
 
     def set_cloud_data(self, data: Table | None) -> bool:
         """Take a new input. Returns whether it's a cloud table; for local
@@ -82,8 +175,19 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
             self._show_error(self.Error.cloud_error, LOCAL_DATA)
         return self.data is not None
 
+    def clear_view(self) -> None:
+        """Forget what the viewer keeps of the last input besides the chosen
+        columns and the result. Override, e.g. to clear a selection."""
+
+    def choose_columns(self, domain: Domain) -> None:
+        """Choose the columns to show first of a new cloud table. Override."""
+
     def refresh(self) -> None:
         """Ask the machine for what the viewer shows. Override."""
+
+    def replot(self) -> None:
+        """Draw the last result with the current options, or nothing without
+        one. Override."""
 
     def fetch_stats(
         self,

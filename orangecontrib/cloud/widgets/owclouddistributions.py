@@ -18,13 +18,19 @@ from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QColor
 from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.widgets import gui
-from Orange.widgets.settings import ContextSetting, DomainContextHandler, Setting
+from Orange.widgets.settings import ContextSetting, Setting
 from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Output
 
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.viewer import OWCloudViewer, ViewerResult, column_index
+from orangecontrib.cloud.widgets.plots import add_to_legend, plot_widget, value_colors
+from orangecontrib.cloud.widgets.viewer import (
+    OWCloudViewer,
+    ViewerResult,
+    column_index,
+    first_column,
+)
 
 __all__ = ["Bar", "OWCloudDistributions", "bars"]
 
@@ -114,13 +120,9 @@ class OWCloudDistributions(OWCloudViewer):
     priority = 61
     keywords = "cloud, distributions, histogram"
 
-    class Inputs:
-        data = Input("Data", Table, doc="A cloud table (from Cloud File).")
-
     class Outputs:
         histogram_data = Output("Histogram Data", Table)
 
-    settingsHandler = DomainContextHandler()
     var = ContextSetting(None)
     cvar = ContextSetting(None)
     number_of_bins = Setting(5)
@@ -133,10 +135,9 @@ class OWCloudDistributions(OWCloudViewer):
     def __init__(self):
         super().__init__()
         self.bars: list[Bar] = []
-        self.binnings: list[Any] = []
         box = gui.vBox(self.controlArea, "Variable")
         self.var_model = DomainModel(valid_types=DomainModel.PRIMITIVE, separators=False)
-        gui.comboBox(box, self, "var", model=self.var_model, callback=self._var_changed)
+        self.add_column_choice(box, "var", self.var_model)
         self.continuous_box = box = gui.vBox(self.controlArea, "Distribution")
         gui.comboBox(
             box, self, "fitted_distribution", label="Fitted distribution",
@@ -154,11 +155,7 @@ class OWCloudDistributions(OWCloudViewer):
             callback=self.refresh,
         )  # fmt: skip
         box = gui.vBox(self.controlArea, "Columns")
-        self.cvar_model = DomainModel(placeholder="(None)", valid_types=DiscreteVariable)
-        gui.comboBox(
-            box, self, "cvar", label="Split by", orientation=Qt.Orientation.Horizontal,
-            model=self.cvar_model, callback=self.refresh,
-        )  # fmt: skip
+        self.add_group_choice(box, "cvar", "Split by", none="(None)")
         gui.checkBox(box, self, "stacked_columns", "Stack columns", callback=self.replot)
         gui.checkBox(box, self, "show_probs", "Show probabilities", callback=self.replot)
         gui.checkBox(
@@ -166,35 +163,14 @@ class OWCloudDistributions(OWCloudViewer):
         )
         gui.rubber(self.controlArea)
 
-        self.plot = pg.PlotWidget(background=None)
-        self.plot.setMouseEnabled(False, False)
-        self.plot.hideButtons()
+        self.plot = plot_widget()
         self.legend = self.plot.addLegend(offset=(-10, 10))
         self.mainArea.layout().addWidget(self.plot)
 
     # ------------------------------------------------------------------
 
-    @Inputs.data
-    def set_data(self, data: Table | None) -> None:
-        """Receive the Data input."""
-        self.closeContext()
-        self.var = self.cvar = None
-        self.binnings = []
-        domain = data.domain if self.set_cloud_data(data) else None
-        self.var_model.set_domain(domain)
-        self.cvar_model.set_domain(domain)
-        if domain is not None:
-            if self.var_model:
-                self.var = self.var_model[min(len(domain.class_vars), len(self.var_model) - 1)]
-            if domain.has_discrete_class:
-                self.cvar = domain.class_var
-            self.openContext(domain)
-        self.replot()
-        self.refresh()
-
-    def _var_changed(self) -> None:
-        self.binnings = []
-        self.refresh()
+    def choose_columns(self, domain: Domain) -> None:
+        self.var = first_column(domain, self.var_model)
 
     def refresh(self) -> None:
         if self.data is None or self.var is None:
@@ -213,23 +189,21 @@ class OWCloudDistributions(OWCloudViewer):
 
     def show_distribution(self, result: ViewerResult) -> None:
         """Draw the machine's distribution and send the histogram."""
-        column = next(iter(result.stats["distribution"]["columns"].values()))
-        self.binnings = column.get("binnings") or []
-        if self.binnings:
+        column = result.column("distribution")
+        binnings = column.get("binnings")
+        if binnings:
             slider = self.controls.number_of_bins
             slider.blockSignals(True)
-            slider.setMaximum(len(self.binnings) - 1)
+            slider.setMaximum(len(binnings) - 1)
             self.number_of_bins = column["binning"]
             slider.blockSignals(False)
-            self.bin_width_label.setText(self.binnings[self.number_of_bins].width_label)
+            self.bin_width_label.setText(binnings[self.number_of_bins].width_label)
         self.replot()
 
     @property
     def column(self) -> dict | None:
         """The shown column's distribution from the machine."""
-        if self.result is None:
-            return None
-        return next(iter(self.result.stats["distribution"]["columns"].values()))
+        return None if self.result is None else self.result.column("distribution")
 
     # ------------------------------------------------------------------
     # Plot
@@ -241,7 +215,7 @@ class OWCloudDistributions(OWCloudViewer):
         column, var = self.column, self.var
         self.bars = [] if column is None or var is None else bars(var, column, self._cumulative)
         if self.bars:
-            colors = [QColor(*c) for c in self.cvar.colors] if self.cvar else [BLUE]
+            colors = value_colors(self.cvar) if self.cvar else [BLUE]
             self._draw_bars(colors)
             self._draw_curves(column, colors)
             self._set_axes(var)
@@ -269,8 +243,7 @@ class OWCloudDistributions(OWCloudViewer):
                     pg.BarGraphItem(x=[xi], height=[f], y0=[b], width=width, brush=color)
                 )
         if split:
-            for value, color in zip(self.cvar.values, colors, strict=False):
-                self.legend.addItem(pg.ScatterPlotItem(symbol="s", brush=color, pen=None), value)
+            add_to_legend(self.legend, self.cvar, symbol="s")
 
     def _draw_curves(self, column: dict, colors: list[QColor]) -> None:
         curves = column.get("curves")
