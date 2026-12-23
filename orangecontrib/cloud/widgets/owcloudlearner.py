@@ -22,7 +22,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 from orangewidget.utils.signals import PartialSummary, summarize
 
-from orangecontrib.cloud.client.api import CloudError
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.estimate import format_bytes

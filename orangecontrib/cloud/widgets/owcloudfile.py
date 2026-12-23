@@ -49,7 +49,7 @@ from Orange.widgets.utils.domaineditor import DomainEditor
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Msg, Output
 
-from orangecontrib.cloud.client.api import CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import (
     ClusterProvider,
     MachineHandle,

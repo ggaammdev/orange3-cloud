@@ -60,13 +60,9 @@ from AnyQt.QtCore import QCoreApplication, QObject, QTimer
 from AnyQt.QtCore import pyqtSignal as Signal
 from AnyQt.QtCore import pyqtSlot as Slot
 
-from orangecontrib.cloud.client.api import (
-    CloudAuthError,
-    CloudClient,
-    CloudConnectionError,
-    CloudError,
-)
+from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.costs import CostLog, SessionCosts, cost_of, machine_seconds
+from orangecontrib.cloud.client.errors import CloudAuthError, CloudConnectionError, CloudError
 from orangecontrib.cloud.client.providers.base import (
     ClusterProvider,
     MachineHandle,

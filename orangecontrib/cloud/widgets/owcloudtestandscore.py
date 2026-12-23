@@ -31,7 +31,7 @@ from Orange.widgets.settings import Setting, SettingProvider
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, MultiInput, Output
 
-from orangecontrib.cloud.client.api import CloudError
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve

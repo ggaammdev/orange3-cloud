@@ -10,7 +10,8 @@ import logging
 import os
 from collections.abc import Iterable
 
-from orangecontrib.cloud.client.api import CloudClient, CloudError
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.base import ProviderError
 
 __all__ = [

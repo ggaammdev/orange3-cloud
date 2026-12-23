@@ -41,7 +41,8 @@ import time
 import uuid
 from pathlib import Path
 
-from orangecontrib.cloud.client.api import CloudClient, CloudError
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.base import (
     DEFAULT_IDLE_TIMEOUT,
     DEFAULT_MAX_LIFETIME,

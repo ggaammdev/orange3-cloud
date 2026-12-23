@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from orangecontrib.cloud.client.api import CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import RemoteTableError
 
 if TYPE_CHECKING:

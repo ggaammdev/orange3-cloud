@@ -34,7 +34,8 @@ from Orange.widgets.utils.annotated_data import ANNOTATED_DATA_SIGNAL_NAME
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient, CloudError
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.sizes import DISK_DEFAULT_GB, MachineType
 from orangecontrib.cloud.data.cloud_distances import (
     CloudDistances,

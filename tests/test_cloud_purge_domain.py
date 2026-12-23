@@ -13,7 +13,7 @@ from Orange.widgets.data.owfeatureconstructor import ContinuousDescriptor, Discr
 from Orange.widgets.data.owpurgedomain import OWPurgeDomain
 from test_derive import CloudTableTest
 
-from orangecontrib.cloud.client.api import CloudUnsupportedStepError
+from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, resolve
 from orangecontrib.cloud.widgets.owcloudpurgedomain import OWCloudPurgeDomain, purge_counts
 

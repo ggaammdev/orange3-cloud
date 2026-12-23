@@ -57,7 +57,7 @@ import numpy as np
 from Orange.data import Domain, Table, Variable
 from Orange.data import filter as data_filter
 
-from orangecontrib.cloud.client.api import CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 
 if TYPE_CHECKING:
     from orangecontrib.cloud.client.api import CloudClient

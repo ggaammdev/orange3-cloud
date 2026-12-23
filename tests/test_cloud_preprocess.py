@@ -15,7 +15,7 @@ from Orange.widgets.data.owpreprocess import OWPreprocess, _NoneDisc
 from Orange.widgets.tests.base import WidgetTest
 from test_derive import CloudTableTest
 
-from orangecontrib.cloud.client.api import CloudUnsupportedStepError
+from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import (
     CloudRef,
     PlaceholderStatisticsError,

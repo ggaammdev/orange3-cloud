@@ -16,7 +16,7 @@ from Orange.widgets.data.owcreateclass import OWCreateClass, ValueFromStringSubs
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 from test_derive import CloudTableTest
 
-from orangecontrib.cloud.client.api import CloudUnsupportedStepError
+from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, resolve
 from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.recipes import CreateClass, value_counts

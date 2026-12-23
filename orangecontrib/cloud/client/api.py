@@ -10,14 +10,15 @@ models and, for unpickling, Orange.
   When the certificate is issued for a name other than the URL's host (e.g. a
   fixed name, before the machine's IP is known), pass it as
   ``server_hostname``. Plain ``http://`` needs ``allow_http=True``.
-* **Errors** become :class:`CloudError` (or a subclass) with the protocol's
-  error code, the message and the machine's traceback. Network failures are
-  :class:`CloudConnectionError`.
+* **Errors** become :class:`~.errors.CloudError` (or a subclass) with the
+  protocol's error code, the message and the machine's traceback. Network
+  failures are :class:`~.errors.CloudConnectionError`.
 * **Retries:** ``GET`` and ``DELETE`` are retried with backoff after
   connection errors and ``502``/``503``/``504`` answers. ``POST`` calls
   (uploads, jobs, shutdown) are never retried. Object downloads continue
-  where they broke off, with ``Range`` requests. A thread's calls aren't
-  retried once its task has given up (:meth:`CloudClient.giving_up_when`).
+  where they broke off, with ``Range`` requests (:mod:`.downloads`). A
+  thread's calls aren't retried once its task has given up
+  (:meth:`CloudClient.giving_up_when`).
 * **Jobs:** :meth:`CloudClient.wait_for_job` polls a job, reports progress,
   cancels it on request and returns its :class:`JobResult`.
 
@@ -41,6 +42,13 @@ from typing import IO, Any, BinaryIO
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from orangecontrib.cloud.client.downloads import Download, DownloadProgress
+from orangecontrib.cloud.client.errors import (
+    CloudCancelled,
+    CloudConnectionError,
+    CloudError,
+    error_class,
+)
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
@@ -67,16 +75,7 @@ from orangecontrib.cloud.protocol.wire import (
 __all__ = [
     "CANCEL_TIMEOUT",
     "DEFAULT_TIMEOUT",
-    "CloudAuthError",
-    "CloudCancelled",
     "CloudClient",
-    "CloudConnectionError",
-    "CloudError",
-    "CloudNotFoundError",
-    "CloudOutOfMemoryError",
-    "CloudUnsupportedStepError",
-    "CloudWorkerCrashedError",
-    "DownloadProgress",
     "ProgressCallback",
     "pinned_ssl_context",
 ]
@@ -94,10 +93,6 @@ CANCEL_TIMEOUT = httpx.Timeout(5.0, connect=3.0)
 #: ``on_progress(fraction, text)`` for jobs, with fraction from 0 to 1.
 ProgressCallback = Callable[[float, str], None]
 
-#: ``on_progress(received, total)`` for downloads, in bytes (total: ``None``
-#: when unknown).
-DownloadProgress = Callable[[int, "int | None"], None]
-
 #: Methods that are safe to repeat after a network failure.
 _RETRY_METHODS = frozenset({"GET", "DELETE"})
 #: Statuses after which safe calls are retried (proxies, restarts).
@@ -114,87 +109,6 @@ _RETRY_ERRORS = (
 )
 
 _UPLOAD_CHUNK = 1024**2
-
-
-# --------------------------------------------------------------------------
-# Errors
-# --------------------------------------------------------------------------
-
-
-class CloudError(Exception):
-    """An error from the machine, or from talking to it.
-
-    ``code`` is the protocol's :class:`ErrorCode`, or ``None`` when the
-    machine didn't send one (network failures, unexpected answers).
-    ``remote_traceback`` is the formatted Python traceback from the machine,
-    when there is one. ``status_code`` is the HTTP status, if any.
-    """
-
-    def __init__(
-        self,
-        code: ErrorCode | None,
-        message: str,
-        remote_traceback: str | None = None,
-        status_code: int | None = None,
-    ):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.remote_traceback = remote_traceback
-        self.status_code = status_code
-
-    def __str__(self) -> str:
-        return self.message
-
-    @classmethod
-    def from_response(cls, error: ErrorResponse, status_code: int | None = None) -> CloudError:
-        """The right subclass for a protocol error."""
-        subclass = _ERROR_CLASSES.get(error.code, CloudError)
-        return subclass(error.code, error.message, error.remote_traceback, status_code)
-
-
-class CloudConnectionError(CloudError):
-    """The machine couldn't be reached, or the connection broke."""
-
-    def __init__(self, message: str):
-        super().__init__(None, message)
-
-
-class CloudAuthError(CloudError):
-    """The machine refused the token (``unauthorized``)."""
-
-
-class CloudNotFoundError(CloudError):
-    """Unknown table, job, object or upload (``not_found``), e.g. after the
-    machine restarted."""
-
-
-class CloudOutOfMemoryError(CloudError):
-    """The machine ran out of memory (``out_of_memory``)."""
-
-
-class CloudWorkerCrashedError(CloudError):
-    """The job's worker process on the machine crashed (``worker_crashed``);
-    tables and objects in its memory are lost."""
-
-
-class CloudCancelled(CloudError):
-    """The job was cancelled (``cancelled``), by this client or another."""
-
-
-class CloudUnsupportedStepError(CloudError):
-    """A recorded step can't be replayed on all rows (``unsupported_step``);
-    the message names the column and what to do."""
-
-
-_ERROR_CLASSES: dict[ErrorCode, type[CloudError]] = {
-    ErrorCode.UNAUTHORIZED: CloudAuthError,
-    ErrorCode.NOT_FOUND: CloudNotFoundError,
-    ErrorCode.OUT_OF_MEMORY: CloudOutOfMemoryError,
-    ErrorCode.WORKER_CRASHED: CloudWorkerCrashedError,
-    ErrorCode.CANCELLED: CloudCancelled,
-    ErrorCode.UNSUPPORTED_STEP: CloudUnsupportedStepError,
-}
 
 
 # --------------------------------------------------------------------------
@@ -347,8 +261,7 @@ class CloudClient:
             # Not one of the machine's answers, e.g. from a proxy.
             text = response.text.strip()[:200] or response.reason_phrase
             code = ErrorCode.UNAUTHORIZED if status == 401 else None
-            subclass = _ERROR_CLASSES.get(code, CloudError) if code else CloudError
-            return subclass(code, f"HTTP {status}: {text}", None, status)
+            return error_class(code)(code, f"HTTP {status}: {text}", None, status)
         return CloudError.from_response(error, status)
 
     def _json(self, method: str, path: str, model: type[BaseModel], **kwargs) -> Any:
@@ -667,7 +580,7 @@ class CloudClient:
 
     def _download(self, path: str, on_progress: DownloadProgress | None) -> bytearray:
         """The body of a large ``GET`` of a pickle, continued after breaks."""
-        download = _Download(API_PREFIX + path, on_progress)
+        download = Download(API_PREFIX + path, on_progress)
         failures = 0
         while True:
             received = len(download.data)
@@ -688,7 +601,7 @@ class CloudClient:
                     raise
             time.sleep(self.retry_backoff * 2 ** max(0, failures - 1))
 
-    def _download_part(self, download: _Download) -> bytearray:
+    def _download_part(self, download: Download) -> bytearray:
         """One request: the whole file, or the rest of it."""
         download.started = False
         headers = download.resume_headers()
@@ -716,58 +629,6 @@ class _RetryStatus(CloudError):
 
     def __init__(self, error: CloudError):
         super().__init__(error.code, error.message, error.remote_traceback, error.status_code)
-
-
-class _Download:
-    """The bytes of a download so far, and what continuing it needs."""
-
-    def __init__(self, url: str, on_progress: DownloadProgress | None):
-        self.url = url
-        self.on_progress = on_progress
-        self.data = bytearray()
-        self.total: int | None = None
-        self.etag: str | None = None  #: the file's version, from the first answer
-        self.started = False  #: the current answer's body is coming
-
-    def resume_headers(self) -> dict[str, str]:
-        """Ask for the rest of the same file (else the machine sends all of it)."""
-        if not self.data or not self.etag:
-            self.data.clear()
-            return {}
-        return {"Range": f"bytes={len(self.data)}-", "If-Range": self.etag}
-
-    def begin(self, response: httpx.Response) -> None:
-        """Check an answer's headers; a full answer starts from the beginning."""
-        content_type = response.headers.get("content-type", "").split(";")[0].strip()
-        if (
-            response.headers.get(PAYLOAD_HEADER) != PAYLOAD_PICKLE
-            or content_type != PICKLE_CONTENT_TYPE
-        ):
-            raise CloudError(None, f"GET {self.url} didn't answer with a pickle.", None,
-                             response.status_code)  # fmt: skip
-        if response.status_code != 206:
-            self.data.clear()
-        self.etag = response.headers.get("etag")
-        length = response.headers.get("content-length", "")
-        self.total = len(self.data) + int(length) if length.isdigit() else None
-        self._report()
-
-    def add(self, chunk: bytes) -> None:
-        """Keep a chunk of the body."""
-        self.data += chunk
-        self._report()
-
-    def finish(self) -> bytearray:
-        """All the bytes, after checking that none are missing."""
-        if self.total is not None and len(self.data) != self.total:
-            raise CloudConnectionError(
-                f"GET {self.url} ended after {len(self.data)} of {self.total} bytes."
-            )
-        return self.data
-
-    def _report(self) -> None:
-        if self.on_progress is not None:
-            self.on_progress(len(self.data), self.total)
 
 
 def _pickle_part(name: str, data: bytes) -> tuple:

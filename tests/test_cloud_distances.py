@@ -10,7 +10,7 @@ from Orange.widgets.unsupervised.owdistances import OWDistances
 from test_derive import CloudTableTest
 from test_remote_table import write_csv
 
-from orangecontrib.cloud.client.api import CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.client.providers.gcp_vm import MACHINE_TYPES
 from orangecontrib.cloud.data.cloud_distances import CloudDistances, DistancesUnavailableError
 from orangecontrib.cloud.protocol.errors import ErrorCode

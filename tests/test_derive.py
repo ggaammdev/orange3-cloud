@@ -32,7 +32,7 @@ from Orange.widgets.tests import base  # not WidgetTest itself: pytest would col
 from test_remote_table import write_csv
 from test_widget_base import TOKEN, SharedMachineProvider
 
-from orangecontrib.cloud.client.api import CloudUnsupportedStepError
+from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table, resolve
 from orangecontrib.cloud.protocol.errors import ErrorCode

@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlsplit
 
-from orangecontrib.cloud.client.api import CloudCancelled
+from orangecontrib.cloud.client.errors import CloudCancelled
 from orangecontrib.cloud.client.providers.base import ClusterProvider, MachineHandle
 from orangecontrib.cloud.data.estimate import (
     MemoryEstimate,

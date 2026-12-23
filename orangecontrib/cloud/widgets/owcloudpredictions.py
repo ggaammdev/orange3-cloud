@@ -26,7 +26,7 @@ from Orange.widgets.settings import Setting, SettingProvider
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, MultiInput, Output
 
-from orangecontrib.cloud.client.api import CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_model import CloudModel, ModelUnavailableError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
 from orangecontrib.cloud.protocol.jobs import JobKind

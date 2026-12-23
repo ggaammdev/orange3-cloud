@@ -274,7 +274,7 @@ class MachineMemory:
         self._thread = threading.Thread(target=self._run, name="machine-memory", daemon=True)
 
     def _run(self) -> None:
-        from orangecontrib.cloud.client.api import CloudError
+        from orangecontrib.cloud.client.errors import CloudError
 
         while True:
             try:
@@ -399,12 +399,12 @@ class CloudBackend:
 
     def run(self, op: str, path: str) -> dict:
         """Run ``op`` on the file at ``path`` on the machine (started if needed)."""
-        from orangecontrib.cloud.client.api import (
+        from orangecontrib.cloud.client.costs import cost_of
+        from orangecontrib.cloud.client.errors import (
             CloudCancelled,
             CloudError,
             CloudOutOfMemoryError,
         )
-        from orangecontrib.cloud.client.costs import cost_of
 
         if self.client is None:
             self._start()

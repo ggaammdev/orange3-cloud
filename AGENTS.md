@@ -26,12 +26,13 @@ orangecontrib/cloud/
                     and the add-on's own recipes (recipes.py)
     env.py          the user's Python and package versions (EnvironmentSpec)
     settings.py     the add-on's settings, in Orange's settings store, with each provider's own (ProviderSettings)
-    client/         HTTP client, CloudSession, machine providers (providers/: the interface in base.py, registry.py,
-                    sizes.py, prices.py (each cloud's <cloud>_prices.json), setup_checks.py (the setup checks' results),
-                    cli_tools.py (the clouds' command-line tools), cloud_vm.py (this computer's address, boot progress),
-                    cloud_init.py and machine_images.py (machines that get their settings as files), uploads.py
-                    (what the clouds' storage of uploaded files shares), local Docker, Google Cloud (gcp*.py),
-                    AWS (aws*.py), Azure (azure*.py))
+    client/         HTTP client (api.py, with errors.py and downloads.py), CloudSession, machine providers
+                    (providers/: the interface in base.py, registry.py, sizes.py, prices.py (each cloud's
+                    <cloud>_prices.json), setup_checks.py (the setup checks' results), cli_tools.py (the clouds'
+                    command-line tools), cloud_vm.py (this computer's address, boot progress), cloud_init.py and
+                    machine_images.py (machines that get their settings as files), uploads.py (what the clouds'
+                    storage of uploaded files shares), local Docker, Google Cloud (gcp*.py), AWS (aws*.py),
+                    Azure (azure*.py))
     data/           RemoteTable, CloudModel, CloudDistances, memory estimates
     gui/            Cloud settings dialog, each provider's page (provider_page.py; account_page.py, the base of the
                     clouds' pages: gcp_page.py, aws_page.py, azure_page.py), size picker, relay.py (results from

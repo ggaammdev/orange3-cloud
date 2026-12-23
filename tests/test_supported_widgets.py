@@ -53,7 +53,7 @@ from orangewidget.workflow.discovery import WidgetDiscovery
 from test_derive import CloudTableTest
 from widget_checks import CHECKS, Check
 
-from orangecontrib.cloud.client.api import CloudUnsupportedStepError
+from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import (
     PlaceholderStatisticsError,
     is_cloud_table,

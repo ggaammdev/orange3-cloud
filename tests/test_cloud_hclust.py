@@ -12,7 +12,7 @@ from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 from test_derive import CloudTableTest
 
-from orangecontrib.cloud.client.api import CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.server.ops.hclust import (

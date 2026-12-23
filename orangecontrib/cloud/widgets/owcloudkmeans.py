@@ -27,7 +27,8 @@ from Orange.widgets.utils.annotated_data import ANNOTATED_DATA_SIGNAL_NAME
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient, CloudError
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget

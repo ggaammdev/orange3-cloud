@@ -72,14 +72,14 @@ from Orange.widgets import gui
 from Orange.widgets.utils.concurrent import ConcurrentMixin, ConcurrentWidgetMixin, TaskState
 from Orange.widgets.widget import Msg, OWWidget
 
-from orangecontrib.cloud.client.api import (
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.costs import format_price, format_usd
+from orangecontrib.cloud.client.errors import (
     CloudCancelled,
-    CloudClient,
     CloudConnectionError,
     CloudError,
     CloudOutOfMemoryError,
 )
-from orangecontrib.cloud.client.costs import format_price, format_usd
 from orangecontrib.cloud.client.providers.base import (
     ClusterProvider,
     MachineHandle,

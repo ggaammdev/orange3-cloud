@@ -27,7 +27,8 @@ from Orange.data import filter as data_filter
 from Orange.preprocess import Continuize
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 
-from orangecontrib.cloud.client.api import CloudClient, CloudNotFoundError
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import (
     CloudRef,
     LocalDataError,

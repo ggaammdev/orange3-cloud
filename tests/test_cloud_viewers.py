@@ -15,7 +15,7 @@ from Orange.widgets.visualize.owdistributions import OWDistributions
 from Orange.widgets.visualize.owscatterplot import OWScatterPlot
 from test_derive import CloudTableTest
 
-from orangecontrib.cloud.client.api import CloudError
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.widgets import owcloudscatterplot

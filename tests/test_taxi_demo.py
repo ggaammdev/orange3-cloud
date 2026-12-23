@@ -210,7 +210,7 @@ class MemoryLog:
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def _run(self):
-        from orangecontrib.cloud.client.api import CloudError
+        from orangecontrib.cloud.client.errors import CloudError
 
         while not self._stop.wait(self.every):
             try:

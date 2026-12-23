@@ -32,7 +32,8 @@ from Orange.widgets.utils.graphicsview import GraphicsWidgetView
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient, CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_distances import CloudDistances
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.jobs import JobKind

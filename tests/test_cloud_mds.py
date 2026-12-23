@@ -13,7 +13,7 @@ from Orange.widgets.unsupervised.owmds import OWMDS
 from scipy.spatial import procrustes
 from test_derive import CloudTableTest
 
-from orangecontrib.cloud.client.api import CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.gcp_vm import MACHINE_TYPES
 from orangecontrib.cloud.data.cloud_distances import DistancesTooLargeError, check_mds_memory
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve

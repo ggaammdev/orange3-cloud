@@ -12,10 +12,10 @@ import pytest
 from conftest import https_server
 from Orange.data import Table
 
-from orangecontrib.cloud.client.api import (
+from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import (
     CloudAuthError,
     CloudCancelled,
-    CloudClient,
     CloudConnectionError,
     CloudError,
     CloudNotFoundError,
