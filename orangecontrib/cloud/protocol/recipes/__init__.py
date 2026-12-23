@@ -16,6 +16,8 @@ them:
   selection in a Cloud viewer, with ``RowsAt``, a filter of rows by position;
 * :mod:`.concatenate`: ``Concatenate``, the rows of several tables (Cloud
   Concatenate);
+* :mod:`.sampling`: ``Sample`` and ``ShuffledValues``, random rows and shuffled
+  values with a seed (Cloud Data Sampler, Cloud Randomize);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
@@ -24,6 +26,14 @@ them:
 A recipe's result must depend only on the recipe and on its tables: the machine
 may drop a derived table to make room, and fits the recipe again when a widget
 needs the table. So a recipe that draws random numbers holds their seed.
+
+A recipe may also have:
+
+* ``result_share(data)``, the size of its result as a share of the table's, or
+  ``result_bytes(data)``, all the memory it needs, for the machine's check before
+  it runs; without them it counts a copy of the table;
+* ``messages``, set while it runs: texts for the user about what only the data
+  could tell. The widget finds them in the table that ``preprocessed()`` returns.
 
 A new family of recipes is a new module here. It needs no registration: a
 recipe travels as a pickle, which names its class and module. So a recipe

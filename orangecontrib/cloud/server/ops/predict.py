@@ -25,9 +25,10 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.server.ops.evaluate import score_results, usable_scorers
 from orangecontrib.cloud.server.ops.learn import learner_name
-from orangecontrib.cloud.server.room import array_bytes, make_room
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = ["BLOCK_BYTES", "predict_operation"]

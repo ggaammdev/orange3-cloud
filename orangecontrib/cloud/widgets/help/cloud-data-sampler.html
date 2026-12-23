@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Data Sampler</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Data Sampler</h1>
+<p class="summary">Randomly draws a subset of the rows of a cloud table, as Orange's Data Sampler does, from all rows on the machine.</p>
+<p><img src="images/cloud-data-sampler.png" alt="Cloud Data Sampler after drawing a stratified sample of 10 % of the rows"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Data Sample</b>: the rows in the sample, as a cloud table</li>
+<li><b>Remaining Data</b>: the rows that aren't in the sample, as a cloud table</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Data Sampler. Choose how to sample:</p>
+<ul>
+<li><b>Fixed proportion of data</b>: this share of the rows.</li>
+<li><b>Fixed sample size</b>: this number of rows. <b>Sample with replacement</b> can draw a row several times, so the sample can be larger than the data.</li>
+<li><b>Cross validation</b>: divides the rows into subsets of about the same size. Data Sample has all of them except the <b>unused subset</b>, which is in Remaining Data.</li>
+<li><b>Bootstrap</b>: draws as many rows as the table has, with replacement. Remaining Data has the rows that weren't drawn, about 37 % of the table.</li>
+</ul>
+<p><b>Stratify sample</b> gives the sample the same shares of the target's values as the data. If that isn't possible, for example because only one row has a value, the widget says why and draws the sample without it.</p>
+<p>New data is sampled when it arrives. After you change an option, click <b>Sample Data</b>.</p>
+<h2>The same rows again</h2>
+<p>With <b>Replicable (deterministic) sampling</b>, every run draws the same rows, and they are the rows that Orange's Data Sampler draws from the same table. Without it, each click on <b>Sample Data</b> draws other rows. The last sample stays: a workflow that you save and open again gives the same rows until you click <b>Sample Data</b>, and so does new data of the same size.</p>
+<h2>Memory</h2>
+<p>Data Sample is a new table on the machine. Remaining Data is made when a Cloud widget uses it. If the machine hasn't enough memory for one of them, the widget that needs it says so; choose a larger machine size in Cloud settings, or a smaller sample.</p>
+</body>
+</html>

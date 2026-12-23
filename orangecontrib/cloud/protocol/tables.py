@@ -214,6 +214,10 @@ class TableInfo(BaseModel):
     #: (e.g. ``"transform: 4 columns"``), and the request's ``steps_key``.
     steps: list[str] = Field(default_factory=list)
     steps_key: str | None = None
+    #: What the last step's recipe says about the result that only the data
+    #: could tell (its ``messages``), for the widget to show, e.g. why a sample
+    #: isn't stratified.
+    messages: list[str] = Field(default_factory=list)
     #: For tables from the add-on's computer (``POST /v1/tables/file``): the
     #: request's ``content_key``.
     content_key: str | None = None

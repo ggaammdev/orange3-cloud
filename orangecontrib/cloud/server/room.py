@@ -26,15 +26,15 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
 
+from orangecontrib.cloud.protocol.memory import table_arrays
 from orangecontrib.cloud.server.resources import memory_budget
 from orangecontrib.cloud.server.worker import JobContext, WorkerStore
 
-__all__ = ["RECENT_SECONDS", "array_bytes", "make_room"]
+__all__ = ["RECENT_SECONDS", "make_room"]
 
 #: Tables used this recently stay for the widget that got their ID: more than
 #: the time between its polls of a finished job, and between its requests.
@@ -43,25 +43,11 @@ RECENT_SECONDS = 5.0
 MAX_WAIT_SECONDS = 60.0
 
 
-def _arrays(table: Any) -> Iterator[np.ndarray]:
-    """The table's arrays (three for each sparse one)."""
-    for array in (table.X, table.Y, table.metas, table.W):
-        if hasattr(array, "indices"):  # scipy.sparse
-            yield from (array.data, array.indices, array.indptr)
-        else:
-            yield array
-
-
-def array_bytes(table: Any) -> int:
-    """Memory of a table's arrays, without the text that meta columns hold."""
-    return sum(array.nbytes for array in _arrays(table))
-
-
 def _blocks(table: Any) -> dict[int, int]:
     """The blocks of memory that hold the table's arrays (its ID -> bytes).
     A slice's arrays keep the whole block of the table it was cut from."""
     blocks = {}
-    for array in _arrays(table):
+    for array in table_arrays(table):
         while isinstance(array.base, np.ndarray):
             array = array.base
         if array.nbytes:

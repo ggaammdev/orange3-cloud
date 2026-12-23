@@ -30,8 +30,9 @@ recipe)``: from Cloud Preprocess, a recipe from Orange's Preprocess widget;
 from Cloud Purge Domain, Orange's ``Remove``; from Cloud Discretize, Cloud
 Categories and Cloud Create Class, the add-on's recipes
 (:mod:`orangecontrib.cloud.protocol.recipes`: ``DiscretizeColumns``,
-``ColumnCategories``, ``CreateClass``). The Cloud viewers send what is selected
-in them the same way (``SelectedRows``, ``AnnotatedRows``).
+``ColumnCategories``, ``CreateClass``). The other Cloud widgets that change data
+(Cloud Data Sampler, ...) and the Cloud viewers, for what is selected in them
+(``SelectedRows``, ``AnnotatedRows``), send theirs the same way.
 The machine fits it on all rows with Orange's own code, after checking that
 the fitted table can fit in memory (``payload_too_large`` otherwise; a
 recipe's result is a new table, at least as large as the arrays of the
@@ -84,12 +85,13 @@ from fastapi.concurrency import run_in_threadpool
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
+from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.expressions import RANDOM_NAMES
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
-from orangecontrib.cloud.server.room import array_bytes, make_room
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation, worker_store
 
 __all__ = [
@@ -390,10 +392,11 @@ def fit_memory(table: Any, recipe: Any) -> int:
     """The memory fitting ``recipe`` on ``table`` needs at least: its result,
     a new table, holds new arrays as large as ``table``'s (the text in meta
     columns is shared), or the share of them that the recipe's
-    ``result_share(table)`` gives. A recipe that also uses other tables says
-    how much it needs."""
-    if isinstance(recipe, TablesRecipe):
-        return recipe.result_bytes(table)
+    ``result_share(table)`` gives. A recipe with ``result_bytes(table)``, such as
+    one that also uses other tables, says itself how much it needs."""
+    result_bytes = getattr(recipe, "result_bytes", None)
+    if result_bytes is not None:
+        return result_bytes(table)
     needed = array_bytes(table)
     result_share = getattr(recipe, "result_share", None)
     return needed if result_share is None else int(needed * result_share(table))
@@ -588,10 +591,11 @@ def _remember(
     ctx: JobContext, key: str, name: str, table: Any, steps: list[tuple[str, Any]]
 ) -> Any:
     """Keep ``table`` as output ``name``, derived from the job's input with
-    ``steps``, whose key is ``key``."""
+    ``steps``, whose key is ``key``, with what the last one says about it."""
     parent_id, others = str(ctx.inputs["data"]), ctx.inputs.get("tables") or []
     info = ctx.add_table(name, table, table_name=ctx.params.get("name"), parent_id=parent_id)
     info.steps_key = key
+    info.messages = list(getattr(steps[-1][1], "messages", ()))
     same_again = repeatable(steps, ctx.table("data").domain)
     with ctx.store.lock:
         ctx.store.derived_from[info.id] = (parent_id, *others)

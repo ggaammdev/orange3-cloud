@@ -14,7 +14,8 @@ from typing import Any
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
-from orangecontrib.cloud.server.room import array_bytes, make_room
+from orangecontrib.cloud.protocol.memory import array_bytes
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = ["fit_operation", "learner_name", "use_all_cores"]

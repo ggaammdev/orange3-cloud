@@ -42,8 +42,8 @@ orangecontrib/cloud/
                     downloads.py (the question before a large download), quit_question.py (the question when
                     Orange quits with a cloud machine running)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
-    widgets/        Cloud widgets; base.py is their base class, uploads.py the base of those that send data from
-                    this computer, viewer.py the viewers', plots.py what the viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
+    widgets/        Cloud widgets; base.py is their base class, step.py that of the widgets that change a table with one
+                    step, uploads.py the base of those that send data from this computer, viewer.py the viewers', plots.py what the viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
                     test widgets
     server/         the API server on the machine: app, jobs (worker.py: the operations' side, with the table store; room.py: which derived tables go when memory runs out), file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per
@@ -99,7 +99,7 @@ Ruff checks rules 6 and 7, and `lint-imports` checks rules 1 to 5 with the contr
 
 - **Don't change Orange.** Never edit Orange's files or monkey-patch its classes at runtime, and don't rely on unreleased Orange changes. Everything lives in this add-on.
 - **API changes:** `protocol/` and [docs/api-v1.md](docs/api-v1.md) change together. An incompatible change needs a new API version. The add-on refuses to work with a machine whose API or `orange3-cloud` version differs from its own.
-- **Cloud widgets** subclass `OWCloudBaseWidget` in `widgets/base.py`, and each has a help page in `widgets/help/`. See "Writing a Cloud widget" in [docs/dev.md](docs/dev.md).
+- **Cloud widgets** subclass `OWCloudBaseWidget` in `widgets/base.py` (one that changes a table with one step `OWCloudStepWidget` in `widgets/step.py`), and each has a help page in `widgets/help/`. See "Writing a Cloud widget" in [docs/dev.md](docs/dev.md).
 - **Modules, not `__init__.py`:** a package's `__init__.py` holds only its docstring, and code is imported from the module that defines it (no re-exports). The one exception is `widgets/__init__.py`, the category metadata that Orange reads. A test checks it.
 - **Pickles** between the add-on and the machine go through `dumps` and `loads` in `protocol/pickles.py` (`dump` and `load` for files), never plain `pickle`: they handle Orange objects that plain `pickle` can't, and the classes of Orange's widget modules that recipes and steps use (Feature Constructor's expressions, Create Class's rules, Preprocess's "Remove numeric features"), whose modules need Qt (the machine has none; `server/expressions.py` and `server/preprocessors.py` have stand-ins). Importing `protocol/` imports no Qt: the pickler imports a widget module only to unpickle one of its classes, and `class_by_name` only the modules of `BY_NAME_CLASSES`.
 - **Code that follows Orange's** (because Orange's widgets can't be subclassed or need Qt) names the Orange functions and classes it follows in `tests/test_orange_copies.py`, with a fingerprint of each; the daily check against the newest Orange fails when one changes.

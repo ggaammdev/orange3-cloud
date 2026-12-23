@@ -6,6 +6,8 @@ The changes in each release of orange3-cloud.
 
 - What you select in Cloud Data Table, Cloud Distributions, Cloud Box Plot and Cloud Scatter Plot goes on as a cloud table, as in Orange: "Selected Data" has the selected rows, and "Data" all rows with a "Selected" column. The machine picks the rows, so a selection of millions works like one of ten. It is saved with the workflow. In Cloud Scatter Plot, dragging now selects: choose Pan or Zoom below the options to move the plot, or zoom with the mouse wheel.
 - New widget **Cloud Concatenate**: puts the rows of two or more cloud tables into one on the machine, with the options of Orange's Concatenate (a primary table, all or only the common columns, a column that says which table a row is from).
+- New widget **Cloud Data Sampler**: draws a random sample of a cloud table's rows on the machine, with the options of Orange's Data Sampler (a proportion, a number of rows, cross validation, bootstrap, stratified), and gives the remaining rows too. With "Replicable" on, it draws the rows that Orange's widget draws.
+- New widget **Cloud Randomize**: shuffles the values of the target, the features or the metas on the machine, as Orange's Randomize.
 - New widgets **Cloud Upload** and **Cloud Download**. Cloud Upload sends a table from your computer to the machine, for example from Datasets, Paint Data or SQL Table, and sends the same table only once. Cloud Download brings all rows of a cloud table to your computer for any other widget, and asks first when the table is large for your computer's memory. The columns and values stay exactly the same both ways.
 - The Cloud widgets' message for local data names Cloud Upload.
 - Cloud Rank works on tables with sparse data.

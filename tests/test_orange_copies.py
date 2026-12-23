@@ -27,6 +27,8 @@ _FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
 _RANK = "Orange.widgets.data.owrank"
 _TABLE = "Orange.widgets.data.owtable"
 _CONCATENATE = "Orange.widgets.data.owconcatenate:OWConcatenate"
+_SAMPLER = "Orange.widgets.data.owdatasampler"
+_RANDOMIZE = "Orange.widgets.data.owrandomize:OWRandomize"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
@@ -65,12 +67,29 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CONCATENATE}._get_part": "7bc47bf77068ae44",
         f"{_CONCATENATE}._unique_vars": "a7039d5be3f13002",
     },
+    "protocol/recipes/sampling.py: Sampling and Sample": {
+        f"{_SAMPLER}:SampleFoldIndices": "c2d3d934aedcb615",
+        f"{_SAMPLER}:SampleRandomN": "6a9ae261b0996fb7",
+        f"{_SAMPLER}:SampleRandomP": "0a63dcec9335a018",
+        f"{_SAMPLER}:SampleBootstrap": "6818292796689bac",
+        f"{_SAMPLER}:OWDataSampler.sample": "0af0b530d1a58fba",
+    },
+    "protocol/recipes/sampling.py: ShuffledValues": {
+        f"{_RANDOMIZE}.commit": "47e2af52b68b312d",
+        "Orange.preprocess.preprocess:Randomize": "cd86e5754ac2e6ca",
+    },
     "protocol/pickles.py: _restore_domain": {
         "Orange.data.domain:Domain.__eq__": "c21db76961025e5b",
         "Orange.data.domain:Domain.__setstate__": "05921727eb52f01e",
     },
     "widgets/owcloudconcatenate.py: OWCloudConcatenate": {
         _CONCATENATE: "6a73e6b30c999c0c",
+    },
+    "widgets/owclouddatasampler.py: OWCloudDataSampler": {
+        f"{_SAMPLER}:OWDataSampler": "4c0119bc681caba4",
+    },
+    "widgets/owcloudrandomize.py: OWCloudRandomize": {
+        _RANDOMIZE: "c60828047c4b848f",
     },
     "widgets/owclouddiscretize.py: OWCloudDiscretize": {
         f"{_DISCRETIZE}:OWDiscretize": "593f564d5874458a",

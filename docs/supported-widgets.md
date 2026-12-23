@@ -81,7 +81,9 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Create Class**: refused by the machine. It counts matches on the empty row, so on a cloud table it keeps only its first rule. Use Cloud Create Class, which has Create Class's options and keeps its rules as Create Class does on all rows.
 - **Aggregate Columns**: gives local data. Use Formula, e.g. `x1 + x2`.
 - **Concatenate**: puts the empty rows of its inputs together, as local data. Use Cloud Concatenate, which has Concatenate's options.
-- **Randomize, Data Sampler, Unique, Merge Data, Select by Data Index, Transpose, Group by, Pivot Table, Melt, Create Instance**: give local data, or nothing.
+- **Data Sampler**: gives samples of the empty row, as local data. Use Cloud Data Sampler, which has Data Sampler's options and draws the same rows with "Replicable" on.
+- **Randomize**: gives the empty row as local data. Use Cloud Randomize, which has Randomize's options.
+- **Unique, Merge Data, Select by Data Index, Transpose, Group by, Pivot Table, Melt, Create Instance**: give local data, or nothing.
 - **Split**: for a text column, gives the unchanged table without a message: it takes the new columns from the empty row, which has no text. For a categorical column, its step is refused as not supported. Use Formula for each new column, e.g. a numeric one with `"red" in str(color)`.
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or put Cloud Download before it: the script then gets all rows as an ordinary table, which has to fit in your computer's memory. Cloud Upload sends its result to the machine.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.

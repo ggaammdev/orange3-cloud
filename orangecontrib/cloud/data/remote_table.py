@@ -220,6 +220,9 @@ class RemoteTable(Table):
     #: ``None`` only for instances Orange creates internally (e.g. through
     #: ``from_numpy``); those hold ordinary local data.
     ref: CloudRef | None = None
+    #: What the machine says about the step that :func:`preprocessed` just added
+    #: (``TableInfo.messages``), for the widget to show; not kept in copies.
+    messages: tuple[str, ...] = ()
 
     # ------------------------------------------------------------------
     # Construction
@@ -539,7 +542,8 @@ def preprocessed(
 ) -> RemoteTable:
     """``data`` with Orange's Preprocess ``recipe`` fitted on all its rows on
     the machine: a :class:`RemoteTable` with the fitted domain and
-    ``("preprocess", recipe)`` added to its steps. Raises as :func:`resolve`."""
+    ``("preprocess", recipe)`` added to its steps, and what the recipe says about
+    the result in ``messages``. Raises as :func:`resolve`."""
     if not is_cloud_table(data):
         raise LocalDataError()
     pending = data._derived(data, data.ref.add("preprocess", recipe))
@@ -550,7 +554,9 @@ def preprocessed(
     except CloudNotFoundError as exc:
         raise TableUnavailableError() from exc
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
-    return RemoteTable.placeholder(domain, ref, data.attributes)
+    table = RemoteTable.placeholder(domain, ref, data.attributes)
+    table.messages = tuple(info.messages)
+    return table
 
 
 def other_table(data: Any, input_name: str) -> OtherTable:

@@ -5,16 +5,19 @@ of the number of items)."""
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from typing import Any
 
 __all__ = [
     "DISTANCE_DATA_COPIES",
     "DISTANCE_METRICS",
     "MDS_MATRICES",
+    "array_bytes",
     "distances_memory_bytes",
     "distances_too_large_message",
     "mds_memory_bytes",
     "mds_too_large_message",
+    "table_arrays",
     "table_memory",
 ]
 
@@ -39,6 +42,20 @@ def _objects_memory(array: Any) -> int:
         sizes = {id(value): sys.getsizeof(value) for value in column}
         total += sum(sizes.values()) / len(column) * n_rows
     return int(total)
+
+
+def table_arrays(table: Any) -> Iterator[Any]:
+    """The table's NumPy arrays (three for each sparse one)."""
+    for array in (table.X, table.Y, table.metas, table.W):
+        if hasattr(array, "indices"):  # scipy.sparse
+            yield from (array.data, array.indices, array.indptr)
+        else:
+            yield array
+
+
+def array_bytes(table: Any) -> int:
+    """Memory of a table's arrays, without the text that meta columns hold."""
+    return sum(array.nbytes for array in table_arrays(table))
 
 
 def table_memory(table: Any) -> int:

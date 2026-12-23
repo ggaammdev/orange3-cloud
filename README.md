@@ -101,6 +101,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Upload | Sends a table from your computer to the machine, for example from Orange's Datasets, Paint Data or SQL Table. |
 | Cloud Data Table | Shows the rows a page at a time, sorted on all rows. The rows you select go on as a cloud table. |
 | Cloud Download | Brings all rows of a cloud table to your computer, for Orange's other widgets, Python Script and other add-ons. Asks first when the table is large for your computer. |
+| Cloud Data Sampler | Draws a random sample of the rows, and gives the remaining ones too, as Orange's Data Sampler. |
 | Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
 | Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
 | Cloud Rank | Scores the features with Orange's Rank methods on all rows, and keeps the best. |
@@ -109,6 +110,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Categories | Counts a column's values on all rows, makes a numeric or text column categorical and merges infrequent values, as Orange's Edit Domain. |
 | Cloud Create Class | Makes a class column from substrings of a column's values, as Orange's Create Class, on all rows. |
 | Cloud Concatenate | Puts the rows of two or more cloud tables into one, as Orange's Concatenate. |
+| Cloud Randomize | Shuffles the values of the target, the features or the metas, as Orange's Randomize. |
 | Cloud Learner | Trains a model. The model stays on the machine and can be downloaded. |
 | Cloud Test & Score | Cross-validates learners in parallel, with scores on all rows. |
 | Cloud Predictions | Predicts all rows with the models from Cloud Learner. |

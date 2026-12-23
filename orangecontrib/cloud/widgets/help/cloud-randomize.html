@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Randomize</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Randomize</h1>
+<p class="summary">Shuffles the values of the classes, features or metas of a cloud table, as Orange's Randomize does, on the machine.</p>
+<p><img src="images/cloud-randomize.png" alt="Cloud Randomize after shuffling the classes of 80 % of the rows"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the cloud table with shuffled values</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Randomize, with the same options:</p>
+<ul>
+<li><b>Shuffled columns</b>: the classes (the target), the features, the metas, or several of them. The values of each column are shuffled on their own, so they no longer belong to the same rows as before.</li>
+<li><b>Shuffled rows</b>: the share of the rows that take part, drawn at random. The other rows stay as they are.</li>
+<li><b>Replicable shuffling</b>: always shuffles in the same way, and gives the values that Orange's Randomize gives for the same table.</li>
+</ul>
+<p>A typical use is to check a model: with shuffled classes, <a href="cloud-test-and-score.html">Cloud Test &amp; Score</a> should give scores no better than chance. If it doesn't, the good scores on the real data don't mean much.</p>
+<p>Without <b>Replicable shuffling</b>, each change of an option shuffles anew. A workflow that you save and open again gives the same values as before.</p>
+<h2>Memory</h2>
+<p>The machine needs memory for the shuffled columns, up to twice as much as they take. The other columns aren't copied. If it hasn't enough, the widget says so; choose a larger machine size in Cloud settings.</p>
+</body>
+</html>

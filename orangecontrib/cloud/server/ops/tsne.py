@@ -34,8 +34,9 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.server.resources import worker_threads
-from orangecontrib.cloud.server.room import array_bytes, make_room
+from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = ["RANDOM_STATE", "STEP_ITERATIONS", "Options", "embed", "options", "tsne_operation"]

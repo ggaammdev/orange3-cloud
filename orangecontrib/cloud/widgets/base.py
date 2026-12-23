@@ -88,6 +88,7 @@ from orangecontrib.cloud.client.providers.base import (
     ProviderError,
 )
 from orangecontrib.cloud.client.session import CloudSession, SessionState
+from orangecontrib.cloud.data.remote_table import RemoteTable, preprocessed, resolve
 from orangecontrib.cloud.gui.machine_size import size_hints
 from orangecontrib.cloud.gui.quit_question import install_quit_question
 from orangecontrib.cloud.gui.relay import receiver
@@ -176,13 +177,17 @@ class CloudTask:
     * :attr:`client`: the machine's :class:`CloudClient`,
     * :meth:`run_job`: submit a job and wait for it, with progress, status
       text and cancelling wired to the widget,
+    * :meth:`resolve` / :meth:`preprocessed`: a cloud table's ID on the
+      machine, and the table with one more step that the machine computes,
     * :meth:`set_progress` / :meth:`set_status` for other steps,
     * :meth:`send_partial`: hand something to the widget before the end,
     * :meth:`is_cancelled`: check it in long loops of your own.
     """
 
-    def __init__(self, client: CloudClient, state: TaskState):
+    def __init__(self, client: CloudClient, state: TaskState, machine_id: str | None = None):
         self.client = client
+        #: The machine's ``MachineHandle.machine_id``.
+        self.machine_id = machine_id
         self._state = state
         #: Results of the jobs run so far (for the status line's runtime).
         self.job_results: list[JobResult] = []
@@ -248,6 +253,16 @@ class CloudTask:
         self.set_progress(high)
         self.job_results.append(result)
         return result
+
+    def resolve(self, data: Any) -> str:
+        """The ID on the machine of the cloud table ``data``, with its steps
+        replayed (:func:`~orangecontrib.cloud.data.remote_table.resolve`)."""
+        return resolve(data, self.client, self.machine_id, self.wait_for_job)
+
+    def preprocessed(self, data: Any, recipe: Any) -> RemoteTable:
+        """The cloud table ``data`` with one more step, ``recipe``, computed on
+        all rows (:func:`~orangecontrib.cloud.data.remote_table.preprocessed`)."""
+        return preprocessed(data, recipe, self.client, self.machine_id, self.wait_for_job)
 
     def get_object(
         self, object_id: str, *, progress_range: tuple[float, float] = (0.0, 1.0)
@@ -491,7 +506,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         callback = on_done or self.on_cloud_result
 
         def work(state: TaskState) -> _Outcome:
-            task = CloudTask(client, state)
+            task = CloudTask(client, state, handle.machine_id if handle is not None else None)
             # Once cancelled, its failed calls aren't repeated, so it ends soon.
             with client.giving_up_when(task.is_cancelled):
                 value = _run_again_if_gone(fn, task)
