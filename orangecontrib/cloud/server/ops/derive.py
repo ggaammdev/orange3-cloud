@@ -87,7 +87,6 @@ from fastapi.concurrency import run_in_threadpool
 from orangecontrib.cloud.protocol.errors import ErrorCode, RecipeError
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.memory import array_bytes
-from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.expressions import RANDOM_NAMES
@@ -428,7 +427,7 @@ def check_fit_memory(table: Any, recipe: Any, budget: int, needed: int | None = 
 
 def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int]) -> Any:
     """``recipe`` fitted on all rows of ``table``, with Orange's own code.
-    Cloud Discretize's recipe reports each column and can be cancelled
+    A recipe with a ``progress_text`` reports each column and can be cancelled
     between them; ``done`` is (this step, number of steps)."""
     prepare_bytes = getattr(recipe, "prepare_bytes", None)
     if prepare_bytes is not None:  # it computes a lot to find out how much it needs
@@ -436,15 +435,15 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
         check_fit_memory(table, recipe, make_room(ctx, needed), needed)
     needed = fit_memory(table, recipe)
     check_fit_memory(table, recipe, make_room(ctx, needed), needed)
-    if ctx is None or not isinstance(recipe, DiscretizeColumns):
+    progress_text = getattr(recipe, "progress_text", None)
+    if ctx is None or progress_text is None:
         return recipe(table)
     step, steps = done
 
     def progress(column: int, columns: int) -> None:
         ctx.check_cancelled()
-        ctx.progress(
-            (step + column / columns) / steps, f"Discretizing column {column + 1} of {columns}"
-        )
+        message = progress_text.format(column=column + 1, columns=columns)
+        ctx.progress((step + column / columns) / steps, message)
 
     return recipe(table, progress=progress)
 

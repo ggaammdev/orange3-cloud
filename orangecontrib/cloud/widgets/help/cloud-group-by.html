@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Group By</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Group By</h1>
+<p class="summary">Makes a row for each group of rows with the same values in the chosen columns of a cloud table, with means, sums, counts … of the other columns, as Orange's Group by does, on the machine.</p>
+<p><img src="images/cloud-group-by.png" alt="Cloud Group By with the aggregations of two selected columns"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: a cloud table with a row for each group</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Group by, with the same options and results:</p>
+<ul>
+<li><b>Group by</b>: rows with the same values in all of the selected columns are a group. Click a column to select it alone; hold Ctrl (Cmd on a Mac) or Shift to select more. Rows with a missing value in one of them are left out. An empty text is a value like any other.</li>
+<li>The table lists all columns with their <b>aggregations</b>. Select one or more columns there, and check what to compute for them below. At first it is the mean of a numeric or time column, the mode of a categorical and the texts of a text column.</li>
+</ul>
+<p>Each aggregation becomes a column, such as "age - Mean". The group columns are the last meta columns, and the rows are sorted by them.</p>
+<h2>Aggregations</h2>
+<ul>
+<li><b>Mean</b>, <b>Median</b>, <b>Q1</b> and <b>Q3</b> (the first and the third quartile), <b>Min. value</b>, <b>Max. value</b>, <b>Standard deviation</b>, <b>Variance</b> and <b>Span</b> (the largest minus the smallest value): of numeric and time columns. The last three of times are in seconds.</li>
+<li><b>Sum</b>: of numeric columns.</li>
+<li><b>Mode</b>: the most frequent value of numeric, time and categorical columns, and the smallest or first one of several.</li>
+<li><b>Concatenate</b>: a text with all values, with spaces between them.</li>
+<li><b>First value</b> and <b>Last value</b>: of those that aren't missing, in the order of the rows.</li>
+<li><b>Random value</b>: any value of the group, also a missing one. It is the same each time.</li>
+<li><b>Count</b>, <b>Count defined</b> and <b>Proportion defined</b>: how many rows the group has, in how many of them the value isn't missing, and their share.</li>
+</ul>
+<h2>Memory</h2>
+<p>The machine first finds the groups, and so knows how large the result is. If it hasn't enough memory for it, the widget says how many rows and columns the result would have; choose fewer aggregations, or a larger machine size in Cloud settings.</p>
+<p><b>Concatenate</b> on a large table with few groups makes very long texts: with 1,000,000 rows in 8 groups, about a million characters each. It is the first choice for text columns, as in Orange; uncheck it if you don't need it. Cloud Data Table shows the first 1,000 characters.</p>
+<h2>Where it differs from Orange's Group by</h2>
+<ul>
+<li>In a numeric column that shows no decimals but has them (for example, whole numbers whose missing values were replaced by the average), Orange's widget cuts them off before it computes. Cloud Group By computes with the values as they are.</li>
+<li>Orange's widget shows an error for the span of times when a group has none, and for sparse features. Cloud Group By gives a missing value for the first, and works with the second.</li>
+<li>Orange's widget leaves out the date when all times are from today.</li>
+</ul>
+</body>
+</html>

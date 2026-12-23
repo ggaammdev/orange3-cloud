@@ -32,6 +32,7 @@ _DATA_INDEX = "Orange.widgets.data.owselectbydataindex:OWSelectByDataIndex"
 _SAMPLER = "Orange.widgets.data.owdatasampler"
 _RANDOMIZE = "Orange.widgets.data.owrandomize:OWRandomize"
 _UNIQUE = "Orange.widgets.data.owunique:OWUnique"
+_GROUP_BY = "Orange.widgets.data.owgroupby"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
@@ -104,6 +105,18 @@ COPIES: dict[str, dict[str, str]] = {
     "protocol/recipes/unique.py: row_groups and chosen_rows": {
         f"{_UNIQUE}._compute_unique_data": "b758b92b669ef6ce",
     },
+    "protocol/recipes/group_by.py: GroupBy and its functions": {
+        f"{_GROUP_BY}:AGGREGATIONS": "5aa77fb036ec5d6b",
+        f"{_GROUP_BY}:concatenate": "fcac4662d119f968",
+        f"{_GROUP_BY}:std": "3a55856f2e3aa0f7",
+        f"{_GROUP_BY}:var": "cab8e955172183fb",
+        f"{_GROUP_BY}:span": "13a104cbd9fe709a",
+        f"{_GROUP_BY}:_run": "cfcf2f7529d1fb99",
+        "Orange.data.aggregate:OrangeTableGroupBy": "967c8d9228976ac1",
+        "Orange.data.pandas_compat:vars_from_df": "f0917ecf4e1c6931",
+        "Orange.data.pandas_compat:_convert_datetime": "ddb3434bc4cc8b0c",
+        "Orange.data.pandas_compat:table_to_frame": "d80023384aff9b62",
+    },
     "protocol/recipes/aggregate.py: AggregatedColumn and its functions": {
         f"{_AGGREGATE}:nancount_nonzero": "dddabde2b930825f",
         f"{_AGGREGATE}:OWAggregateColumns._compute_data": "06b88f2e3a44fdcb",
@@ -145,6 +158,11 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudunique.py: OWCloudUnique": {
         _UNIQUE: "b7c406c1d575f36d",
+    },
+    "widgets/owcloudgroupby.py: OWCloudGroupBy": {
+        f"{_GROUP_BY}:OWGroupBy": "1e7952c87df968f4",
+        f"{_GROUP_BY}:VarTableModel": "c4c695e982ae83b7",
+        f"{_GROUP_BY}:CheckBox": "f6acd6b29db9dbf8",
     },
     "widgets/owcloudaggregatecolumns.py: OWCloudAggregateColumns": {
         f"{_AGGREGATE}:OWAggregateColumns": "89070228477d985e",

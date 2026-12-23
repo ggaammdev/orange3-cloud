@@ -29,6 +29,11 @@ __all__ = ["RowsModel", "RowsView"]
 CLASS_BRUSH = QBrush(QColor(160, 160, 160, 40))
 META_BRUSH = QBrush(QColor(220, 220, 200, 70))
 
+#: The characters of a text that a cell shows. Qt would lay out all of them to fit
+#: the column's width, which takes seconds for a million (Cloud Group By's
+#: "Concatenate" makes such texts).
+MAX_SHOWN = 1_000
+
 
 class RowsModel(QAbstractTableModel):
     """One page of rows: target, meta and feature columns, as Orange shows
@@ -70,7 +75,8 @@ class RowsModel(QAbstractTableModel):
         col = index.column()
         var = self.columns[col]
         if role == Qt.ItemDataRole.DisplayRole:
-            return var.str_val(self._values[col][index.row()])
+            text = var.str_val(self._values[col][index.row()])
+            return text if len(text) <= MAX_SHOWN else f"{text[:MAX_SHOWN]}…"
         if role == Qt.ItemDataRole.TextAlignmentRole and var.is_continuous:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.BackgroundRole:

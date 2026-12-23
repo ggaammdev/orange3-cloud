@@ -8,18 +8,11 @@ import sys
 import numpy as np
 import pytest
 from Orange.classification import LogisticRegressionLearner
-from Orange.data import (
-    ContinuousVariable,
-    DiscreteVariable,
-    Domain,
-    StringVariable,
-    Table,
-    TimeVariable,
-)
+from Orange.data import ContinuousVariable, Domain, StringVariable, Table
 from Orange.widgets.data.owaggregatecolumns import OWAggregateColumns
 from Orange.widgets.data.owunique import OWUnique
 from Orange.widgets.utils.signals import AttributeList
-from step_widgets import StepWidgetTest
+from step_widgets import TransformTest, small_table
 
 from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import resolve
@@ -46,62 +39,11 @@ try:
 except ImportError:
     OWSplit = None  # Orange 3.39 has no Split
 
-TAGS = ["", "a", "a;b", " b ; a", "b;b;c", "y", ";", "c d;a", "x"]
 
+class ModelTest(TransformTest):
+    """Also trains models on what the Cloud widget gives."""
 
-def small_table(n_rows=400, seed=0, infinity=np.inf):
-    """Few values per column, so that rows repeat, with missing ones, infinity,
-    both zeros, a time, texts with several values and numbers in the metas."""
-    rng = np.random.default_rng(seed)
-    x = rng.choice([0.0, -0.0, 1.5, infinity, np.nan], n_rows)
-    z = rng.normal(size=n_rows)
-    day, end = (rng.choice([0.0, 86400.0, np.nan], n_rows) for _ in range(2))
-    kind = rng.choice([0, 1, 2, np.nan], n_rows)
-    metas = np.empty((n_rows, 3), dtype=object)
-    metas[:, 0] = rng.choice(TAGS, n_rows)
-    metas[:, 1] = rng.choice([1.0, 2.0, np.nan], n_rows)
-    metas[:, 2] = rng.choice(["", "one", "two"], n_rows)
-    domain = Domain(
-        [
-            ContinuousVariable("x"),
-            ContinuousVariable("z"),
-            TimeVariable("day"),
-            TimeVariable("end"),
-            DiscreteVariable("kind", values=("a;b", "b; c", "c;c;a")),
-        ],
-        DiscreteVariable("y", values=("no", "yes")),
-        [StringVariable("tags"), ContinuousVariable("m"), StringVariable("name")],
-    )
-    table = Table.from_numpy(domain, np.zeros((n_rows, 5)), rng.integers(0, 2, n_rows), metas)
-    with table.unlocked():  # from_numpy replaces infinity
-        table.X = np.column_stack([x, z, day, end, kind])
-    return table
-
-
-class TransformTest(StepWidgetTest):
     __test__ = False
-
-    def setUp(self):
-        super().setUp()
-        self.local = small_table()
-        self.cloud = self.upload(self.local)
-
-    def both(self, cls, orange, configure=None):
-        """The Cloud widget and Orange's after the same settings, compared."""
-        found = []
-        for kind, data in ((cls, self.cloud), (orange, self.local)):
-            w, _ = self.run_widget(kind, data)
-            if configure:
-                configure(w)
-                getattr(w, "commit", None) and w.commit.now()
-                getattr(w, "apply", None) and w.apply.now()
-                self.wait_until_finished(w, timeout=60000)
-            found.append((w, self.outputs(w)[0]))
-        (w, got), (orange, expected) = found
-        assert (got is None) == (expected is None), self.messages(w)
-        if expected is not None:
-            self.assert_same(got, expected)
-        return w, orange
 
     def without_infinity(self):
         """Tables that a model can learn from, and other data for it."""
@@ -164,7 +106,7 @@ class TestCloudUnique(TransformTest):
         assert set(self.rows(out).get_column("id")) == ids[1]
 
 
-class TestCloudAggregateColumns(TransformTest):
+class TestCloudAggregateColumns(ModelTest):
     __test__ = True
 
     def test_same_as_orange(self):
@@ -247,7 +189,7 @@ class TestCloudAggregateColumns(TransformTest):
 has_split = pytest.mark.skipif(OWSplit is None, reason="this Orange has no Split")
 
 
-class TestCloudSplit(TransformTest):
+class TestCloudSplit(ModelTest):
     __test__ = True
 
     @has_split

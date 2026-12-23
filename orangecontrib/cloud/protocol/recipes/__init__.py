@@ -20,6 +20,8 @@ them:
   values with a seed (Cloud Data Sampler, Cloud Randomize);
 * :mod:`.unique`: ``UniqueRows``, one row of each group of equal rows (Cloud
   Unique);
+* :mod:`.group_by`: ``GroupBy``, a row for each group of rows, with aggregated
+  values (Cloud Group By);
 * :mod:`.aggregate`: ``AggregatedColumn``, a column from the values of others
   (Cloud Aggregate Columns);
 * :mod:`.split`: ``SplitColumn``, a column for each value in a text or
@@ -32,7 +34,9 @@ them:
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
-  ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share.
+  ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share;
+* :mod:`.groups`: ``Groups``, the rows of each group and functions of their
+  values, for all groups at once.
 
 A recipe's result must depend only on the recipe and on its tables: the machine
 may drop a derived table to make room, and fits the recipe again when a widget
@@ -47,6 +51,9 @@ A recipe may also have:
   if it has to compute something large to find out; checked first;
 * ``size_reason``, set by ``result_bytes(data)``: a sentence that says what makes
   the result large, for the message when it doesn't fit;
+* ``progress_text``, for one that works through the columns: a message with
+  ``{column}`` and ``{columns}``. It is then called with a second argument,
+  ``progress(i, n)``, to call before each column;
 * ``messages``, set while it runs: texts for the user about what only the data
   could tell. The widget finds them in the table that ``preprocessed()`` returns.
 

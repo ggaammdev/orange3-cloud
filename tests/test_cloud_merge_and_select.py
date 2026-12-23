@@ -16,8 +16,7 @@ from Orange.data import filter as data_filter
 from Orange.preprocess.preprocess import Normalize, Randomize, RemoveNaNRows
 from Orange.widgets.data.owmergedata import INDEX, INSTANCEID, OWMergeData
 from Orange.widgets.data.owselectbydataindex import OWSelectByDataIndex
-from step_widgets import StepWidgetTest
-from test_cloud_unique_aggregate_split import small_table
+from step_widgets import StepWidgetTest, small_table
 
 from orangecontrib.cloud.protocol.errors import RecipeError
 from orangecontrib.cloud.protocol.recipes.aggregate import AggregatedColumn

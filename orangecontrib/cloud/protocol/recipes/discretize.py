@@ -202,6 +202,9 @@ class DiscretizeColumns(Preprocess):
     time column (features, target and metas) discretized on all rows with
     its own method, or with the general preset."""
 
+    #: For the machine's progress messages, one for each column.
+    progress_text = "Discretizing column {column} of {columns}"
+
     def __init__(self, default: Hint = (Method.KEEP, ()), hints: Mapping[Key, Hint] | None = None):
         self.default: Hint = (int(default[0]), tuple(default[1]))
         #: The columns' own methods, in sorted order, so equal settings pickle the same.
