@@ -21,7 +21,10 @@ from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.widgets import owcloudscatterplot
 from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
-from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
+from orangecontrib.cloud.widgets.owcloudfeaturestatistics import (
+    OWCloudFeatureStatistics,
+    histogram_scene,
+)
 from orangecontrib.cloud.widgets.owcloudscatterplot import OWCloudScatterPlot
 
 
@@ -78,6 +81,13 @@ class TestViewers(ViewerTest):
             w._on_bins_changed()
         w.apply.now()
         return self.get_output(w.Outputs.histogram_data, widget=w)
+
+    def test_histogram_of_many_values(self):
+        """It has 100 bars at most: with one for each of a million values, Orange was
+        busy for most of a minute."""
+        scenes = [histogram_scene(np.ones(n), None) for n in (100, 100_000)]
+        few, many = ([bar.rect() for bar in scene.items()] for scene in scenes)
+        assert few == many and len(few) == 100 and few[0].width() > 0
 
     def test_distributions(self):
         domain = self.data.domain

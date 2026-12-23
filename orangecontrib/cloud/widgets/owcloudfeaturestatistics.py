@@ -45,6 +45,9 @@ STAT_ARRAYS = (
 #: Size of a small histogram's scene (the view stretches it into the cell).
 SCENE_WIDTH, SCENE_HEIGHT = 300.0, 100.0
 GRAY = QColor("#ccc")
+#: The most bars in it: of a column with many values, such as Cloud Melt makes of a
+#: text column, each stands for several.
+MAX_BARS = 100
 
 
 def histogram_scene(counts: np.ndarray | None, colors: list[QColor] | None) -> QGraphicsScene:
@@ -55,14 +58,20 @@ def histogram_scene(counts: np.ndarray | None, colors: list[QColor] | None) -> Q
     if counts is None or not np.sum(counts):
         return scene
     counts = counts.reshape(len(counts), -1)
+    if len(counts) > MAX_BARS:
+        starts = np.arange(MAX_BARS) * len(counts) // MAX_BARS
+        counts = np.add.reduceat(counts, starts)
     colors = colors if colors and counts.shape[1] == len(colors) else [GRAY] * counts.shape[1]
     width = SCENE_WIDTH / len(counts)
+    gap = min(2.0, width / 6)
     scale = (SCENE_HEIGHT - 4) / counts.sum(axis=1).max()
     for i, row in enumerate(counts):
         bottom = SCENE_HEIGHT
         for count, color in zip(row, colors, strict=False):
             height = count * scale
-            rect = QGraphicsRectItem(QRectF(i * width + 2, bottom - height, width - 4, height))
+            rect = QGraphicsRectItem(
+                QRectF(i * width + gap, bottom - height, width - 2 * gap, height)
+            )
             rect.setBrush(QBrush(color))
             rect.setPen(QPen(Qt.PenStyle.NoPen))
             scene.addItem(rect)
