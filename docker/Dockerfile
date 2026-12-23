@@ -15,7 +15,7 @@
 # Empty unless a "wheels" build context is given (see above).
 FROM scratch AS wheels
 
-FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 # Pinned by digest, so Dependabot proposes each new Debian base image.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
