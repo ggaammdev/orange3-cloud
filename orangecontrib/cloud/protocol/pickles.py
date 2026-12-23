@@ -130,7 +130,9 @@ class Unavailable:
 
     It keeps the object's state and names the class in ``orange_class``, so
     the machine can refuse a step that uses it with a message that names the
-    column. It can't compute anything and can't be pickled again.
+    column. It can't compute anything and can't be pickled again. The class itself
+    can: Orange's Create Instance marks its column with its own class, and such a
+    mark comes back to the add-on as what it was.
     """
 
     orange_class = ""
@@ -163,6 +165,17 @@ def _unavailable(name: str) -> type[Unavailable]:
         qualname = name.rpartition(".")[2]
         _UNAVAILABLE[name] = type(qualname, (Unavailable,), {"orange_class": name})
     return _UNAVAILABLE[name]
+
+
+def _widget_class(name: str) -> type:
+    """Unpickle a class that was :class:`Unavailable` where it was pickled."""
+    module, _, qualname = name.rpartition(".")
+    if not module.startswith(_WIDGET_MODULES):
+        raise pickle.UnpicklingError(f"'{name}' isn't one of Orange's widget classes.")
+    try:
+        return getattr(importlib.import_module(module), qualname)
+    except (ImportError, AttributeError):
+        return _unavailable(name)
 
 
 #: Attributes that Orange's widgets set on variables as they draw them
@@ -238,12 +251,16 @@ class Pickler(pickle.Pickler):
       makes a copy, gigabytes for a large matrix).
     * Variables travel without :data:`VARIABLE_CACHES`.
     * Domains can be compared after unpickling (:func:`_restore_domain`).
+    * Classes of Orange's widget modules that this side can't import travel by name.
     """
 
     def reducer_override(self, obj: Any) -> Any:
         """The reduction for the cases above; ``NotImplemented`` otherwise."""
         if isinstance(obj, Enum):
             return self._reduce_enum(obj)
+        if isinstance(obj, type):
+            missing = issubclass(obj, Unavailable) and obj.orange_class
+            return (_widget_class, (missing,)) if missing else NotImplemented
         name = _qualified_class_name(obj)
         if name == DIST_MATRIX:
             import numpy as np

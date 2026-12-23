@@ -21,6 +21,7 @@ from Orange.data import (
     TimeVariable,
 )
 from Orange.preprocess import Discretize, Normalize
+from Orange.widgets.data.owcreateinstance import OWCreateInstance
 from Orange.widgets.data.owfeatureconstructor import (
     ContinuousDescriptor,
     construct_variables,
@@ -31,6 +32,7 @@ from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.data.local_table import prepare
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.gui import downloads
+from orangecontrib.cloud.protocol.pickles import Unavailable, dumps, loads
 from orangecontrib.cloud.widgets import owcloudupload
 from orangecontrib.cloud.widgets.owclouddownload import OWCloudDownload
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
@@ -187,6 +189,25 @@ class TestCloudUploadDownload(CloudTableTest):
         first = prepare(heart).key
         heart.attributes = {"old_domain": Table("iris").domain}
         assert prepare(heart).key not in (first, prepare(Table("iris")).key)
+
+    def test_label_with_a_class_that_needs_qt(self):
+        """Orange's Create Instance marks its column with its own class. The machine,
+        which has no Qt, keeps a stand-in for it, and gives the class back."""
+        w = self.create_widget(OWCreateInstance)
+        self.send_signal(w.Inputs.data, Table("heart_disease"), widget=w)
+        local = self.get_output(w.Outputs.data, widget=w)
+        _, back = self.download(self.upload(local)[1])
+        label = {"__source_widget": OWCreateInstance}
+        for table in (local, back):
+            assert table.domain.metas[-1].attributes == label
+        np.testing.assert_array_equal(back.metas.astype(float), local.metas)
+
+        sent = dumps(label)
+        with patch.dict(sys.modules, {OWCreateInstance.__module__: None}):  # as without Qt
+            on_machine = loads(sent)
+            sent_back = dumps(on_machine)
+        assert issubclass(on_machine["__source_widget"], Unavailable)
+        assert loads(sent_back) == label
 
     def test_models_work_on_both(self):
         """A model trained on the cloud table recognizes the local table's
