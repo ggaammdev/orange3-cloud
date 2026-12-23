@@ -8,7 +8,7 @@ The data is the trip records of the [NYC Taxi and Limousine Commission](https://
 
 ## Run it
 
-1. Open the workflow: `scripts/run-orange.sh examples/taxi-demo.ows`, or File → Open in Orange.
+1. Open the workflow: `scripts/run-orange.sh examples/taxi-demo.ows`, or File → Open in Orange. If Orange shows a Security Warning, click "Load Unsafe": Orange asks because Feature Constructor's formulas are Python code (since orange-canvas-core 0.2.11). With "Discard Unsafe Content", Feature Constructor loses them.
 2. In any Cloud widget, click "Cloud settings…", choose your cloud (Google Cloud, AWS or Azure; see the [README](../README.md#choose-a-cloud)) and the size Medium (16 vCPUs, 64 GB) or larger, and click Start.
 3. When the machine is connected, Cloud File makes it read the twelve files from the TLC's site itself: its URL, `https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-{01..12}.parquet`, names the twelve months with a numbered pattern, and the machine loads them one after the other as one table. Nothing goes through your computer.
 4. Everything after Cloud File runs by itself. Each Cloud widget shows how long the machine computed and what it cost.

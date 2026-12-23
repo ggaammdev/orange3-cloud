@@ -43,6 +43,8 @@ The [taxi demo](docs/demo-taxi.md) explores and models every yellow taxi trip in
 1. **Set up your cloud** once: follow steps 1 to 5 of its setup guide (see "[Choose a cloud](#choose-a-cloud)"), up to the setup check in Cloud settings. It takes about 15 minutes. If the check says that your vCPU quota is too low for Medium, request more as the guide explains, or start with Small and the January workflow (step 2).
 2. **Open the workflow.** Download [examples/taxi-demo.ows](examples/taxi-demo.ows) ("Download raw file" on GitHub) and open it with **File → Open** in Orange. The Cloud widgets say they aren't connected yet.
 
+   If Orange shows a **Security Warning**, click **Load Unsafe**. New Orange installations ask this about every workflow from someone else that uses Orange's own Feature Constructor, because its formulas are Python code. Do this only for files whose source you trust. With **Discard Unsafe Content**, Feature Constructor loses its formulas and the demo doesn't work.
+
    If your account can run only Small for now, open [examples/taxi-demo-january.ows](examples/taxi-demo-january.ows) instead: the same workflow on the 3.5 million trips of January. On a Small machine, it takes about 3 minutes after the machine has started, for about $0.02.
 
 3. **Start a machine.** Double-click Cloud File and click **Cloud settings…** (every Cloud widget has this button). Choose your cloud: **Google Cloud**, **AWS** or **Azure**. Its page shows your sign-in, and the project (Google Cloud), profile (AWS) or subscription (Azure) and the region you chose in its setup guide. Choose the machine size **Medium** (16 vCPUs, 64 GB), or **Small** for January. When the setup check passes, click **Start**. The machine is ready in about two minutes.

@@ -20,6 +20,7 @@ from conftest import https_server
 from Orange.classification import LogisticRegressionLearner, RandomForestLearner
 from Orange.evaluation import Results
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
+from orangecanvas.scheme import readwrite
 from orangecanvas.scheme.readwrite import loads, parse_ows_stream
 from test_widget_base import TOKEN
 
@@ -532,9 +533,16 @@ class WidgetWatch:
         return finished
 
 
+def trusted_settings(data):
+    """A widget's settings in a workflow file, also when they are a pickle,
+    which orange-canvas-core 0.2.11 and newer reads only on request."""
+    return getattr(readwrite, "unsafe_deserializer", loads)(data.data, data.format)
+
+
 def load_workflow(path):
-    """The workflow as Orange's canvas loads it: all widgets created, with the
-    workflow's folder as ``basedir``."""
+    """The workflow as Orange's canvas loads it when the user trusts the file
+    ("Load Unsafe" in orange-canvas-core 0.2.11 and newer): all widgets
+    created, with the workflow's folder as ``basedir``."""
     from Orange.canvas.config import Config
     from orangecanvas import config as canvas_config
     from orangecanvas.registry import WidgetRegistry
@@ -546,8 +554,10 @@ def load_workflow(path):
     scheme = WidgetsScheme()
     scheme.widget_manager.set_creation_policy(scheme.widget_manager.Immediate)
     scheme.set_runtime_env("basedir", str(path.parent))
+    policy = getattr(readwrite, "PickleFallback", None)
+    trust = {"pickle_fallback": policy.UNRESTRICTED} if policy else {}
     with open(path, "rb") as f:
-        scheme.load_from(f, registry=registry)
+        scheme.load_from(f, registry=registry, **trust)
     return scheme
 
 

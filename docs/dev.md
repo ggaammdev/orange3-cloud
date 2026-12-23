@@ -50,14 +50,14 @@ scripts/run-orange.sh --no-splash --no-welcome -l 2
 
 ## Installed versions
 
-These versions were installed on 2026-11-19 on macOS 26.6 (Apple Silicon):
+These versions were installed on 2026-11-19 on macOS 26.6 (Apple Silicon), and orange-canvas-core and orange-widget-base on 2026-12-23:
 
 | Package | Version |
 |---|---|
 | Python | 3.12.13 (uv-managed) |
 | orange3 | 3.41.0 |
-| orange-canvas-core | 0.2.10 |
-| orange-widget-base | 4.29.0 |
+| orange-canvas-core | 0.2.11 |
+| orange-widget-base | 4.30.0 |
 | PyQt6 | 6.12.1 (Qt 6.12.0) |
 | PyQt6-WebEngine | 6.140.1 |
 | AnyQt | 0.2.2 |
@@ -542,6 +542,7 @@ Cloud widgets subclass `OWCloudBaseWidget` (`orangecontrib/cloud/widgets/base.py
 - Call `self.cancel()` in input handlers: a new input makes the running job obsolete. A new run and closing the widget cancel too. The job on the machine is cancelled as well.
 - Errors become the widget's messages: `Error.not_connected`, `Error.connection_lost`, `Error.cloud_error`, `Error.out_of_memory` and `Error.job_cancelled` (the machine cancelled the job, for example because Orange hadn't been in touch for its idle timeout; the widget's own cancelling shows nothing). The machine's traceback is under "Show details" and in `self.cloud_error_details`.
 - If you override `onDeleteWidget`, call `super().onDeleteWidget()`.
+- Keep settings to plain values (numbers, strings, lists, dicts; an enum as its number). A workflow file saves anything else as a pickle, and since orange-canvas-core 0.2.11 Orange shows a security warning before it opens a pickle with classes it doesn't know as safe. If a setting needs a class, list it in the widget's `settings_pickle_types` (`"module:Class"`), as Cloud Discretize does. `tests/test_saved_settings.py` checks this for the widgets that needed it, and that in the demo workflows only Orange's Feature Constructor causes the warning.
 
 ### Cloud tables
 

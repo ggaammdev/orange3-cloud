@@ -22,6 +22,7 @@ from Orange.widgets.data.owfeaturestatistics import (
     FeatureStatisticsTableView,
 )
 from Orange.widgets.settings import ContextSetting, DomainContextHandler, Setting
+from Orange.widgets.utils import enum2int
 from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Output
@@ -144,9 +145,14 @@ class OWCloudFeatureStatistics(OWCloudViewer):
         reduced_data = Output("Reduced Data", Table, default=True)
         statistics = Output("Statistics", Table)
 
+    #: Workflows saved by orange3-cloud 1.0.3 and older have the sort order as
+    #: Qt's enum: Orange opens them without its security warning
+    #: (orange-widget-base 4.30 and newer).
+    settings_pickle_types = ["PyQt6.QtCore:Qt.SortOrder", "PyQt5.QtCore:Qt.SortOrder"]
+
     settingsHandler = DomainContextHandler()
     color_var = ContextSetting(None)
-    sorting = Setting((0, Qt.SortOrder.AscendingOrder))
+    sorting = Setting((0, enum2int(Qt.SortOrder.AscendingOrder)))
     selected_vars = ContextSetting([], schema_only=True)
 
     def __init__(self):
@@ -221,14 +227,15 @@ class OWCloudFeatureStatistics(OWCloudViewer):
             )
 
     def _restore_sorting(self) -> None:
-        column, order = self.sorting
+        column, sort_order = self.sorting
         if self.model.n_attributes and column < self.model.columnCount():
+            order = Qt.SortOrder(sort_order)
             self.model.sort(column, order)
             self.table_view.horizontalHeader().setSortIndicator(column, order)
 
     def on_header_click(self, *_: Any) -> None:
         """Remember the sort order."""
-        self.sorting = (self.model.sortColumn(), self.model.sortOrder())
+        self.sorting = (self.model.sortColumn(), enum2int(self.model.sortOrder()))
 
     def on_select(self, *_: Any) -> None:
         """Output the selected columns."""

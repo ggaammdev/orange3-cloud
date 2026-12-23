@@ -144,6 +144,10 @@ class OWCloudDiscretize(OWCloudBaseWidget):
     class Outputs:
         data = Output("Data", Table, doc="The cloud table with categorical features.")
 
+    #: The classes in ``var_hints``: Orange opens workflows with them without
+    #: its security warning (orange-widget-base 4.30 and newer).
+    settings_pickle_types = [f"{cls.__module__}:{cls.__qualname__}" for cls in (VarHint, Methods)]
+
     #: As Orange's Discretize: the general preset (key ``None``) and the
     #: settings of single columns, by name and whether it is a time column.
     var_hints: dict[Any, VarHint] = Setting({DefaultKey: DefaultHint}, schema_only=True)

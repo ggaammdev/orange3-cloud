@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
-from orangecanvas.scheme.readwrite import loads, parse_ows_stream
+from orangecanvas.scheme.readwrite import parse_ows_stream
 from test_demo import (
     ROOT,
     RealDemo,
@@ -32,6 +32,7 @@ from test_demo import (
     describe,
     labelled_disks,
     load_workflow,
+    trusted_settings,
 )
 
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
@@ -75,7 +76,7 @@ def test_taxi_workflow_file():
     titles = {n.id: n.title for n in desc.nodes}
     links = {(titles[ln.source_node_id], titles[ln.sink_node_id]) for ln in desc.links}
     assert links == LINKS
-    props = {n.title: loads(n.data.data, n.data.format) for n in desc.nodes if n.data}
+    props = {n.title: trusted_settings(n.data) for n in desc.nodes if n.data}
     cloud_file = props["Cloud File"]
     assert cloud_file["url"] == cloud_file["columns_source"] == YEAR_URL
     assert cloud_file["source"] == 1  # the URL
@@ -105,7 +106,7 @@ def test_january_workflow_is_the_same_on_one_month():
     files = []
     for y, j in zip(year.nodes, january.nodes, strict=True):
         if y.title == "Cloud File":
-            files = [loads(n.data.data, n.data.format) for n in (y, j)]
+            files = [trusted_settings(n.data) for n in (y, j)]
         else:
             assert (j.data.format, j.data.data) == (y.data.format, y.data.data), y.title
     assert files[1]["url"] == files[1]["columns_source"] == months_url(1)
