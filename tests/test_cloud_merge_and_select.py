@@ -26,7 +26,12 @@ from orangecontrib.cloud.protocol.recipes.data_index import ByDataIndex, Rows
 from orangecontrib.cloud.protocol.recipes.group_by import GroupBy
 from orangecontrib.cloud.protocol.recipes.merge import MergeData, Merging, RowKey
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
-from orangecontrib.cloud.protocol.recipes.sampling import Sample, Sampling, SamplingType
+from orangecontrib.cloud.protocol.recipes.sampling import (
+    Sample,
+    Sampling,
+    SamplingType,
+    ShuffledValues,
+)
 from orangecontrib.cloud.protocol.recipes.unique import Keep, UniqueRows
 from orangecontrib.cloud.protocol.table_file import read_table, write_table
 from orangecontrib.cloud.server.ops.derive import check_fit_memory, replay
@@ -328,10 +333,29 @@ def test_ids_of_new_rows():
         GroupBy(["kind"], {"z": ["Sum"]})(data),
         step(data[1:]),
         step(small_table()),
+        step(ShuffledValues(Randomize.RandomizeAttributes, 100)(data)),  # the same rows
         GroupBy(["kind"], {"z - Mean": ["Mean"]})(first),
     ]
     ids = np.concatenate([data.ids, *(table.ids for table in (first, *others))])
     assert len(np.unique(ids)) == len(ids)
+
+
+def test_text_next_to_a_table_without_text():
+    """A step such as Select Columns gives a table without text its metas as numbers,
+    which the text of the extra data must not become."""
+    key, n = ContinuousVariable("key"), ContinuousVariable("n")
+    keys = np.arange(3.0)[:, None]
+    extra = Table.from_numpy(
+        Domain([key], None, [StringVariable("code")]), keys[:2], metas=[["01234"], ["Oslo"]]
+    )
+    for metas in ([], [n]):
+        data = Table.from_numpy(Domain([key, n]), np.c_[keys, keys]).transform(
+            Domain([key], None, metas)
+        )
+        assert data.metas.dtype == float
+        for merging in Merging:
+            result = merge(data, extra, merging, ("key", "key"))(data)
+            assert list(result.get_column("code"))[:2] == ["01234", "Oslo"]
 
 
 def test_steps_leave_the_tables_alone():

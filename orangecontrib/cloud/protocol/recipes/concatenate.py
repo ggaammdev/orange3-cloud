@@ -18,6 +18,7 @@ from itertools import chain, count, zip_longest
 from typing import Any, NamedTuple
 
 import numpy as np
+import scipy.sparse as sp
 from Orange.data import DiscreteVariable, Domain, Table, Variable
 from Orange.data.util import get_unique_names, get_unique_names_duplicates
 
@@ -293,11 +294,16 @@ class Concatenate(TablesRecipe):
         n_columns = len(domain.variables) + len(domain.metas)
         cells = 0.0
         for table in tables:
-            per_row = 2 + n_columns / 8
+            per_row, dense = 2.0, n_columns
             for part in PARTS:
                 columns = getattr(domain, part)
                 same = _same_columns(getattr(table.domain, part), columns)
-                per_row += len(columns) * (1 if same else 2)
+                if same and part == "attributes" and sp.issparse(table.X):
+                    cells += 3 * table.X.nnz  # each with its place, in two copies
+                    dense -= len(columns)
+                else:  # other columns make a table dense
+                    per_row += len(columns) * (1 if same else 2)
+            per_row += dense / 8
             if not _same_domain(table.domain, domain):
                 # Numbers in meta columns become Python's, of 24 bytes each.
                 per_row += 3 * sum(var.is_primitive() for var in domain.metas)

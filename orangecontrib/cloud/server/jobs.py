@@ -160,6 +160,8 @@ class JobManager:
         self.objects: dict[str, ObjectInfo] = {}
         #: Address of the worker that holds each table or object.
         self._holder: dict[str, str] = {}
+        #: Tables that the worker dropped before the result with them arrived.
+        self._released: set[str] = set()
         #: How recent worker processes ended, by address (from the nanny).
         self._deaths: dict[str, Any] = {}
         self._deaths_changed = threading.Condition()
@@ -463,7 +465,8 @@ class JobManager:
         _, msg = event
         with self._lock:
             if "released_table" in msg:
-                self.tables.pop(msg["released_table"], None)
+                if self.tables.pop(msg["released_table"], None) is None:
+                    self._released.add(msg["released_table"])  # its job's result is on its way
                 self._holder.pop(msg["released_table"], None)
                 return
             job = self._jobs.get(msg.get("job"))
@@ -557,6 +560,9 @@ class JobManager:
             job.finish(JobState.FAILED, _error_model(ErrorCode.JOB_FAILED, message, exc))
             return
         for info in result.tables.values():
+            if info.id in self._released:
+                self._released.remove(info.id)
+                continue
             self._add_history(info, job.kind)
             self.tables[info.id] = info
             if worker:

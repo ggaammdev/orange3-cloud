@@ -480,7 +480,11 @@ def _transform_memory(table: Any, domain: Any) -> int:
     """The memory of ``table`` transformed to ``domain``, about, and at most:
     columns in the same places share their arrays."""
     columns, before = (len(d.variables) + len(d.metas) for d in (domain, table.domain))
-    return array_bytes(table) * columns // max(1, before)
+    needed = array_bytes(table) * columns // max(1, before)
+    numbers = sum(var.is_primitive() for var in domain.metas)
+    if numbers < len(domain.metas):  # next to text they become Python's, of 24 bytes each
+        needed += 24 * numbers * len(table)
+    return needed
 
 
 def replay(
@@ -590,8 +594,7 @@ def claim_kept(table_id: str) -> bool:
     the worker no longer has it. Runs in the worker (``run_on_worker``)."""
     with _STATE:
         _KEPT.pop(table_id, None)
-    worker_store().touch(table_id)
-    return table_id in worker_store().tables
+    return worker_store().claim(table_id)
 
 
 def _start(ctx: JobContext, parent_id: str, keys: list[str]) -> tuple[Any, int]:
@@ -642,6 +645,7 @@ def _remember(
     parent_id, others = str(ctx.inputs["data"]), ctx.inputs.get("tables") or []
     info = ctx.add_table(name, table, table_name=ctx.params.get("name"), parent_id=parent_id)
     info.steps_key = key
+    info.steps = [describe(kind, value) for kind, value in steps]
     info.messages = list(getattr(steps[-1][1], "messages", ()))
     same_again = repeatable(steps, ctx.table("data").domain)
     with ctx.store.lock:
@@ -694,9 +698,8 @@ def derive_operation(ctx: JobContext) -> dict[str, Any]:
         table = ctx.table("data") if start is None else ctx.store.tables[start.id]
         after_step = _keep_wanted(ctx, parent_id, keys, steps, done)
         table = replay(table, steps[done:], ctx, after_step)
-        info = _remember(ctx, keys[-1], "table", table, steps)
+        _remember(ctx, keys[-1], "table", table, steps)
         _release_unwanted(ctx)
-    info.steps = [describe(kind, value) for kind, value in steps]
     ctx.progress(1.0, "Done")
     return {"rows": len(table), "replayed_steps": len(steps) - done}
 

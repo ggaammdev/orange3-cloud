@@ -26,6 +26,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
+import pandas as pd
 from Orange.data import DiscreteVariable, Domain, Table, Variable
 from Orange.data.filter import Filter, FilterContinuous, Values
 from Orange.data.util import get_unique_names
@@ -49,6 +50,14 @@ __all__ = [
 Mark = tuple[int, Filter]
 
 
+def _text(value: Any) -> str:
+    """The text of a value in a text column, which can hold any object (Feature
+    Constructor puts there what its expression gives); "" for a missing one."""
+    if isinstance(value, str):
+        return value
+    return "" if value is None or value != value else str(value)
+
+
 def row_order(data: Table, column: str, descending: bool = False) -> np.ndarray:
     """Row indices of ``data`` sorted by ``column``, as Cloud Data Table shows
     them: missing values last, categorical columns in the order of their
@@ -59,14 +68,14 @@ def row_order(data: Table, column: str, descending: bool = False) -> np.ndarray:
         values = values.astype(float)
         # argsort puts NaN last, also for the negated values.
         return np.argsort(-values if descending else values, kind="stable")
-    values = values.astype(str)
-    if descending:
-        # Sorted from the end and turned round: equal values keep their order.
-        order = len(values) - 1 - np.argsort(values[::-1], kind="stable")[::-1]
-    else:
-        order = np.argsort(values, kind="stable")
-    missing = values[order] == ""
-    return np.concatenate([order[~missing], order[missing]])
+    # By the places of the different texts: an array of NumPy's strings would need the
+    # memory of the longest one for every row.
+    codes, texts = pd.factorize(np.array([_text(value) for value in values], dtype=object))
+    places = np.empty(len(texts), dtype=float)
+    places[sorted(range(len(texts)), key=texts.__getitem__)] = np.arange(len(texts))
+    places[texts == ""] = np.nan
+    order = places[codes]
+    return np.argsort(-order if descending else order, kind="stable")
 
 
 class RowsAt(Filter):

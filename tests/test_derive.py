@@ -37,12 +37,19 @@ from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table, resolve
 from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.exports import ExportRequest
 from orangecontrib.cloud.protocol.pickles import digest, dumps, loads
 from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, ColumnRole, ColumnSpec
 from orangecontrib.cloud.server import expressions
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
 from orangecontrib.cloud.server.ops.derive import LEARNED_MESSAGE, replay
-from orangecontrib.cloud.server.worker import OperationError
+from orangecontrib.cloud.server.ops.exports import export_table_operation
+from orangecontrib.cloud.server.worker import (
+    OperationError,
+    mark_cancelled,
+    run_operation,
+    worker_store,
+)
 from orangecontrib.cloud.widgets.owcloudtestandscore import OWCloudTestAndScore
 
 FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
@@ -206,6 +213,7 @@ def test_tables_kept_for_waiting_jobs_are_released():
     finally:
         del derive._WAITING["j-b"]
     kept = ctx_a.tables["steps-2"].id
+    assert len(ctx_a.tables["steps-2"].steps) == 2  # its history, if it is a job's result
     assert result["replayed_steps"] == 3 and kept in store.tables
     ctx_b, result = run("j-b", x2, "kB")
     assert result["replayed_steps"] == 1  # from the kept table
@@ -217,11 +225,61 @@ def test_tables_kept_for_waiting_jobs_are_released():
     derive._DERIVED.clear()
 
 
+def test_outputs_of_cancelled_and_failed_jobs(tmp_path):
+    """A job that was cancelled at its end, or when it had just finished, leaves nothing.
+    One that fails doesn't take the table along that another job has as its result, nor
+    list one that is dropped."""
+    store = worker_store()
+    store.tables["t-in"] = small_table()
+
+    def run(job_id, func):
+        return run_operation(job_id, "derive", func, {"data": "t-in"}, {}, {})
+
+    def cancelled_at_the_end(ctx):
+        ctx.add_table("table", small_table())
+        store.cancelled.add(ctx.job_id)
+
+    made = {}
+
+    def fails_later(ctx):
+        for name in ("claimed", "held", "own"):
+            made[name] = ctx.add_table(name, small_table()).id
+        assert store.claim(made["claimed"]) and not store.hold("j-other", [made["held"]])
+        raise ValueError("no")
+
+    def drops_one(ctx):
+        ctx.add_table("table", small_table())
+        ctx.release_table(ctx.add_table("steps-1", small_table()).id)
+
+    before = set(store.tables)
+    try:
+        assert run("j-1", cancelled_at_the_end)["error"]["code"] == ErrorCode.CANCELLED
+        assert set(store.tables) == before
+        assert not run("j-2", fails_later)["ok"]
+        assert set(store.tables) == before | {made["claimed"], made["held"]}
+        result = run("j-3", drops_one)
+        assert list(result["tables"]) == ["table"]
+        table_id = result["tables"]["table"]["id"]
+        assert table_id in store.tables
+        mark_cancelled("j-3")  # the server didn't have the result yet
+        assert table_id not in store.tables and "j-3" not in store.cancelled
+
+        params = {"folder": tmp_path, "request": ExportRequest(format="csv")}
+        job = "j-4", "export_table", export_table_operation, {"data": "t-in"}, params, {}
+        assert run_operation(*job)["ok"] and list(tmp_path.iterdir())
+        mark_cancelled("j-4")
+        assert not list(tmp_path.iterdir())
+    finally:
+        store.let_go("j-other")
+        for table_id in set(store.tables) - before | {"t-in"}:
+            store.remove_table(table_id)
+
+
 def test_waiting_for_another_derive_is_not_runtime():
     """A ``derive`` job's runtime leaves out the time it waited for another
     one to replay, so the two widgets' times and costs don't both count it."""
     from orangecontrib.cloud.server.ops import derive
-    from orangecontrib.cloud.server.worker import current_worker, run_operation, worker_store
+    from orangecontrib.cloud.server.worker import current_worker
 
     current_worker()  # its first import of Dask takes a while, outside the runtime
     store = worker_store()

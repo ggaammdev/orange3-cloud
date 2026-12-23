@@ -201,7 +201,9 @@ def _joined(left: Any, right: _Beside, rows: _Rows, below: Any) -> Any:
         matched = sp.hstack([sp.csr_matrix(left)[rows.left], beside[rows.right]], "csr")
         return sp.vstack([matched, sp.csr_matrix(below)], "csr") if len(rows.below) else matched
     n_rows, width = len(rows.left), left.shape[1]
-    joined = np.empty((n_rows + len(rows.below), width + len(right.places)), dtype=left.dtype)
+    # A table without text can have its metas as numbers: they don't take the other's text.
+    kind = np.result_type(left.dtype, right.array.dtype) if right.places else left.dtype
+    joined = np.empty((n_rows + len(rows.below), width + len(right.places)), dtype=kind)
     step = max(1, PART_CELLS // max(1, joined.shape[1]))
     for start in range(0, n_rows, step):
         part = slice(start, min(start + step, n_rows))
