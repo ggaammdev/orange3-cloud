@@ -106,6 +106,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Purge Domain | Removes unused values and constant columns and sorts values, as Orange's Purge Domain, decided on all rows. |
 | Cloud Categories | Counts a column's values on all rows, makes a numeric or text column categorical and merges infrequent values, as Orange's Edit Domain. |
 | Cloud Create Class | Makes a class column from substrings of a column's values, as Orange's Create Class, on all rows. |
+| Cloud Concatenate | Puts the rows of two or more cloud tables into one, as Orange's Concatenate. |
 | Cloud Learner | Trains a model. The model stays on the machine and can be downloaded. |
 | Cloud Test & Score | Cross-validates learners in parallel, with scores on all rows. |
 | Cloud Predictions | Predicts all rows with the models from Cloud Learner. |

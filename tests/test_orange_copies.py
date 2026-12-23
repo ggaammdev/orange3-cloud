@@ -26,6 +26,7 @@ _CREATE_CLASS = "Orange.widgets.data.owcreateclass"
 _FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
 _RANK = "Orange.widgets.data.owrank"
 _TABLE = "Orange.widgets.data.owtable"
+_CONCATENATE = "Orange.widgets.data.owconcatenate:OWConcatenate"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
@@ -57,9 +58,19 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CREATE_CLASS}:OWCreateClass.update_counts": "51ccd0e8855a34f5",
         f"{_CREATE_CLASS}:OWCreateClass._create_variable": "182e2843897a5498",
     },
+    "protocol/recipes/concatenate.py: Concatenate and its functions": {
+        f"{_CONCATENATE}.commit": "38bffde2d652a9a9",
+        f"{_CONCATENATE}._dumb_tables": "3bef1f50ea0ad5fc",
+        f"{_CONCATENATE}.merge_domains": "39c9972c89419521",
+        f"{_CONCATENATE}._get_part": "7bc47bf77068ae44",
+        f"{_CONCATENATE}._unique_vars": "a7039d5be3f13002",
+    },
     "protocol/pickles.py: _restore_domain": {
         "Orange.data.domain:Domain.__eq__": "c21db76961025e5b",
         "Orange.data.domain:Domain.__setstate__": "05921727eb52f01e",
+    },
+    "widgets/owcloudconcatenate.py: OWCloudConcatenate": {
+        _CONCATENATE: "6a73e6b30c999c0c",
     },
     "widgets/owclouddiscretize.py: OWCloudDiscretize": {
         f"{_DISCRETIZE}:OWDiscretize": "593f564d5874458a",

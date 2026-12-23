@@ -79,7 +79,8 @@ These have no input for a cloud table, or make their own data. What they give is
 - **PCA**: shows an error report. Use PCA in Cloud Preprocess.
 - **Create Class**: refused by the machine. It counts matches on the empty row, so on a cloud table it keeps only its first rule. Use Cloud Create Class, which has Create Class's options and keeps its rules as Create Class does on all rows.
 - **Aggregate Columns**: gives local data. Use Formula, e.g. `x1 + x2`.
-- **Randomize, Data Sampler, Unique, Merge Data, Concatenate, Select by Data Index, Transpose, Group by, Pivot Table, Melt, Create Instance**: give local data, or nothing.
+- **Concatenate**: puts the empty rows of its inputs together, as local data. Use Cloud Concatenate, which has Concatenate's options.
+- **Randomize, Data Sampler, Unique, Merge Data, Select by Data Index, Transpose, Group by, Pivot Table, Melt, Create Instance**: give local data, or nothing.
 - **Split**: for a text column, gives the unchanged table without a message: it takes the new columns from the empty row, which has no text. For a categorical column, its step is refused as not supported. Use Formula for each new column, e.g. a numeric one with `"red" in str(color)`.
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or run the script on a file here and load its result with Cloud File.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.

@@ -6,9 +6,10 @@ Cloud viewer that a widget uses is one. So work that needs more memory than
 is free calls :func:`make_room` first, which drops derived tables until it
 fits. While there is enough memory, nothing is dropped.
 
-* Only tables in ``WorkerStore.rebuildable`` may go: those that the add-on can
-  have made again, with the same rows, from their parent and steps. Loaded
-  tables and the results of other jobs always stay.
+* Only derived tables that the add-on can have made again, with the same rows,
+  may go (``WorkerStore.droppable``). Loaded tables and the results of other
+  jobs always stay, and so does a table with random values, with the derived
+  tables that lead to it.
 * Tables that a job (queued ones too) or a request is using stay
   (``WorkerStore.in_use``).
 * The tables unused longest go first, and a table made from another one goes
@@ -72,10 +73,9 @@ def _may_go(store: WorkerStore) -> dict[str, dict[int, int]]:
     """The derived tables that nothing is using, in the order in which they
     go, each with the blocks (:func:`_blocks`) that no table that stays holds.
     Tables without such blocks are left out."""
-    in_use = set().union(*store.in_use.values())
-    # Copies: jobs add tables and objects meanwhile.
-    ids = [i for i in list(store.rebuildable) if i in store.tables and i not in in_use]
+    ids = store.droppable()
     going = set(ids)
+    # Copies: jobs add tables and objects meanwhile.
     stay = [table for i, table in list(store.tables.items()) if i not in going]
     # Distances hold the table they were computed from.
     stay += [obj.row_items for obj in list(store.objects.values()) if hasattr(obj, "row_items")]

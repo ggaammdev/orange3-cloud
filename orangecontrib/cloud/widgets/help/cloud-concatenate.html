@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Concatenate</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Concatenate</h1>
+<p class="summary">Puts the rows of two or more cloud tables into one, as Orange's Concatenate does, on the machine.</p>
+<p><img src="images/cloud-concatenate.png" alt="Cloud Concatenate after putting two tables together, with a column that says which table each row is from"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Additional Data</b>: the cloud tables to put together; connect as many as you like</li>
+<li><b>Primary Data</b> (optional): a cloud table whose columns the output gets. Its rows come first</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the rows of all inputs, as a cloud table</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Concatenate, with the same options:</p>
+<ul>
+<li><b>Variable Sets Merging</b>: without a primary table, the output has <b>all variables that appear in input tables</b> or <b>only variables that appear in all tables</b>. With a primary table, it has that table's columns. A column that a table doesn't have is missing in its rows.</li>
+<li><b>Use column names from the primary table, and ignore names in other tables</b>: puts the columns of the other tables below those of the primary table by their place. They must have the same types and, for categorical columns, the same values.</li>
+<li><b>Treat variables with the same name as the same variable, even if they are computed using different formulae</b>: without it, two columns that have the same name but were computed differently stay two columns, and are renamed.</li>
+<li><b>Append data source IDs</b>: adds a categorical column that says which table each row is from. Give it a name and a place: the target, a feature or a meta attribute.</li>
+</ul>
+<p>A categorical column gets the values that it has in any of the tables. With a primary table, it keeps that table's list of values, and other values become missing, as in Orange.</p>
+<p>The input tables can come from different files, or from different steps on the same one. They must all be on the machine that is running: a table from an earlier machine is refused, and the message names it and its input.</p>
+<h2>Memory</h2>
+<p>The output is a new table on the machine, with the rows of all inputs. If the machine hasn't enough memory for it, the widget says so before it starts; choose a larger machine size in Cloud settings.</p>
+</body>
+</html>

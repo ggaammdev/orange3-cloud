@@ -43,6 +43,12 @@ What the user selects in a Cloud viewer is a recipe too, whose result's domain
 is known here (:func:`recorded`), so the viewer sends its outputs without
 waiting for the machine.
 
+A recipe can use other cloud tables too (``TablesRecipe``, such as Cloud
+Concatenate's, which gets them with :func:`other_table`). It then holds their
+references, with their own steps. :meth:`RemoteTable.resolve` gets the ID of
+each of them first, as it does for the table itself, and then asks for the step
+that uses them.
+
 Anything that depends on which local rows were picked (a selection in one of
 Orange's own widgets, Data Sampler, an annotated output with a "Selected"
 column filled in afterwards) or on values written into the table here (Randomize: any
@@ -62,6 +68,8 @@ from Orange.data import Domain, Table, Variable
 from Orange.data import filter as data_filter
 
 from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
+from orangecontrib.cloud.protocol.pickles import digest
+from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
 
 if TYPE_CHECKING:
     from orangecontrib.cloud.client.api import CloudClient
@@ -79,6 +87,7 @@ __all__ = [
     "RemoteTableError",
     "TableUnavailableError",
     "is_cloud_table",
+    "other_table",
     "preprocessed",
     "recorded",
     "resolve",
@@ -88,7 +97,16 @@ __all__ = [
 ColumnRef = int | str | Variable
 
 LOCAL_DATA = "This is local data, not a cloud table."
+LOCAL_INPUT = "{input}: this is local data, not a cloud table."
 UNAVAILABLE = "This cloud table is no longer available. Run Cloud File again."
+UNAVAILABLE_INPUT = (
+    "The cloud table '{name}' ({input}) is no longer available. Run its Cloud File again."
+)
+DROPPED = (
+    "The cloud machine hasn't enough memory for all the tables that are needed at once: "
+    "it dropped one to make room for another. Use a machine with more memory (Cloud "
+    "settings…) or less data."
+)
 NO_STATISTICS = (
     "Orange's widgets can't compute statistics of a cloud table on this computer: "
     "the data is on the cloud machine, and here there is only an empty placeholder row. "
@@ -368,20 +386,90 @@ class RemoteTable(Table):
         ``CloudUnsupportedStepError`` for a step the machine refuses, e.g.
         one that learned its settings from the placeholder row.
         """
-        ref = self.ref
-        if ref is None:
+        if self.ref is None:
             raise LocalDataError()
-        if machine_id is not None and ref.machine_id is not None and machine_id != ref.machine_id:
-            raise TableUnavailableError()
-        table_id = ref.table_id
-        try:
-            client.table_info(table_id)
-            for steps, columns in ref.segments():
-                job = client.derive(table_id, steps, name=ref.name, columns=columns)
-                table_id = (wait or client.wait_for_job)(job).tables["table"].id
-        except CloudNotFoundError as exc:
-            raise TableUnavailableError() from exc
+        return _Resolver(client, machine_id, wait).replayed(self.ref)
+
+
+class _Resolver:
+    """Gets the ID of a table on the machine, and before it those of the other
+    tables that recipes among its steps use, each once."""
+
+    def __init__(self, client: CloudClient, machine_id: str | None, wait: WaitForJob | None):
+        self.client = client
+        self.machine_id = machine_id
+        self.wait = wait
+        self._ids: dict[str, str] = {}  # by the other tables' keys
+        self._keys: dict[int, str] = {}  # by the references' id()
+
+    def key(self, ref: CloudRef) -> str:
+        """Names the table that ``ref`` stands for by its loaded table and its
+        steps: unlike its ID, the key stays the same when the machine drops the
+        table and makes it again."""
+        if id(ref) not in self._keys:
+            parts = [
+                digest(self._sent(steps), {"data": columns} if columns else None)
+                for steps, columns in ref.segments()
+            ]
+            self._keys[id(ref)] = digest((ref.table_id, *parts)) if parts else ref.table_id
+        return self._keys[id(ref)]
+
+    def _sent(self, steps: tuple[tuple[str, Any], ...]) -> tuple[tuple[str, Any], ...]:
+        """The steps with the keys of the other tables that they use."""
+        return tuple(
+            (kind, step.with_tables(lambda other: self.key(other.table)))
+            if isinstance(step, TablesRecipe)
+            else (kind, step)
+            for kind, step in steps
+        )
+
+    def replayed(self, ref: CloudRef, used_as: str | None = None) -> str:
+        """The table's ID, after replaying its steps. ``used_as``: the input
+        that it came from, for the message when it isn't there any more."""
+        table_id = self._loaded(ref, used_as)
+        for steps, columns in ref.segments():
+            others = self._others(steps)
+            try:
+                job = self.client.derive(table_id, self._sent(steps), ref.name, columns, others)
+                table_id = (self.wait or self.client.wait_for_job)(job).tables["table"].id
+            except CloudNotFoundError as exc:
+                raise TableUnavailableError(DROPPED) from exc
         return table_id
+
+    def _others(self, steps: tuple[tuple[str, Any], ...]) -> dict[str, str]:
+        """The other tables that the steps use: their keys and IDs."""
+        used: dict[str, str] = {}
+        for _, step in steps:
+            for other in step.others if isinstance(step, TablesRecipe) else ():
+                key = self.key(other.table)
+                if key not in self._ids:
+                    name = _input_name(step, other.input)
+                    self._ids[key] = self.replayed(other.table, name)
+                used[key] = self._ids[key]
+        return used
+
+    def _loaded(self, ref: CloudRef, used_as: str | None) -> str:
+        """The ID of the loaded table, if it is on this machine."""
+        first = next((s for _, s in ref.steps if isinstance(s, TablesRecipe)), None)
+        if first is not None:
+            used_as = _input_name(first, first.data_input)
+        message = (
+            UNAVAILABLE
+            if used_as is None
+            else UNAVAILABLE_INPUT.format(name=ref.name, input=used_as)
+        )
+        if None not in (self.machine_id, ref.machine_id) and self.machine_id != ref.machine_id:
+            raise TableUnavailableError(message)
+        try:
+            self.client.table_info(ref.table_id)
+        except CloudNotFoundError as exc:
+            raise TableUnavailableError(message) from exc
+        return ref.table_id
+
+
+def _input_name(recipe: TablesRecipe, name: str) -> str:
+    """E.g. "Additional Data of Cloud Concatenate"."""
+    return f"{name} of {recipe.widget}"
 
 
 def is_cloud_table(data: Any) -> bool:
@@ -420,6 +508,15 @@ def preprocessed(
         raise TableUnavailableError() from exc
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
     return RemoteTable.placeholder(domain, ref)
+
+
+def other_table(data: Any, input_name: str) -> OtherTable:
+    """``data``, which the widget got on its input ``input_name``, for a recipe
+    that uses more tables than the one it is a step of. Local data raises
+    :class:`LocalDataError`."""
+    if not is_cloud_table(data):
+        raise LocalDataError(LOCAL_INPUT.format(input=input_name))
+    return OtherTable(input_name, data.ref)
 
 
 def recorded(data: RemoteTable, recipe: Any, domain: Domain, n_rows: int | None) -> RemoteTable:

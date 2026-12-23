@@ -14,10 +14,14 @@ them:
 * :mod:`.create_class`: ``CreateClass`` (Cloud Create Class);
 * :mod:`.selection`: ``SelectedRows`` and ``AnnotatedRows``, the outputs of a
   selection in a Cloud viewer, with ``RowsAt``, a filter of rows by position;
+* :mod:`.concatenate`: ``Concatenate``, the rows of several tables (Cloud
+  Concatenate);
+* :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
+  more tables than the one they are a step of;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
   ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share.
 
-A recipe's result must depend only on the recipe and on the table: the machine
+A recipe's result must depend only on the recipe and on its tables: the machine
 may drop a derived table to make room, and fits the recipe again when a widget
 needs the table. So a recipe that draws random numbers holds their seed.
 

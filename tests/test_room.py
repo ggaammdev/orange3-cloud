@@ -16,6 +16,8 @@ from test_derive import CloudTableTest, constructed
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.data.remote_table import recorded
 from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.recipes.concatenate import Concatenate, MergeType
+from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
 from orangecontrib.cloud.protocol.recipes.selection import (
     AnnotatedRows,
     MarkColumn,
@@ -53,9 +55,13 @@ class Machine:
         self.jobs += 1
         return JobContext(f"j{self.jobs}", "derive", inputs, params or {}, parts or {}, self.store)
 
-    def derive(self, key, *steps, parent="t0"):
-        """The new table's ID."""
-        ctx = self.job({"data": parent}, {"steps_key": key}, {"steps": list(steps)})
+    def derive(self, key, *steps, parent="t0", others=()):
+        """The new table's ID. ``others``: the tables that recipes use (with
+        their IDs as keys)."""
+        inputs = {"data": parent, "tables": list(others)}
+        params = {"steps_key": key, "tables": list(others)}
+        ctx = self.job(inputs, params, {"steps": list(steps)})
+        assert self.store.hold(ctx.job_id, [parent, *others]) == []  # as ``submit`` does
         try:
             derive.derive_operation(ctx)
         finally:
@@ -67,6 +73,11 @@ class Machine:
         rows = np.flatnonzero(np.random.RandomState(seed).rand(ROWS) < share)
         marks = [(1, RowsAt([(row, row + 1) for row in rows]))]
         return self.derive(f"rows {seed}", ("preprocess", SelectedRows(marks)), **options)
+
+    def concatenate(self, key, *others, **options):
+        """The rows of "t0" and of the ``others``."""
+        recipe = Concatenate([OtherTable("Additional Data", i) for i in others], **options)
+        return self.derive(key, ("preprocess", recipe), others=dict.fromkeys(others))
 
     def has(self, *ids):
         return [i in self.store.tables for i in ids]
@@ -144,6 +155,39 @@ def test_only_what_can_be_made_again_goes(machine):
     for expected, steps in same.items():
         for step in steps:
             assert derive.repeatable([step], table.domain) is expected, step
+
+
+def test_other_tables_of_a_step(machine):
+    """A step that uses other tables keeps them while it runs, and needs room
+    for the rows of all of them."""
+    part = machine.select(0)
+    both = machine.concatenate("both", part)
+    assert len(machine.store.tables[both]) == ROWS + len(machine.store.tables[part])
+    shared = machine.concatenate("shared", part, merge_type=MergeType.INTERSECTION)
+    assert machine.has("t0", part, both, shared) == [1, 1, 0, 1]
+    # Using the result uses the tables it was made from: it goes before them.
+    machine.store.touch(shared)
+    assert machine.store.last_used[part] == machine.store.last_used[shared]
+    with pytest.raises(OperationError, match="Fitting Concatenate on 50,000 rows") as error:
+        machine.concatenate("five times", *["t0"] * 4)
+    assert error.value.code == ErrorCode.PAYLOAD_TOO_LARGE
+    with pytest.raises(OperationError, match="doesn't say which table 't-other' is"):
+        recipe = Concatenate([OtherTable("Additional Data", "t-other")])
+        machine.derive("unknown", ("preprocess", recipe))
+
+
+def test_random_tables_are_found_again(machine):
+    """A table with random values stays with the derived table that its steps
+    start from, without which it would be computed again, with other values.
+    So does a table that was made from it as a second table."""
+    table = machine.store.tables["t0"]
+    uniform = constructed(table[:1], ContinuousDescriptor("u", "uniform(0, x0)", 3)).domain
+    parent = machine.select(100, share=0.3)
+    random = machine.derive("uniform", ("transform", uniform), parent=parent)
+    both = machine.concatenate("both", random, primary=True)
+    selections = [machine.select(i) for i in range(4)]
+    assert not all(machine.has(*selections)) and all(machine.has("t0", parent, random, both))
+    assert machine.derive("uniform", ("transform", uniform), parent=parent) == random
 
 
 def test_shared_arrays_free_nothing(machine):

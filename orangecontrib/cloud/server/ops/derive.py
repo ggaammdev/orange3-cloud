@@ -42,6 +42,11 @@ fitted table and refers to its columns by position (``refs`` in
 :func:`~orangecontrib.cloud.protocol.pickles.dumps`): they are this table's own
 columns, which the checks accept, and not copies learned from the placeholder.
 
+A recipe can use other tables than the one it is a step of (``TablesRecipe``,
+such as Cloud Concatenate's). The add-on has derived them already, so a
+``derive`` job never waits for another one's result; the request says which
+table stands for which key in the recipe, and the job holds them like its input.
+
 The result is kept per parent table and ``steps_key``, so the same steps on
 the same table are replayed once. Widgets downstream of the same steps share
 their first steps (e.g. Feature Constructor and Select Rows, then a second
@@ -61,7 +66,8 @@ starts with its steps, unless a request got it as its result meanwhile
 When a step needs more memory than is free, the derived tables unused longest
 are dropped first (:mod:`orangecontrib.cloud.server.room`): replaying their
 steps makes them again. That isn't so for steps with random results
-(:func:`repeatable`), whose tables stay.
+(:func:`repeatable`), whose tables stay, and those made from them as another
+table too.
 """
 
 from __future__ import annotations
@@ -79,6 +85,7 @@ from fastapi.concurrency import run_in_threadpool
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns
+from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.expressions import RANDOM_NAMES
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
@@ -383,7 +390,10 @@ def fit_memory(table: Any, recipe: Any) -> int:
     """The memory fitting ``recipe`` on ``table`` needs at least: its result,
     a new table, holds new arrays as large as ``table``'s (the text in meta
     columns is shared), or the share of them that the recipe's
-    ``result_share(table)`` gives."""
+    ``result_share(table)`` gives. A recipe that also uses other tables says
+    how much it needs."""
+    if isinstance(recipe, TablesRecipe):
+        return recipe.result_bytes(table)
     needed = array_bytes(table)
     result_share = getattr(recipe, "result_share", None)
     return needed if result_share is None else int(needed * result_share(table))
@@ -393,8 +403,9 @@ def check_fit_memory(table: Any, recipe: Any, budget: int) -> int:
     """:func:`fit_memory`; fails with ``payload_too_large`` above ``budget``."""
     needed = fit_memory(table, recipe)
     if needed > budget:
+        rows = sum(len(t) for t in (table, *getattr(recipe, "tables", ())))
         message = TOO_LARGE_MESSAGE.format(
-            recipe=_recipe_names(recipe), rows=len(table), needed=needed / 1e9, free=budget / 1e9
+            recipe=_recipe_names(recipe), rows=rows, needed=needed / 1e9, free=budget / 1e9
         )
         raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
     return needed
@@ -578,23 +589,45 @@ def _remember(
 ) -> Any:
     """Keep ``table`` as output ``name``, derived from the job's input with
     ``steps``, whose key is ``key``."""
-    parent_id = str(ctx.inputs["data"])
+    parent_id, others = str(ctx.inputs["data"]), ctx.inputs.get("tables") or []
     info = ctx.add_table(name, table, table_name=ctx.params.get("name"), parent_id=parent_id)
     info.steps_key = key
-    if repeatable(steps, ctx.table("data").domain):
-        ctx.store.rebuildable[info.id] = parent_id
+    same_again = repeatable(steps, ctx.table("data").domain)
+    with ctx.store.lock:
+        ctx.store.derived_from[info.id] = (parent_id, *others)
+        if not same_again or ctx.store.unrepeatable.intersection(others):
+            ctx.store.unrepeatable.add(info.id)
     with _STATE:
         _DERIVED[(parent_id, key)] = info
     return info
 
 
+def _with_tables(ctx: JobContext, steps: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+    """The steps with this worker's tables in the recipes that use other ones,
+    which the request names by their keys (``params["tables"]``)."""
+    keys = ctx.params.get("tables") or []
+    tables = dict(zip(keys, ctx.table("tables"), strict=True)) if keys else {}
+
+    def table_for(other: OtherTable) -> Any:
+        if other.table not in tables:
+            message = f"The request doesn't say which table '{other.table}' is."
+            raise OperationError(ErrorCode.BAD_REQUEST, message)
+        return tables[other.table]
+
+    return [
+        (kind, step.with_tables(table_for) if isinstance(step, TablesRecipe) else step)
+        for kind, step in steps
+    ]
+
+
 @operation(JobKind.DERIVE, public=False)
 def derive_operation(ctx: JobContext) -> dict[str, Any]:
-    """Replay ``parts["steps"]`` on ``inputs["data"]``. Params: ``name``,
-    ``steps_key``, ``prefix_keys``. Result: table ``table`` (and tables after
-    some steps that waiting jobs start with) and values ``rows`` and
-    ``replayed_steps``."""
-    steps = _validate(ctx.parts.get("steps"))
+    """Replay ``parts["steps"]`` on ``inputs["data"]``, with ``inputs["tables"]``
+    for the recipes that use other tables. Params: ``name``, ``steps_key``,
+    ``prefix_keys``, ``tables`` (the keys of the other tables). Result: table
+    ``table`` (and tables after some steps that waiting jobs start with) and
+    values ``rows`` and ``replayed_steps``."""
+    steps = _with_tables(ctx, _validate(ctx.parts.get("steps")))
     parent_id = str(ctx.inputs["data"])
     prefix_keys = list(ctx.params.get("prefix_keys") or [])[: len(steps) - 1]
     keys = prefix_keys + [""] * (len(steps) - 1 - len(prefix_keys))
@@ -638,7 +671,7 @@ async def derive_table(table_id: str, request: Request) -> JobInfo:
         "name": spec.name or parent.name,
         "steps_key": spec.steps_key,
         "prefix_keys": spec.prefix_keys,
+        "tables": list(spec.tables),
     }
-    return await run_in_threadpool(
-        manager.submit, JobKind.DERIVE.value, {"data": table_id}, params, parts
-    )
+    inputs = {"data": table_id, "tables": list(spec.tables.values())}
+    return await run_in_threadpool(manager.submit, JobKind.DERIVE.value, inputs, params, parts)

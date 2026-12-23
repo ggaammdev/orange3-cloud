@@ -431,6 +431,7 @@ class CloudClient:
         steps: Sequence[tuple[str, Any]],
         name: str | None = None,
         columns: Sequence[Any] | None = None,
+        tables: Mapping[str, str] | None = None,
     ) -> JobInfo:
         """``POST /v1/tables/{id}/derive``: replay recorded steps on all rows (a job).
 
@@ -438,16 +439,21 @@ class CloudClient:
         ``("preprocess", recipe)`` pairs, in order. ``columns``: the table's
         ``domain.variables + domain.metas`` as this side got them from the
         machine; the steps refer to these by position instead of sending
-        copies. The machine answers with a finished job when it has already
-        replayed the same steps on the table, and starts from the table it
-        derived with the first steps when it has one (``prefix_keys``).
+        copies. ``tables``: the IDs of the other tables that recipes among the
+        steps use, by the keys that stand for them in the recipes. The machine
+        answers with a finished job when it has already replayed the same steps
+        on the table, and starts from the table it derived with the first steps
+        when it has one (``prefix_keys``).
         """
         refs = {"data": columns} if columns else None
         data = dumps(tuple(steps), refs)
         # The keys leave out what widgets cache on the columns as they draw them.
         prefix_keys = [digest(tuple(steps[:k]), refs) for k in range(1, len(steps))]
         spec = DeriveRequest(
-            name=name, steps_key=digest(tuple(steps), refs), prefix_keys=prefix_keys
+            name=name,
+            steps_key=digest(tuple(steps), refs),
+            prefix_keys=prefix_keys,
+            tables=dict(tables or {}),
         )
         files = {
             SPEC_PART: (None, spec.model_dump_json(), JSON_CONTENT_TYPE),

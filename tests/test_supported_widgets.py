@@ -83,6 +83,7 @@ CLOUD_VERSIONS = {
     "Purge Domain": "Cloud Purge Domain",
     "Edit Domain": "Cloud Categories",
     "Create Class": "Cloud Create Class",
+    "Concatenate": "Cloud Concatenate",
 }
 
 
@@ -144,9 +145,8 @@ def same_table(got: Table, expected: Table | None) -> bool:
 
 
 def test_doc_points_to_cloud_widgets():
-    """The doc's entries for Rank, Discretize, Purge Domain, Edit Domain and
-    Create Class name their Cloud widgets, and those exist; the machine's
-    refusals of their steps too."""
+    """The doc's entries of :data:`CLOUD_VERSIONS` name their Cloud widgets,
+    and those exist; the machine's refusals of their steps too."""
     from orangecontrib.cloud.server.ops.derive import (
         AS_CATEGORICAL_MESSAGE,
         CREATE_CLASS_MESSAGE,
@@ -155,6 +155,7 @@ def test_doc_points_to_cloud_widgets():
     )
     from orangecontrib.cloud.widgets import (
         owcloudcategories,
+        owcloudconcatenate,
         owcloudcreateclass,
         owclouddiscretize,
         owcloudpurgedomain,
@@ -170,6 +171,7 @@ def test_doc_points_to_cloud_widgets():
             owcloudpurgedomain,
             owcloudcategories,
             owcloudcreateclass,
+            owcloudconcatenate,
         )
         for name in module.__all__
         if name.startswith("OW")

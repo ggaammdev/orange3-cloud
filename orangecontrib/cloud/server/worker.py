@@ -161,9 +161,11 @@ class WorkerStore:
         self.objects: dict[str, Any] = {}
         #: IDs of jobs cancelled while they run.
         self.cancelled: set[str] = set()
-        #: Derived tables that the add-on can have made again, the same, from
-        #: their parent and steps: table ID -> the parent's ID.
-        self.rebuildable: dict[str, str] = {}
+        #: Derived tables: table ID -> the IDs of the tables that it was made
+        #: from, first the one that its steps start from.
+        self.derived_from: dict[str, tuple[str, ...]] = {}
+        #: The derived tables that wouldn't be the same if they were made again.
+        self.unrepeatable: set[str] = set()
         #: When each table was last used (``time.monotonic()``).
         self.last_used: dict[str, float] = {}
         #: Tables that must stay: a job's ID (queued jobs too) or a request ->
@@ -192,10 +194,26 @@ class WorkerStore:
         from: whoever asks for it again starts from them."""
         now = time.monotonic()
         with self.lock:
-            following: str | None = table_id
-            while following in self.tables:
-                self.last_used[following] = now
-                following = self.rebuildable.get(following)
+            following = [table_id]
+            while following:
+                table_id = following.pop()
+                if table_id in self.tables and self.last_used.get(table_id) != now:
+                    self.last_used[table_id] = now
+                    following += self.derived_from.get(table_id, ())
+
+    def droppable(self) -> list[str]:
+        """The derived tables that may be dropped, oldest first: the add-on can
+        have them made again, the same, and nothing is using them."""
+        with self.lock:
+            stay = set().union(*self.in_use.values())
+            for table_id in self.unrepeatable:
+                # It is found again by its steps and the table that they start
+                # from, so that one stays too, and the one before it.
+                following: str | None = table_id
+                while following in self.derived_from:
+                    stay.add(following)
+                    following = self.derived_from[following][0]
+            return [i for i in self.derived_from if i in self.tables and i not in stay]
 
     @contextmanager
     def reading(self, table_id: str) -> Iterator[Any]:
@@ -210,7 +228,8 @@ class WorkerStore:
     def remove_table(self, table_id: str) -> bool:
         """Drop a table; False if there was none."""
         with self.lock:
-            self.rebuildable.pop(table_id, None)
+            self.derived_from.pop(table_id, None)
+            self.unrepeatable.discard(table_id)
             self.last_used.pop(table_id, None)
             return self.tables.pop(table_id, _MISSING) is not _MISSING
 

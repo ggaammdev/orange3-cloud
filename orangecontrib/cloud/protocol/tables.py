@@ -224,8 +224,9 @@ class DeriveRequest(BaseModel):
     """``spec`` part of ``POST /v1/tables/{id}/derive``.
 
     The ``steps`` part is a pickled tuple of the steps that Orange's widgets
-    recorded, in order: ``("transform", Domain)`` or ``("filter", Filter)``.
-    The machine replays them on all rows of the table and keeps the result.
+    recorded, in order: ``("transform", Domain)``, ``("filter", Filter)`` or
+    ``("preprocess", recipe)``. The machine replays them on all rows of the table
+    and keeps the result.
     """
 
     name: str | None = None
@@ -236,6 +237,11 @@ class DeriveRequest(BaseModel):
     #: of their own): the machine starts from a table it already derived
     #: with some of the first steps, e.g. for another branch of a workflow.
     prefix_keys: list[str] = Field(default_factory=list, max_length=1000)
+    #: The other tables that recipes among the steps use: the key that stands
+    #: for the table in the recipe -> its ID now. The key names the table by its
+    #: loaded table and steps, so that it, and ``steps_key`` with it, stays the
+    #: same when the machine makes a derived table again under a new ID.
+    tables: dict[str, str] = Field(default_factory=dict)
 
 
 class StatsKind(str, Enum):
