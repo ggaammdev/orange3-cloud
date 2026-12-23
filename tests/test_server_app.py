@@ -166,8 +166,9 @@ def test_idle_shutdown_waits_for_jobs():
         assert reasons == [] and info.jobs_running + info.jobs_queued == 1
         assert info.idle_time_left_seconds is None and info.time_left_seconds is None
 
-        # The job ends, then the server stops.
-        assert wait_for(lambda: client.get("/v1/info", headers=AUTH) and reasons, 5)
+        # The job ends, then the server stops. The worker's first job also takes
+        # the seconds that importing Orange needs.
+        assert wait_for(lambda: client.get("/v1/info", headers=AUTH) and reasons, 20)
         assert reasons == [IDLE_TIMEOUT]
         assert app.state.server.job_manager.info(job_id).state == JobState.DONE
 

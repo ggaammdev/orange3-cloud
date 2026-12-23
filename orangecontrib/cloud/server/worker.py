@@ -60,6 +60,7 @@ __all__ = [
     "OPERATIONS",
     "WorkerStore",
     "current_worker",
+    "import_orange",
     "operation",
     "pickled_size",
     "table_memory",
@@ -429,6 +430,25 @@ def _input_columns(inputs: dict[str, str | list[str]], store: WorkerStore) -> di
     return columns
 
 
+def import_orange() -> None:
+    """Import Orange's packages whose modules import their own package.
+
+    Every job does this first; it costs the worker's first job about half a
+    second. Two threads that first import such a package and one of its
+    modules (e.g. ``Orange.classification`` and, to unpickle a learner,
+    ``Orange.classification.tree``) wait for each other, and Python then lets
+    them go on with a module that is only partly imported: the jobs fail, or
+    names are missing from the package until the worker restarts. Here all
+    threads import the same package first, so the others wait for the first.
+
+    ``Orange.modelling`` also imports ``classification``, ``regression``,
+    ``ensembles`` and ``evaluation``, and ``Orange.projection`` imports
+    ``distance``. ``Orange.preprocess`` is imported with this module.
+    """
+    import Orange.modelling
+    import Orange.projection  # noqa: F401
+
+
 def run_operation(
     job_id: str,
     kind: str,
@@ -445,6 +465,7 @@ def run_operation(
     try:
         if job_id in store.cancelled:
             raise JobCancelled()
+        import_orange()
         refs = _input_columns(inputs, store)
         unpickled = {name: loads(data, refs) for name, data in parts.items()}
         del parts

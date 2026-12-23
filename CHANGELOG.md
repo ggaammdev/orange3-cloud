@@ -7,6 +7,7 @@ The changes in each release of orange3-cloud.
 - Works with orange-canvas-core 0.2.11, which new Orange installations get. It shows a security warning before it opens a workflow with settings it doesn't know as safe. Cloud Discretize and Cloud Feature Statistics no longer cause the warning, also in workflows saved by earlier versions. The taxi demo still does, because of Orange's own Feature Constructor: click **Load Unsafe** to open it.
 - A Cloud widget's time and cost no longer include time its job spent on the machine waiting while another widget's steps were replayed, which that widget's time and cost already include.
 - The taxi demo's timings and screenshots are from a new run on a Medium machine: 33 minutes for the whole workflow, 24 of them cross-validation, and $0.46 for the machine. A run just before it on the same machine type took 44 minutes and $0.61, so the docs give both. The 1.0.3 docs' explanation that Test & Score's time included waiting for the steps before it was wrong: its time is the cross-validation's own.
+- Jobs that start at the same moment on a machine that has just started no longer fail now and then with "ImportError: cannot import name 'SklTreeClassifier' from partially initialized module 'Orange.classification.tree'".
 
 ## 1.0.3
 

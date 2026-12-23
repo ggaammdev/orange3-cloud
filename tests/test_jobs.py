@@ -1,5 +1,7 @@
 import json
 import pickle
+import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -159,6 +161,43 @@ def test_every_job_kind_is_registered():
     folder = Path(registration.__file__).parent
     modules = {path.stem for path in folder.glob("*.py") if "@operation(" in path.read_text()}
     assert modules == set(registration.OPERATION_MODULES)
+
+
+#: Two jobs in a new Python process: one imports Orange.classification and,
+#: while it does, the other unpickles a class of one of its modules.
+RACING_JOBS = """
+import sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+from orangecontrib.cloud.server.worker import run_operation
+
+importing = threading.Event()
+
+class PauseImport:
+    def find_spec(self, name, path=None, target=None):
+        if name.startswith("Orange.classification.") and not importing.is_set():
+            importing.set()
+            time.sleep(0.5)
+
+def import_package(ctx):
+    import Orange.classification
+
+def do_nothing(ctx):
+    pass
+
+sys.meta_path.insert(0, PauseImport())
+learner = b"cOrange.classification.tree\\nSklTreeLearner\\n."
+with ThreadPoolExecutor(2) as pool:
+    first = pool.submit(run_operation, "j-1", "test", import_package, {}, {}, {})
+    assert importing.wait(60)
+    second = pool.submit(run_operation, "j-2", "test", do_nothing, {}, {}, {"learner": learner})
+errors = [job.result()["error"]["message"] for job in (first, second) if not job.result()["ok"]]
+assert not errors, errors
+"""
+
+
+def test_first_jobs_import_orange_in_parallel():
+    run = subprocess.run([sys.executable, "-c", RACING_JOBS], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
 
 
 def test_object_files_are_written_once_without_leftover_locks(tmp_path, monkeypatch):
