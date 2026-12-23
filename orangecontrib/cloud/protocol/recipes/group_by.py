@@ -44,6 +44,7 @@ from Orange.preprocess.preprocess import Preprocess
 
 from orangecontrib.cloud.protocol.errors import RecipeError
 from orangecontrib.cloud.protocol.recipes.groups import Groups
+from orangecontrib.cloud.protocol.recipes.new_rows import new_row_ids
 
 __all__ = ["AGGREGATIONS", "Aggregation", "GroupBy", "default_aggregations"]
 
@@ -412,8 +413,7 @@ class GroupBy(Preprocess):
         for var in by:
             next(others)[:] = _as_column(keys[var.name].iloc[first], var)
         domain = Domain(numbers, None, texts + by)
-        # The IDs of the groups' first rows, so that the result has the same ones
-        # when it is computed again.
-        result = Table.from_numpy(domain, X, None, metas, ids=data.ids[first])
+        ids = new_row_ids(self, data, len(groups))
+        result = Table.from_numpy(domain, X, None, metas, ids=ids)
         result.name = data.name
         return result

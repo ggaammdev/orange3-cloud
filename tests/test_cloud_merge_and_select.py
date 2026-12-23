@@ -19,9 +19,11 @@ from Orange.widgets.data.owselectbydataindex import OWSelectByDataIndex
 from step_widgets import StepWidgetTest, small_table
 
 from orangecontrib.cloud.protocol.errors import RecipeError
+from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.recipes.aggregate import AggregatedColumn
 from orangecontrib.cloud.protocol.recipes.concatenate import Concatenate
 from orangecontrib.cloud.protocol.recipes.data_index import ByDataIndex, Rows
+from orangecontrib.cloud.protocol.recipes.group_by import GroupBy
 from orangecontrib.cloud.protocol.recipes.merge import MergeData, Merging, RowKey
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
 from orangecontrib.cloud.protocol.recipes.sampling import Sample, Sampling, SamplingType
@@ -29,6 +31,7 @@ from orangecontrib.cloud.protocol.recipes.unique import Keep, UniqueRows
 from orangecontrib.cloud.protocol.table_file import read_table, write_table
 from orangecontrib.cloud.server.ops.derive import check_fit_memory, replay
 from orangecontrib.cloud.server.worker import OperationError
+from orangecontrib.cloud.widgets.owcloudgroupby import OWCloudGroupBy
 from orangecontrib.cloud.widgets.owcloudkmeans import OWCloudKMeans
 from orangecontrib.cloud.widgets.owcloudmergedata import OWCloudMergeData
 from orangecontrib.cloud.widgets.owcloudselectbydataindex import OWCloudSelectByDataIndex
@@ -226,6 +229,16 @@ class TestCloudSelectByDataIndex(TwoTablesTest):
         assert not self.messages(w)
         self.assert_same(matching, self.local[np.isin(self.local.ids, some_rows(self.local).ids)])
 
+    def test_new_rows_match_only_themselves(self):
+        """The rows that Cloud Group By makes aren't rows of its table, as in Orange,
+        but the same ones for every widget that gets them."""
+        groups = [self.run_widget(OWCloudGroupBy, self.cloud)[1][0] for _ in range(2)]
+        subset = {"data_subset": groups[0]}
+        w, _ = self.run_widget(OWCloudSelectByDataIndex, self.cloud, subset)
+        assert w.Warning.instances_not_matching.is_shown()
+        w, (matching, *_) = self.run_widget(OWCloudSelectByDataIndex, groups[1], subset)
+        assert not self.messages(w) and matching.ref.n_rows == groups[1].ref.n_rows > 1
+
 
 # --------------------------------------------------------------------------
 # The recipes, without a machine
@@ -296,6 +309,26 @@ def test_steps_keep_the_row_ids(tmp_path):
     write_table(data, path)
     tables = [data, extra, read_table(path, data.domain), read_table(path, data.domain)]
     ids = np.concatenate([table.ids for table in tables])
+    assert len(np.unique(ids)) == len(ids)
+
+
+def test_ids_of_new_rows():
+    """The same in a replay, whatever the recipe has noted about a table; other ones
+    for another recipe or table, and never those of loaded rows."""
+    data = small_table()
+    step = GroupBy(["kind"], {"z": ["Mean"]})
+    first = step(data)
+    step.result_bytes(data)
+    replayed = loads(dumps(step))
+    replayed.result_bytes(data[:5])
+    np.testing.assert_array_equal(replayed(data).ids, first.ids)
+    others = [
+        GroupBy(["kind"], {"z": ["Sum"]})(data),
+        step(data[1:]),
+        step(small_table()),
+        GroupBy(["kind"], {"z - Mean": ["Mean"]})(first),
+    ]
+    ids = np.concatenate([data.ids, *(table.ids for table in (first, *others))])
     assert len(np.unique(ids)) == len(ids)
 
 

@@ -36,11 +36,13 @@ them:
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
   ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share;
 * :mod:`.groups`: ``Groups``, the rows of each group and functions of their
-  values, for all groups at once.
+  values, for all groups at once;
+* :mod:`.new_rows`: ``new_row_ids``, the IDs of rows that a recipe makes.
 
 A recipe's result must depend only on the recipe and on its tables: the machine
 may drop a derived table to make room, and fits the recipe again when a widget
-needs the table. So a recipe that draws random numbers holds their seed.
+needs the table. So a recipe that draws random numbers holds their seed, and one
+that makes new rows gives them the IDs of ``new_row_ids``.
 
 A recipe may also have:
 

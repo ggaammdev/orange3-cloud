@@ -208,7 +208,6 @@ def test_repeatable_without_changes():
     first, second = (replay(data, [("preprocess", step)]) for _ in range(2))
     np.testing.assert_array_equal(first.X, second.X)
     np.testing.assert_array_equal(first.ids, second.ids)
-    assert set(first.ids) <= set(data.ids) and len(set(first.ids)) == len(first)
     np.testing.assert_array_equal(data.X, before.X)
     np.testing.assert_array_equal(data.metas.astype(str), before.metas.astype(str))
     empty = replay(data[:0], [("preprocess", step)])
