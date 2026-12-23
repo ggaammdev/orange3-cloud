@@ -86,6 +86,9 @@ CLOUD_VERSIONS = {
     "Concatenate": "Cloud Concatenate",
     "Data Sampler": "Cloud Data Sampler",
     "Randomize": "Cloud Randomize",
+    "Unique": "Cloud Unique",
+    "Aggregate Columns": "Cloud Aggregate Columns",
+    "Split": "Cloud Split",
     "Datasets": "Cloud Upload",
     "SQL Table": "Cloud Upload",
     "Paint Data": "Cloud Upload",
@@ -159,8 +162,10 @@ def test_doc_points_to_cloud_widgets():
         CREATE_CLASS_MESSAGE,
         DISCRETIZED_MESSAGE,
         NO_VALUES_MESSAGE,
+        SPLIT_MESSAGE,
     )
     from orangecontrib.cloud.widgets import (
+        owcloudaggregatecolumns,
         owcloudcategories,
         owcloudconcatenate,
         owcloudcreateclass,
@@ -170,6 +175,8 @@ def test_doc_points_to_cloud_widgets():
         owcloudpurgedomain,
         owcloudrandomize,
         owcloudrank,
+        owcloudsplit,
+        owcloudunique,
         owcloudupload,
     )
 
@@ -185,6 +192,9 @@ def test_doc_points_to_cloud_widgets():
             owcloudconcatenate,
             owclouddatasampler,
             owcloudrandomize,
+            owcloudunique,
+            owcloudaggregatecolumns,
+            owcloudsplit,
             owcloudupload,
             owclouddownload,
         )
@@ -197,6 +207,7 @@ def test_doc_points_to_cloud_widgets():
     assert "Cloud Purge Domain" in NO_VALUES_MESSAGE
     assert "Cloud Categories" in AS_CATEGORICAL_MESSAGE
     assert "Cloud Create Class" in CREATE_CLASS_MESSAGE
+    assert "Cloud Split" in SPLIT_MESSAGE
 
 
 class SupportedWidgetsTest(CloudTableTest):

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Aggregate Columns</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Aggregate Columns</h1>
+<p class="summary">Adds a column with the sum, mean, maximum … of chosen columns of each row of a cloud table, as Orange's Aggregate Columns does, on the machine.</p>
+<p><img src="images/cloud-aggregate-columns.png" alt="Cloud Aggregate Columns with the mean of three columns"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+<li><b>Features</b>: the columns to aggregate, for example from Select Columns or Cloud Rank (optional)</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the cloud table with the new column among the features</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Aggregate Columns, with the same options, and gives the same values. Choose the columns:</p>
+<ul>
+<li><b>All</b>: all numeric features. <b>All, including meta attributes</b> also takes the numeric metas.</li>
+<li><b>Features from separate input signal</b>: the columns of the Features input. It is chosen when something is connected there. Categorical columns and columns that the data doesn't have are left out, with a warning.</li>
+<li><b>Selected variables</b>: the ones you select in the list.</li>
+</ul>
+<p>Then choose the <b>Operation</b> (sum, product, minimal, maximal or mean value, variance, median, or the number of values that aren't zero) and the name of the new column. If the table has a column of that name, the new one gets a number. Missing values are left out. The minimum, maximum, mean and median of time columns are times.</p>
+<p>The new column is a plain column without a formula, as in Orange. To use a model that you trained with it on other data, add the same column to that data too, with this widget or, for local data, Orange's Aggregate Columns. A column made by Orange's Formula (for example <code>x1 + x2</code>) doesn't need that: the model computes it itself.</p>
+<h2>Memory</h2>
+<p>The result is a new table on the machine: the features are copied, with one more column. If the machine hasn't enough memory, the widget says so; choose a larger machine size in Cloud settings.</p>
+</body>
+</html>

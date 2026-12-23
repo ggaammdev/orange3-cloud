@@ -533,6 +533,16 @@ def resolve(
     return data.resolve(client, machine_id, wait)
 
 
+def _keep_attributes(domain: Domain, source: Domain) -> None:
+    """Give the columns of the ``domain`` that the machine sent the colors and
+    labels of the same columns in ``source``. Orange's widgets set them here
+    without a step (columns that differ only in them are equal), so the machine
+    doesn't have them."""
+    for var in domain.variables + domain.metas:
+        if var in source:
+            var.attributes.update(source[var].attributes)
+
+
 def preprocessed(
     data: Any,
     recipe: Any,
@@ -553,6 +563,7 @@ def preprocessed(
         domain = client.table_domain(table_id)
     except CloudNotFoundError as exc:
         raise TableUnavailableError() from exc
+    _keep_attributes(domain, data.domain)
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
     table = RemoteTable.placeholder(domain, ref, data.attributes)
     table.messages = tuple(info.messages)

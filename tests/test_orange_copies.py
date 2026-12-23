@@ -29,6 +29,9 @@ _TABLE = "Orange.widgets.data.owtable"
 _CONCATENATE = "Orange.widgets.data.owconcatenate:OWConcatenate"
 _SAMPLER = "Orange.widgets.data.owdatasampler"
 _RANDOMIZE = "Orange.widgets.data.owrandomize:OWRandomize"
+_UNIQUE = "Orange.widgets.data.owunique:OWUnique"
+_AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
+_SPLIT = "Orange.widgets.data.owsplit"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
@@ -78,6 +81,29 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_RANDOMIZE}.commit": "47e2af52b68b312d",
         "Orange.preprocess.preprocess:Randomize": "cd86e5754ac2e6ca",
     },
+    "protocol/recipes/unique.py: row_groups and chosen_rows": {
+        f"{_UNIQUE}._compute_unique_data": "b758b92b669ef6ce",
+    },
+    "protocol/recipes/aggregate.py: AggregatedColumn and its functions": {
+        f"{_AGGREGATE}:nancount_nonzero": "dddabde2b930825f",
+        f"{_AGGREGATE}:OWAggregateColumns._compute_data": "06b88f2e3a44fdcb",
+        f"{_AGGREGATE}:OWAggregateColumns._compute_column": "5b70e1c0880fdcad",
+        f"{_AGGREGATE}:OWAggregateColumns._new_var": "fb58358aaaa74039",
+        f"{_AGGREGATE}:OWAggregateColumns._new_var_name": "54222e0f846588e8",
+    },
+    "protocol/recipes/split.py: SplitColumn and the stand-ins for Split's classes": {
+        f"{_SPLIT}:get_substrings": "0c290e6d837a6e6f",
+        f"{_SPLIT}:SplitColumnBase": "aba7c39ed0d581b2",
+        f"{_SPLIT}:SplitColumnOneHot": "c4d2556203922711",
+        f"{_SPLIT}:SplitColumnCounts": "d65f2ca5b63ebe28",
+        f"{_SPLIT}:StringEncodingBase": "f61dba9fa2bc9fd8",
+        f"{_SPLIT}:OneHotStrings": "f339ddf7231f1106",
+        f"{_SPLIT}:CountStrings": "393d4906c9181e86",
+        f"{_SPLIT}:DiscreteEncoding": "b345e91bdfbefbbd",
+        f"{_SPLIT}:OWSplit.apply": "27b121e65339a9e8",
+        f"{_SPLIT}:OWSplit._get_compute_value": "03f02f277173d03d",
+        f"{_SPLIT}:OWSplit._get_new_columns": "6e6fa4525b9bb955",
+    },
     "protocol/pickles.py: _restore_domain": {
         "Orange.data.domain:Domain.__eq__": "c21db76961025e5b",
         "Orange.data.domain:Domain.__setstate__": "05921727eb52f01e",
@@ -90,6 +116,15 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudrandomize.py: OWCloudRandomize": {
         _RANDOMIZE: "c60828047c4b848f",
+    },
+    "widgets/owcloudunique.py: OWCloudUnique": {
+        _UNIQUE: "b7c406c1d575f36d",
+    },
+    "widgets/owcloudaggregatecolumns.py: OWCloudAggregateColumns": {
+        f"{_AGGREGATE}:OWAggregateColumns": "89070228477d985e",
+    },
+    "widgets/owcloudsplit.py: OWCloudSplit": {
+        f"{_SPLIT}:OWSplit": "048e71ebf5c3bd58",
     },
     "widgets/owclouddiscretize.py: OWCloudDiscretize": {
         f"{_DISCRETIZE}:OWDiscretize": "593f564d5874458a",

@@ -8,9 +8,13 @@ The changes in each release of orange3-cloud.
 - New widget **Cloud Concatenate**: puts the rows of two or more cloud tables into one on the machine, with the options of Orange's Concatenate (a primary table, all or only the common columns, a column that says which table a row is from).
 - New widget **Cloud Data Sampler**: draws a random sample of a cloud table's rows on the machine, with the options of Orange's Data Sampler (a proportion, a number of rows, cross validation, bootstrap, stratified), and gives the remaining rows too. With "Replicable" on, it draws the rows that Orange's widget draws.
 - New widget **Cloud Randomize**: shuffles the values of the target, the features or the metas on the machine, as Orange's Randomize.
+- New widget **Cloud Unique**: keeps the first, last, middle or a random row of each group of rows with the same values in the columns you choose, or only the rows that have no equal, as Orange's Unique.
+- New widget **Cloud Aggregate Columns**: adds the sum, product, minimum, maximum, mean, variance, median or number of non-zero values of several columns as a new column, as Orange's Aggregate Columns.
+- New widget **Cloud Split**: splits a text or categorical column with several values in it (`Python;SQL`) into a column for each value found on all rows, as Orange's Split. The machine counts the values first, and refuses a column that would give too many. The machine's message for Orange's own Split names it.
 - New widgets **Cloud Upload** and **Cloud Download**. Cloud Upload sends a table from your computer to the machine, for example from Datasets, Paint Data or SQL Table, and sends the same table only once. Cloud Download brings all rows of a cloud table to your computer for any other widget, and asks first when the table is large for your computer's memory. The columns and values stay exactly the same both ways.
 - The Cloud widgets' message for local data names Cloud Upload.
 - Cloud Rank works on tables with sparse data.
+- The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.
 - The machine's memory no longer fills up with the tables that it makes for the steps and selections of a workflow. When work needs their memory, those unused longest go, and are made again when a widget needs them. Before, they stayed until the machine stopped, and the machine then refused new steps with "Choose a larger machine size".
 - Cloud Box Plot also shows the rows whose value is missing, in gray, as Orange's Box Plot does.
 - Steps after a cloud table no longer fail with "ImportError: ('PyQt6', 'PyQt5', …)" once one of Orange's own widgets that color their display by a column, such as Column Statistics, has been connected to the table.

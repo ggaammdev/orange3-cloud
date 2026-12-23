@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Unique</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Unique</h1>
+<p class="summary">Keeps one row of each group of rows with the same values in the chosen columns of a cloud table, as Orange's Unique does, on the machine.</p>
+<p><img src="images/cloud-unique.png" alt="Cloud Unique keeping the last row of each group"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the rows that stay, as a cloud table</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Unique, with the same options, and keeps the same rows:</p>
+<ul>
+<li><b>Group by</b>: the columns to compare. Rows with the same values in all of them are a group. At first all columns are selected, so that only rows that are the same everywhere are a group. Click a column to select it alone; hold Ctrl (Cmd on a Mac) or Shift to select more.</li>
+<li><b>Instance to select in each group</b>: the last, the first, the middle or a random row of each group. <b>Discard non-unique instances</b> keeps only the rows that are alone in their group.</li>
+</ul>
+<p>The rows stay in their order. As in Orange, a row whose number, category or time is missing in a chosen column equals no other row, so it always stays. An empty text is a value like any other.</p>
+<p>If no row is left, there is no output.</p>
+<h2>Random rows</h2>
+<p>With <b>Random instance</b>, each change of an option draws other rows. A workflow that you save and open again gives the same rows as before.</p>
+<h2>Memory</h2>
+<p>The machine needs memory for the rows that stay, and about 130 MB per million rows while it compares them. If it hasn't enough, the widget says so; choose a larger machine size in Cloud settings.</p>
+</body>
+</html>

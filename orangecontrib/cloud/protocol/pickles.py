@@ -44,12 +44,14 @@ PICKLE_PROTOCOL = 5
 
 #: Classes that pickles carry by name and rebuild with :func:`_rebuild`.
 #: Feature Constructor keeps its expressions in these, Create Class its rules,
-#: and Preprocess's "Remove numeric features" is one, but their modules are
-#: Orange's widget modules, which import Qt, and the machine has no Qt. Where
-#: the module can't be imported, the stand-in registered in
-#: :data:`SUBSTITUTES` is used instead (the server registers its own).
+#: Split the formulas of its columns, and Preprocess's "Remove numeric features"
+#: is one, but their modules are Orange's widget modules, which import Qt, and the
+#: machine has no Qt. Where the module can't be imported or hasn't the class (an
+#: older Orange has no Split), the stand-in registered in :data:`SUBSTITUTES` is
+#: used instead (the server registers its own, and Split's recipe Split's).
 _FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
 _CREATE_CLASS = "Orange.widgets.data.owcreateclass"
+_SPLIT = "Orange.widgets.data.owsplit"
 BY_NAME_CLASSES = frozenset(
     [
         *(
@@ -59,6 +61,16 @@ BY_NAME_CLASSES = frozenset(
         *(
             f"{_CREATE_CLASS}.{name}"
             for name in ("ValueFromStringSubstring", "ValueFromDiscreteSubstring")
+        ),
+        *(
+            f"{_SPLIT}.{name}"
+            for name in (
+                "SplitColumnOneHot",
+                "SplitColumnCounts",
+                "OneHotStrings",
+                "CountStrings",
+                "DiscreteEncoding",
+            )
         ),
         "Orange.widgets.data.owpreprocess._NoneDisc",
     ]
@@ -73,8 +85,8 @@ BY_NAME_MODULES = frozenset(name.rpartition(".")[0] for name in BY_NAME_CLASSES)
 _WIDGET_MODULES = "Orange.widgets."
 
 #: Stand-ins for :data:`BY_NAME_CLASSES` by qualified name, used only where
-#: the original's module can't be imported. A stand-in names the class it
-#: stands for in its ``orange_class`` attribute, so it pickles as that class.
+#: the original can't be imported. A stand-in names the class it stands for in
+#: its ``orange_class`` attribute, so it pickles as that class.
 SUBSTITUTES: dict[str, Callable[..., Any]] = {}
 
 
@@ -85,14 +97,14 @@ def _qualified_class_name(obj: Any) -> str:
 
 def class_by_name(name: str) -> Any:
     """The class ``name`` of :data:`BY_NAME_CLASSES`: Orange's own, or its
-    stand-in where Orange's widget module can't be imported. Other names are
-    refused without importing anything."""
+    stand-in where Orange's can't be imported. Other names are refused without
+    importing anything."""
     if name not in BY_NAME_CLASSES:
         raise pickle.UnpicklingError(f"'{name}' can't be rebuilt from a pickle.")
     module, _, qualname = name.rpartition(".")
     try:
         return getattr(importlib.import_module(module), qualname)
-    except ImportError:
+    except (ImportError, AttributeError):
         if name not in SUBSTITUTES:
             raise
         return SUBSTITUTES[name]

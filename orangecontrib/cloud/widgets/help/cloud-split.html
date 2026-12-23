@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Split</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Split</h1>
+<p class="summary">Splits a text or categorical column of a cloud table by a delimiter into a column for each value, as Orange's Split does, with the values of all rows.</p>
+<p><img src="images/cloud-split.png" alt="Cloud Split splitting a text column by semicolons"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the cloud table with the new columns among the features</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Split, with the same options, and gives the same columns. It is made for columns that hold several values at once, such as the answers <code>Python;SQL</code> and <code>Excel;R;SQL</code> of a survey:</p>
+<ul>
+<li><b>Variable</b>: the text or categorical column to split.</li>
+<li><b>Delimiter</b>: what separates the values in it.</li>
+<li><b>Output Values</b>: what the new columns say of each row: whether it has the value, as a category (No, Yes) or a number (0, 1), or how many times it has it (<b>Counts</b>).</li>
+</ul>
+<p>The machine looks for the values in all rows, and makes a column for each, named after it. The split column stays. A row with an empty text has none of the values. A missing category is missing in the new columns too.</p>
+<p>In a text column, spaces around the values are left out. In a categorical column, Orange doesn't find values with spaces next to the delimiter, and neither does this widget, so that both give the same. It warns you then: include the space in the delimiter.</p>
+<p>A model that you train on the new columns makes them itself from the split column, so it works on data without them, on the machine and on your computer.</p>
+<h2>Too many values</h2>
+<p>A column with many different values, such as one with names or sentences, would give as many new columns. The machine counts them first. It refuses more than 5,000, and fewer if the new table doesn't fit in its memory: a million rows with 100 new columns need 0.8 GB. The message says which it was. Then choose another column or delimiter, or a larger machine size in Cloud settings.</p>
+</body>
+</html>

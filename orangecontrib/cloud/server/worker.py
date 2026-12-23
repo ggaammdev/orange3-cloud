@@ -45,10 +45,11 @@ from orangecontrib.cloud.protocol.errors import OUT_OF_MEMORY_MESSAGE, ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo, ObjectKind
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dump, loads
+from orangecontrib.cloud.protocol.recipes import split  # noqa: F401 - see below
 from orangecontrib.cloud.protocol.tables import TableFormat, TableInfo
 
-# Registers the stand-ins for Feature Constructor's and Preprocess's classes,
-# which need Qt, before the worker unpickles any part.
+# Registers the stand-ins for Feature Constructor's and Preprocess's classes (and
+# split those for Split's), which need Qt, before the worker unpickles any part.
 from orangecontrib.cloud.server import expressions, preprocessors  # noqa: F401
 
 __all__ = [

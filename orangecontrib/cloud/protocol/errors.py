@@ -7,7 +7,13 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-__all__ = ["ERROR_HTTP_STATUS", "OUT_OF_MEMORY_MESSAGE", "ErrorCode", "ErrorResponse"]
+__all__ = [
+    "ERROR_HTTP_STATUS",
+    "OUT_OF_MEMORY_MESSAGE",
+    "ErrorCode",
+    "ErrorResponse",
+    "RecipeError",
+]
 
 
 class ErrorCode(str, Enum):
@@ -49,6 +55,11 @@ ERROR_HTTP_STATUS: dict[ErrorCode, int] = {
 
 #: Message for :attr:`ErrorCode.OUT_OF_MEMORY`.
 OUT_OF_MEMORY_MESSAGE = "The machine ran out of memory. Choose a larger machine size."
+
+
+class RecipeError(ValueError):
+    """Raised by a recipe that refuses the table it is a step of. Its message
+    tells the user why and what to do (code ``unsupported_step``)."""
 
 
 class ErrorResponse(BaseModel):

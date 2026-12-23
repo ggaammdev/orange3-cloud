@@ -17,7 +17,8 @@ single row of missing values, so the machine refuses them with the error
   Preprocess, discretizing (``Discretizer``) in Cloud Discretize, and Edit
   Domain's "as categorical" (a ``MappingTransform`` of the values it saw) in
   Cloud Categories; Create Class keeps only its first rule on the
-  placeholder and belongs in Cloud Create Class; anything else isn't
+  placeholder and belongs in Cloud Create Class, and Split, which finds no
+  values of a text column there, in Cloud Split; anything else isn't
   supported;
 * a mapping of categories (``Lookup``, e.g. Edit Domain's renaming or
   merging) must keep some of them, unlike Purge Domain's "remove unused
@@ -83,7 +84,7 @@ import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 
-from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.errors import ErrorCode, RecipeError
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns
@@ -101,6 +102,7 @@ __all__ = [
     "DISCRETIZED_MESSAGE",
     "LEARNED_MESSAGE",
     "NO_VALUES_MESSAGE",
+    "SPLIT_MESSAGE",
     "UNSUPPORTED_MESSAGE",
     "check_categorical",
     "check_fit_memory",
@@ -119,6 +121,7 @@ _LOOKUP = "Orange.preprocess.transformation.Lookup"
 _MAPPING_TRANSFORM = "Orange.preprocess.transformation.MappingTransform"
 _DISCRETIZER = "Orange.preprocess.discretize.Discretizer"
 _CREATE_CLASS = "Orange.widgets.data.owcreateclass"
+_SPLIT = "Orange.widgets.data.owsplit"
 
 #: Kinds of ``compute_value`` that carry no numbers learned from data: copies,
 #: one-hot coding from a column's own categories, Feature Constructor's
@@ -164,6 +167,10 @@ CREATE_CLASS_MESSAGE = (
     "'{name}' was made by Create Class, which isn't supported on cloud data: "
     "it counts matches on the laptop's empty placeholder row and so keeps "
     "only its first rule. On cloud data, use Cloud Create Class for this step."
+)
+SPLIT_MESSAGE = (
+    "'{name}' was made by Split, which isn't supported on cloud data. "
+    "On cloud data, use Cloud Split for this step."
 )
 AS_CATEGORICAL_MESSAGE = (
     "'{name}' took its categories from the laptop's empty placeholder row, "
@@ -230,6 +237,8 @@ def _not_allowed(var: Any, compute_value: Any) -> OperationError:
         return _refuse(DISCRETIZED_MESSAGE.format(name=var.name))
     if kind.startswith(f"{_CREATE_CLASS}."):
         return _refuse(CREATE_CLASS_MESSAGE.format(name=var.name))
+    if kind.startswith(f"{_SPLIT}."):
+        return _refuse(SPLIT_MESSAGE.format(name=var.name))
     if kind.startswith("Orange.") and not kind.startswith("Orange.widgets."):
         # Orange's own transformations that aren't allowed hold numbers from
         # data (normalizing, imputing, discretizing, projections, models).
@@ -402,15 +411,18 @@ def fit_memory(table: Any, recipe: Any) -> int:
     return needed if result_share is None else int(needed * result_share(table))
 
 
-def check_fit_memory(table: Any, recipe: Any, budget: int) -> int:
-    """:func:`fit_memory`; fails with ``payload_too_large`` above ``budget``."""
-    needed = fit_memory(table, recipe)
+def check_fit_memory(table: Any, recipe: Any, budget: int, needed: int | None = None) -> int:
+    """:func:`fit_memory` (``needed``, if it is known); fails with
+    ``payload_too_large`` above ``budget``. The message starts with the recipe's
+    ``size_reason``, if it has one."""
+    needed = fit_memory(table, recipe) if needed is None else needed
     if needed > budget:
         rows = sum(len(t) for t in (table, *getattr(recipe, "tables", ())))
         message = TOO_LARGE_MESSAGE.format(
             recipe=_recipe_names(recipe), rows=rows, needed=needed / 1e9, free=budget / 1e9
         )
-        raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
+        reason = getattr(recipe, "size_reason", "")
+        raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, f"{reason} {message}".strip())
     return needed
 
 
@@ -418,7 +430,8 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
     """``recipe`` fitted on all rows of ``table``, with Orange's own code.
     Cloud Discretize's recipe reports each column and can be cancelled
     between them; ``done`` is (this step, number of steps)."""
-    check_fit_memory(table, recipe, make_room(ctx, fit_memory(table, recipe)))
+    needed = fit_memory(table, recipe)
+    check_fit_memory(table, recipe, make_room(ctx, needed), needed)
     if ctx is None or not isinstance(recipe, DiscretizeColumns):
         return recipe(table)
     step, steps = done
@@ -452,7 +465,10 @@ def replay(
             ctx.check_cancelled()
             ctx.progress(i / len(steps), f"Step {i + 1} of {len(steps)}: {describe(kind, value)}")
         if kind == "preprocess":
-            table = _fit(value, table, ctx, (i, len(steps)))
+            try:
+                table = _fit(value, table, ctx, (i, len(steps)))
+            except RecipeError as exc:
+                raise _refuse(str(exc)) from exc
         elif kind == "filter":
             make_room(ctx, array_bytes(table))  # at most: all rows
             table = value(table)

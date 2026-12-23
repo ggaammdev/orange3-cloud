@@ -10,8 +10,7 @@ from Orange.data import filter as data_filter
 from Orange.widgets.data.owdatasampler import OWDataSampler
 from Orange.widgets.data.owfeatureconstructor import DiscreteDescriptor
 from Orange.widgets.data.owrandomize import OWRandomize
-from orangecanvas.scheme import readwrite
-from test_derive import CloudTableTest
+from step_widgets import StepWidgetTest
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, resolve
 from orangecontrib.cloud.protocol.memory import array_bytes
@@ -34,42 +33,7 @@ def above(data, limit):
     return data_filter.Values([condition])(data)
 
 
-class SamplingTest(CloudTableTest):
-    __test__ = False
-
-    def rows(self, data):
-        return self.client.table_rows(resolve(data, self.client, self.machine_id), 0, 10_000)
-
-    def assert_same(self, cloud, local):
-        got = self.rows(cloud)
-        assert got.domain == local.domain == cloud.domain and len(got) == len(local)
-        np.testing.assert_array_equal(got.X, local.X)
-        np.testing.assert_array_equal(got.Y, local.Y)
-        np.testing.assert_array_equal(got.metas.astype(str), local.metas.astype(str))
-        assert cloud.ref.n_rows in (None, len(local))
-
-    def run_widget(self, cls, data, **settings):
-        """The widget after it got the data, and its outputs."""
-        w = self.create_widget(cls, stored_settings=settings)
-        self.send_signal(w.Inputs.data, data, widget=w)
-        self.wait_until_finished(w, timeout=60000)
-        return w, self.outputs(w)
-
-    def outputs(self, w):
-        return [self.get_output(o.name, widget=w) for o in w.get_signals("outputs")]
-
-    def messages(self, w):
-        return {"".join(str(m)) for m in (*w.Error.active, *w.Warning.active)}
-
-    def reopened(self, w, data):
-        """The widget of a saved and opened workflow, and its outputs."""
-        settings = readwrite.literal_loads(
-            readwrite.literal_dumps(w.settingsHandler.pack_data(w))
-        )  # plain values: no security warning
-        return self.run_widget(type(w), data, **settings)
-
-
-class TestCloudDataSampler(SamplingTest):
+class TestCloudDataSampler(StepWidgetTest):
     __test__ = True
 
     def rare(self, data):
@@ -164,7 +128,7 @@ class TestCloudDataSampler(SamplingTest):
         assert [table.ref.n_rows for table in self.outputs(w)] == [2250, 750]
 
 
-class TestCloudRandomize(SamplingTest):
+class TestCloudRandomize(StepWidgetTest):
     __test__ = True
 
     def test_same_as_orange(self):
