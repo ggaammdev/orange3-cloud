@@ -787,9 +787,14 @@ VIRTUAL_ENV=/tmp/venv310 uv pip install orange3 PyQt6 -e ".[dev,server]"
 
 Qt on Ubuntu also needs a few system libraries even when it runs offscreen: `libegl1`, `libgl1`, `libxkbcommon0`, `libfontconfig1` and `libdbus-1-3`.
 
-A weekly check (`.github/workflows/weekly.yml`, Mondays, or by hand with `gh workflow run weekly.yml`) runs the tests with the newest Orange release on the newest Python it has wheels for. When it fails, it opens an issue "Breaks with Orange X.Y", or comments on it if that issue is already open.
+A daily check (`.github/workflows/daily.yml`, or by hand with `gh workflow run daily.yml`) runs the tests with the newest Orange release, and the newest versions of the packages it needs, on the newest Python it has wheels for. It tests `main` and the add-on's latest release, which is what users have:
 
-Some of the add-on's code follows Orange's own code, because Orange's widgets can't be subclassed or need Qt: the Cloud widgets made from Orange's (Cloud Discretize, Cloud Categories, Cloud Create Class, Cloud Rank, Cloud Purge Domain), the recipes in `protocol/recipes.py`, the `rank` job and the machine's stand-ins for classes of Orange's widget modules. `tests/test_orange_copies.py` names the Orange functions and classes each copy follows, with a fingerprint of their source in the Orange version the copies follow (3.41; older versions aren't compared). When a newer Orange changes one, the test fails in the weekly check and names the copy: update it, then record the new fingerprints with `python tests/test_orange_copies.py`. Dependabot (`.github/dependabot.yml`) proposes updates to the GitHub Actions, the Python dependencies and the machine image's base every week.
+- **Only the release fails:** `main` has the fix already, so publish a release.
+- **Both fail:** the add-on needs a fix first.
+
+Failed tests get a second try. `scripts/daily-check.py` reports what still fails in an issue "Breaks with Orange X.Y": it opens the issue or, if it is open, comments on it, but only with failures that the issue doesn't list yet. A scheduled run fails only when it reports something (or can't look up the versions to test), so a known problem doesn't fail it every day; the failed test job is marked in every run, and a run started by hand fails whenever a test does. Keep the issue open until the problem is fixed and released: once it's closed, the next failure opens a new one.
+
+Some of the add-on's code follows Orange's own code, because Orange's widgets can't be subclassed or need Qt: the Cloud widgets made from Orange's (Cloud Discretize, Cloud Categories, Cloud Create Class, Cloud Rank, Cloud Purge Domain), the recipes in `protocol/recipes.py`, the `rank` job and the machine's stand-ins for classes of Orange's widget modules. `tests/test_orange_copies.py` names the Orange functions and classes each copy follows, with a fingerprint of their source in the Orange version the copies follow (3.41; older versions aren't compared). When a newer Orange changes one, the test fails in the daily check and names the copy: update it, then record the new fingerprints with `python tests/test_orange_copies.py`. Dependabot (`.github/dependabot.yml`) proposes updates to the GitHub Actions, the Python dependencies and the machine image's base every week.
 
 ## Baseline benchmark
 

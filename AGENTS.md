@@ -44,7 +44,8 @@ orangecontrib/cloud/
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per
                     place it runs)
 scripts/            dev setup, local machine, demo data, benchmark, cloud test accounts, dev registry setup, the
-                    clouds' bundled prices (update-<cloud>-prices.py) and the release's checks (release.py)
+                    clouds' bundled prices (update-<cloud>-prices.py), the release's checks (release.py) and the
+                    daily check's report (daily-check.py)
 examples/           demo workflows (.ows)
 tests/              smoke tests
 docs/               dev.md (setup and how things work), api-v1.md, setup-gcp.md, setup-aws.md and
@@ -52,7 +53,7 @@ docs/               dev.md (setup and how things work), api-v1.md, setup-gcp.md,
                     aws-checklist.md and azure-checklist.md (manual tests on each cloud), supported-widgets.md
                     (Orange's widgets on cloud data), images/ (the docs' screenshots), demo-taxi.md (a year
                     of NYC taxi trips) and demo-higgs.md (the 11M-row demo)
-.github/            workflows/ (CI, image, weekly check, release), ISSUE_TEMPLATE/ (bug report, feature request),
+.github/            workflows/ (CI, image, daily check, release), ISSUE_TEMPLATE/ (bug report, feature request),
                     dependabot.yml
 CHANGELOG.md        a section per release (## X.Y.Z), which the release workflow requires and uses as the notes
 CONTRIBUTING.md, SECURITY.md   how to contribute, and how to report a vulnerability privately
@@ -72,7 +73,7 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest     # tests (add -m slow for the slow
 scripts/local-machine.sh up|status|logs|down   # the machine in Docker, at https://localhost:8443
 ```
 
-CI runs the style check, the formatting check, the import rules and the tests on Ubuntu with Python 3.10, the oldest version the add-on supports. Code in `orangecontrib/` must run on Python 3.10. `docker/bootstrap.py` and `docker/boot_platforms.py` run on the image's own Python 3.13. A weekly check runs the tests with the newest Orange on the newest Python it supports, the image workflow scans the image with Trivy, and Dependabot proposes updates. The release workflow (`release.yml`) runs when a version tag `vX.Y.Z` is pushed: the same checks, then, after the maintainer approves the `release` environment's deployment, it publishes the version to the public image, PyPI and GitHub releases. Started by hand, it is a trial that only checks and builds.
+CI runs the style check, the formatting check, the import rules and the tests on Ubuntu with Python 3.10, the oldest version the add-on supports. Code in `orangecontrib/` must run on Python 3.10. `docker/bootstrap.py` and `docker/boot_platforms.py` run on the image's own Python 3.13. A daily check runs the tests of `main` and of the latest release with the newest Orange on the newest Python it supports, and reports new failures in an issue, the image workflow scans the image with Trivy, and Dependabot proposes updates. The release workflow (`release.yml`) runs when a version tag `vX.Y.Z` is pushed: the same checks, then, after the maintainer approves the `release` environment's deployment, it publishes the version to the public image, PyPI and GitHub releases. Started by hand, it is a trial that only checks and builds.
 
 ## Architecture rules
 
@@ -96,7 +97,7 @@ Ruff checks rules 6 and 7, and `lint-imports` checks rules 1 to 5 with the contr
 - **Cloud widgets** subclass `OWCloudBaseWidget` in `widgets/base.py`, and each has a help page in `widgets/help/`. See "Writing a Cloud widget" in [docs/dev.md](docs/dev.md).
 - **Modules, not `__init__.py`:** a package's `__init__.py` holds only its docstring, and code is imported from the module that defines it (no re-exports). The one exception is `widgets/__init__.py`, the category metadata that Orange reads. A test checks it.
 - **Pickles** between the add-on and the machine go through `dumps` and `loads` in `protocol/pickles.py` (`dump` and `load` for files), never plain `pickle`: they handle Orange objects that plain `pickle` can't, and the classes of Orange's widget modules that recipes and steps use (Feature Constructor's expressions, Create Class's rules, Preprocess's "Remove numeric features"), whose modules need Qt (the machine has none; `server/expressions.py` and `server/preprocessors.py` have stand-ins). Importing `protocol/` imports no Qt: the pickler imports a widget module only to unpickle one of its classes, and `class_by_name` only the modules of `BY_NAME_CLASSES`.
-- **Code that follows Orange's** (because Orange's widgets can't be subclassed or need Qt) names the Orange functions and classes it follows in `tests/test_orange_copies.py`, with a fingerprint of each; the weekly check against the newest Orange fails when one changes.
+- **Code that follows Orange's** (because Orange's widgets can't be subclassed or need Qt) names the Orange functions and classes it follows in `tests/test_orange_copies.py`, with a fingerprint of each; the daily check against the newest Orange fails when one changes.
 - **No credentials or connection settings in `.ows` workflow files.**
 - **No private details in git:** Google Cloud project IDs, AWS account IDs, Azure subscription IDs, bucket and storage account names, IP addresses, account details or tokens. Local values go in the git-ignored `.orange3-cloud-dev.env`, and CI reads them from GitHub Actions secrets (masked in the logs, which are public).
 - **Tests stay small:** smoke tests that prove what changed, and no test matrices.

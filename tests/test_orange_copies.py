@@ -2,7 +2,7 @@
 subclassed or need Qt (the machine has none), names here the Orange functions
 and classes it follows, with a fingerprint of each one's source.
 
-When a newer Orange changes one of them, this test fails (in the weekly check
+When a newer Orange changes one of them, this test fails (in the daily check
 against the newest Orange) and names the copy to update. Update the copy, then
 record the new fingerprints: ``python tests/test_orange_copies.py`` prints
 them. The copies follow Orange 3.41, so older Orange (CI's) isn't compared.
