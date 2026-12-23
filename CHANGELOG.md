@@ -2,7 +2,7 @@
 
 The changes in each release of orange3-cloud.
 
-## Unreleased
+## 1.0.4
 
 - Works with orange-canvas-core 0.2.11, which new Orange installations get. It shows a security warning before it opens a workflow with settings it doesn't know as safe. Cloud Discretize and Cloud Feature Statistics no longer cause the warning, also in workflows saved by earlier versions. The taxi demo still does, because of Orange's own Feature Constructor: click **Load Unsafe** to open it.
 - A Cloud widget's time and cost no longer include time its job spent on the machine waiting while another widget's steps were replayed, which that widget's time and cost already include.
