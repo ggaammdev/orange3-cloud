@@ -20,6 +20,7 @@ __all__ = [
     "ColumnSpec",
     "ColumnType",
     "DeriveRequest",
+    "Region",
     "RowsParams",
     "StatsKind",
     "StatsRequest",
@@ -251,11 +252,23 @@ class StatsKind(str, Enum):
     #: Per column, its values and how many rows have each (Cloud Categories,
     #: Cloud Create Class).
     VALUES = "values"
+    #: The rows in regions of numeric columns (rectangles selected on a
+    #: scatter plot's density), per group.
+    REGIONS = "regions"
 
 
 #: Curves that ``distribution`` can fit: those of Orange's Distributions
 #: widget (``kde`` is its "Kernel density").
 STATS_FITS = ("norm", "beta", "gamma", "rayleigh", "pareto", "expon", "kde")
+
+
+class Region(BaseModel):
+    """The rows whose values are within bounds, ends included."""
+
+    #: The group these rows go into (a later region wins); 0: into none.
+    group: int = Field(ge=0, le=10_000)
+    #: ``(column, low, high)``, columns as in :class:`StatsRequest`.
+    bounds: list[tuple[int, float, float]] = Field(min_length=1)
 
 
 class StatsRequest(BaseModel):
@@ -281,6 +294,8 @@ class StatsRequest(BaseModel):
     smoothing: int = Field(default=10, ge=1, le=20)
     #: ``histogram2d``: bins on each axis.
     grid: int = Field(default=100, ge=2, le=1000)
+    #: ``regions``: applied in order.
+    regions: list[Region] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _known_fit(self) -> StatsRequest:

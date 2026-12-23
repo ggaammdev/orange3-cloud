@@ -12,8 +12,10 @@ them:
 * :mod:`.discretize`: ``DiscretizeColumns`` (Cloud Discretize);
 * :mod:`.categories`: ``ColumnCategories`` (Cloud Categories);
 * :mod:`.create_class`: ``CreateClass`` (Cloud Create Class);
+* :mod:`.selection`: ``SelectedRows`` and ``AnnotatedRows``, the outputs of a
+  selection in a Cloud viewer, with ``RowsAt``, a filter of rows by position;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
-  the last two and the ``values`` statistics share.
+  ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share.
 
 A new family of recipes is a new module here. It needs no registration: a
 recipe travels as a pickle, which names its class and module. So a recipe

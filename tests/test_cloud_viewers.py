@@ -122,7 +122,7 @@ class TestViewers(ViewerTest):
         self.set(w, attribute=domain["color"], group_var=domain["label"])
         assert w.stat_test == orange.stat_test and w.stat_test.startswith("χ²")
         expected = orange.conts.array_with_unknowns  # its last column: values missing
-        expected = expected[expected.sum(axis=1) > 0, :-1]
+        expected = expected[expected.sum(axis=1) > 0]
         np.testing.assert_array_equal(np.array([c for _, c in w.rows]), expected)
 
     def test_scatter_plot(self):

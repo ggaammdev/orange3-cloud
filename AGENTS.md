@@ -40,7 +40,8 @@ orangecontrib/cloud/
                     quit_question.py (the question when Orange quits with a cloud machine running)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
     widgets/        Cloud widgets; base.py is their base class, viewer.py the viewers', plots.py what the
-                    viewers' plots share, help/ their help pages, dev/ holds test widgets
+                    viewers' plots share, selection.py what their selections share, help/ their help pages, dev/ holds
+                    test widgets
     server/         the API server on the machine: app, jobs (worker.py: the operations' side), table store, file loader (loader.py, with csv_file.py and parquet_file.py) and sources, object downloads, ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per
                     place it runs)

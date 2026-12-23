@@ -15,7 +15,7 @@ __all__ = ["KINDS", "KIND_MODULES", "register_kinds", "statistics"]
 Statistics = Callable[[Any, StatsRequest], dict[str, Any]]
 
 #: The modules of this package whose ``@statistics`` functions are the kinds.
-KIND_MODULES = ("basic", "distribution", "histogram2d", "quantiles", "values")
+KIND_MODULES = ("basic", "distribution", "histogram2d", "quantiles", "regions", "values")
 
 #: The registered functions by kind.
 KINDS: dict[StatsKind, Statistics] = {}

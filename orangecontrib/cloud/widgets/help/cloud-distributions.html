@@ -9,11 +9,15 @@
 <p class="nav"><a href="index.html">Cloud widgets</a></p>
 <h1>Cloud Distributions</h1>
 <p class="summary">The distribution of a column of a cloud table, computed on all rows on the machine.</p>
-<p><img src="images/cloud-distributions.png" alt="Cloud Distributions split by the target"></p>
+<p><img src="images/cloud-distributions.png" alt="Cloud Distributions split by the target, with three bars selected"></p>
 <h2>Inputs</h2>
 <ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
 <h2>Outputs</h2>
-<ul><li><b>Histogram Data</b>: the bars' counts, as in Orange's Distributions</li></ul>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows in the selected bars, and a column <i>Selected</i> that says which bar (or bars side by side)</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No); for a numeric column also <i>Bin</i>, the bar of each row</li>
+<li><b>Histogram Data</b>: the bars' counts, as in Orange's Distributions</li>
+</ul>
 <p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
 <h2>How to use it</h2>
 <ul>
@@ -21,6 +25,8 @@
 <li><b>Bin width</b>: the same choices as Orange's Distributions, computed from all rows.</li>
 <li><b>Fitted distribution</b>: normal, beta, gamma, Rayleigh, Pareto, exponential or kernel density, fitted on the machine. <b>Smoothing</b> applies to kernel density. Fitting a beta distribution to a million rows takes about 10 seconds.</li>
 <li><b>Split by</b> a categorical column, with stacked columns, probabilities or the cumulative distribution.</li>
+<li>Click a bar to select it, or drag over several. <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds or removes a bar, <kbd>Shift</kbd> selects up to it, and the arrow keys move the selection. A click beside the bars selects nothing.</li>
 </ul>
+<p>The selection is saved with the workflow and comes back when a table with the same columns arrives.</p>
 </body>
 </html>

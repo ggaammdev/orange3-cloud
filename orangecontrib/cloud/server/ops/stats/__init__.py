@@ -19,7 +19,9 @@ rows of the table on the machine:
 * :mod:`.values`: per column, its values and how many rows have each, as Edit
   Domain and Create Class count them (Cloud Categories, Cloud Create Class):
   a categorical column's values, or the distinct values of a numeric or text
-  column (at most :data:`~.values.MAX_VALUES`).
+  column (at most :data:`~.values.MAX_VALUES`);
+* :mod:`.regions`: the rows in regions of numeric columns that the user
+  selected on a plot of all rows, per group of the selection.
 
 :mod:`.columns` has what the kinds share, :mod:`.registration` lists them, and
 :mod:`.route` answers the requests.

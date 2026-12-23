@@ -1,0 +1,234 @@
+"""What a viewer's selection gives: the selected rows ("Selected Data"), and
+all rows with a column that marks them ("Data"), as Orange's widgets do.
+
+A selection is a list of *marks* ``(group, rows)``, applied in order to all
+rows of the table that the viewer showed: each mark puts its rows into a group
+(1, 2, ...; a later mark wins), and group 0 takes them out of the selection.
+``rows`` is a filter:
+
+* one of Orange's own (``Orange.data.filter.Values``) for what a plot shows as
+  a region: a bar, a box, or a rectangle (:func:`within`);
+* :class:`RowsAt` for rows picked by their position, in the table's order or
+  sorted by a column, as ranges, so that a million rows are one range.
+
+:class:`SelectedRows` keeps the rows of the marks and :class:`AnnotatedRows`
+keeps every row and adds columns made from marks (:class:`MarkColumn`), as
+Orange's ``Orange/widgets/utils/annotated_data.py`` does (adapted from Orange
+3.41, GPL-3.0-or-later; its module needs Qt). As there, the new columns have no
+``compute_value``: other data transformed to the result's domain gets missing
+values in them. ``domain()`` of both gives the result's domain without the
+data, so a viewer sends its outputs without waiting for the machine.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from typing import Any, NamedTuple
+
+import numpy as np
+from Orange.data import DiscreteVariable, Domain, Table, Variable
+from Orange.data.filter import Filter, FilterContinuous, Values
+from Orange.data.util import get_unique_names
+from Orange.preprocess.preprocess import Preprocess
+
+__all__ = [
+    "AnnotatedRows",
+    "Mark",
+    "MarkColumn",
+    "RowsAt",
+    "SelectedRows",
+    "row_groups",
+    "row_order",
+    "within",
+]
+
+#: A group (0: not selected) and the rows to put into it.
+Mark = tuple[int, Filter]
+
+
+def row_order(data: Table, column: str, descending: bool = False) -> np.ndarray:
+    """Row indices of ``data`` sorted by ``column``, as Cloud Data Table shows
+    them: missing values last, categorical columns in the order of their
+    values, equal values in the table's order."""
+    var = data.domain[column]
+    values = data.get_column(var)
+    if var.is_primitive():
+        values = values.astype(float)
+        # argsort puts NaN last, also for the negated values.
+        return np.argsort(-values if descending else values, kind="stable")
+    values = values.astype(str)
+    if descending:
+        # Sorted from the end and turned round: equal values keep their order.
+        order = len(values) - 1 - np.argsort(values[::-1], kind="stable")[::-1]
+    else:
+        order = np.argsort(values, kind="stable")
+    missing = values[order] == ""
+    return np.concatenate([order[~missing], order[missing]])
+
+
+class RowsAt(Filter):
+    """The rows at some positions of a table: ``ranges`` of positions
+    ``(start, stop)`` from 0 (``stop`` not included), in the table's order or,
+    with ``sort`` (a column's name), in the order of :func:`row_order`."""
+
+    def __init__(
+        self, ranges: Iterable[Sequence[int]], sort: str | None = None, descending: bool = False
+    ):
+        super().__init__()
+        self.ranges = tuple((int(start), int(stop)) for start, stop in ranges)
+        self.sort = sort
+        self.descending = descending
+
+    @property
+    def n_rows(self) -> int:
+        """The number of positions."""
+        return sum(stop - start for start, stop in self.ranges)
+
+    def indices(self, data: Table) -> np.ndarray:
+        """The rows' indices in ``data``."""
+        parts = [np.arange(start, min(stop, len(data))) for start, stop in self.ranges]
+        positions = np.concatenate(parts) if parts else np.empty(0, dtype=int)
+        if self.sort is None:
+            return positions
+        return row_order(data, self.sort, self.descending)[positions]
+
+    def __call__(self, data: Table) -> Table:
+        """The rows of ``data``, in the order of the positions."""
+        return data[self.indices(data)]
+
+
+def within(bounds: Iterable[tuple[Variable, float, float]]) -> Values:
+    """The rows whose values are in all ``bounds`` ``(column, low, high)``, ends
+    included. Rows with a missing value in one of the columns aren't."""
+    between = FilterContinuous.Between
+    return Values([FilterContinuous(var, between, low, high) for var, low, high in bounds])
+
+
+def row_groups(data: Table, marks: Iterable[Mark]) -> np.ndarray:
+    """The group of each row of ``data`` after the ``marks``; 0 for none."""
+    groups = np.zeros(len(data), dtype=np.int32)
+    for group, rows in marks:
+        if isinstance(rows, RowsAt):
+            groups[rows.indices(data)] = group
+        else:
+            groups[data._values_filter_to_indicator(rows)] = group
+    return groups
+
+
+class MarkColumn(NamedTuple):
+    """A categorical column made from marks."""
+
+    marks: tuple[Mark, ...]
+    name: str  #: changed if the table has such a column, as Orange does
+    values: tuple[str, ...]
+    #: The index in ``values`` for the rows of group 0, 1, ...; ``None``: missing.
+    codes: tuple[int | None, ...]
+
+
+def _with_columns(domain: Domain, columns: Iterable[tuple[str, Sequence[str]]]) -> Domain:
+    """``domain`` with new categorical columns ``(name, values)``, each placed
+    as Orange's ``domain_with_annotation_column`` does: as the target if there
+    is none, else as a meta column."""
+    for name, values in columns:
+        var = DiscreteVariable(get_unique_names(domain, name), tuple(values))
+        if domain.class_vars:
+            domain = Domain(domain.attributes, domain.class_vars, (*domain.metas, var))
+        else:
+            domain = Domain(domain.attributes, (var,), domain.metas)
+    return domain
+
+
+def _filled(data: Table, domain: Domain, columns: Sequence[np.ndarray]) -> Table:
+    """``data`` transformed to ``domain`` (from :func:`_with_columns`), with the
+    values of its new columns."""
+    table = data.transform(domain)
+    new_class = len(domain.class_vars) > len(data.domain.class_vars)
+    if new_class:
+        first, *columns = columns
+        with table.unlocked(table.Y):
+            table.Y[...] = first.reshape(table.Y.shape)
+    if columns:
+        with table.unlocked(table.metas):
+            for i, column in enumerate(columns, start=table.metas.shape[1] - len(columns)):
+                table.metas[:, i] = column
+    return table
+
+
+def _as_slice(rows: np.ndarray) -> Any:
+    """``rows`` as a slice if they are consecutive, so that their table shares
+    the memory of the table they come from."""
+    if len(rows) and np.array_equal(rows, np.arange(rows[0], rows[0] + len(rows))):
+        return slice(int(rows[0]), int(rows[0]) + len(rows))
+    return rows
+
+
+class SelectedRows(Preprocess):
+    """The rows in a group of the ``marks`` ("Selected Data"), in the table's
+    order or in ``order``, a column's name and whether it is descending (see
+    :func:`row_order`). With ``name``, a new column of that name has the group
+    of each row: ``values[0]`` for group 1, and so on."""
+
+    def __init__(
+        self,
+        marks: Iterable[Mark],
+        *,
+        name: str | None = None,
+        values: Sequence[str] = (),
+        order: tuple[str, bool] | None = None,
+    ):
+        self.marks = tuple(marks)
+        self.name = name
+        self.values = tuple(values)
+        self.order = order
+
+    def domain(self, domain: Domain) -> Domain:
+        """The result's domain for data with ``domain``."""
+        return domain if self.name is None else _with_columns(domain, [(self.name, self.values)])
+
+    def result_share(self, data: Table) -> float:
+        """The size of the result, as a share of the data's; at most for rows
+        picked by position."""
+        if all(isinstance(rows, RowsAt) for _, rows in self.marks):
+            n_rows = min(len(data), sum(rows.n_rows for _, rows in self.marks))
+        else:
+            n_rows = np.count_nonzero(row_groups(data, self.marks))
+        return n_rows / max(1, len(data))
+
+    def __call__(self, data: Table) -> Table:
+        """The selected rows of ``data``."""
+        groups = row_groups(data, self.marks)
+        if self.order is None:
+            rows = np.flatnonzero(groups)
+        else:
+            rows = row_order(data, *self.order)
+            rows = rows[groups[rows] > 0]
+        kept = data[_as_slice(rows)]
+        if self.name is None:
+            return kept
+        return _filled(kept, self.domain(data.domain), [groups[rows] - 1.0])
+
+
+class AnnotatedRows(Preprocess):
+    """All rows, with new columns made from marks ("Data")."""
+
+    def __init__(self, columns: Iterable[MarkColumn]):
+        self.columns = tuple(columns)
+
+    def domain(self, domain: Domain) -> Domain:
+        """The result's domain for data with ``domain``."""
+        return _with_columns(domain, [(column.name, column.values) for column in self.columns])
+
+    def result_share(self, data: Table) -> float:
+        """The size of the result's new arrays as a share of the data's: the
+        features are shared, the target or the meta columns are not."""
+        domain = data.domain
+        n_columns = len(domain.variables) + len(domain.metas)
+        return min(1.0, (len(domain.metas) + len(self.columns)) / max(1, n_columns))
+
+    def __call__(self, data: Table) -> Table:
+        """``data`` with the new columns."""
+        columns = []
+        for column in self.columns:
+            codes = np.array([np.nan if c is None else c for c in column.codes], dtype=float)
+            columns.append(codes[row_groups(data, column.marks)])
+        return _filled(data, self.domain(data.domain), columns)

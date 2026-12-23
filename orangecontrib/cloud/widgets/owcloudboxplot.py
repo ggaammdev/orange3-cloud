@@ -4,21 +4,25 @@ For a numeric column, the machine computes each group's count, extremes,
 mean, variance and quartiles on all rows (``quantiles``); for a categorical
 one, the counts per value and group (``distribution``). The widget draws
 them and writes the same test (Student's t, ANOVA or χ²) that Orange's Box
-Plot writes, computed from those numbers.
+Plot writes, computed from those numbers. The rows of the selected boxes (from
+the first to the third quartile, ends included, or a value) go on as cloud
+tables: "Selected Data", and "Data" with the column "Selected".
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pyqtgraph as pg
 import scipy.special
-from AnyQt.QtCore import Qt
+from AnyQt.QtCore import QRectF, Qt
 from AnyQt.QtGui import QColor, QFontMetrics
 from AnyQt.QtWidgets import QLabel
-from Orange.data import Domain
+from Orange.data import Domain, Table
+from Orange.data.filter import FilterContinuous, FilterDiscrete, IsDefined, Values
 from Orange.widgets import gui
 from Orange.widgets.settings import ContextSetting, Setting
 from Orange.widgets.utils.itemmodels import DomainModel
@@ -26,8 +30,20 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from scipy.stats import chi2_contingency
 
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.plots import plot_widget, value_colors
-from orangecontrib.cloud.widgets.viewer import OWCloudViewer, column_index, first_column
+from orangecontrib.cloud.widgets.plots import (
+    MISSING_COLOR,
+    MousePlot,
+    cosmetic_pen,
+    draw_rectangle,
+    value_colors,
+)
+from orangecontrib.cloud.widgets.selection import (
+    OWCloudSelectionViewer,
+    annotated_rows,
+    annotation,
+    clicked,
+)
+from orangecontrib.cloud.widgets.viewer import column_index, first_column
 
 __all__ = ["Box", "OWCloudBoxPlot", "chi_square", "compare_text"]
 
@@ -35,6 +51,10 @@ COMPARE_NONE, COMPARE_MEDIANS, COMPARE_MEANS = 0, 1, 2
 BOX_COLOR = QColor(0x33, 0x88, 0xFF, 0xC0)
 MEDIAN_COLOR = QColor(0xFF, 0xFF, 0x00)
 MEAN_COLOR = QColor(0x33, 0x00, 0xFF)
+#: Pixels around a box that still belong to it, as in Orange.
+BOX_MARGIN = 7
+#: The name of a selected box's group when the data isn't split.
+NO_GROUP = ""
 
 
 @dataclass
@@ -116,7 +136,7 @@ def chi_square(counts: np.ndarray) -> str:
     return "" if np.isnan(p) else f"χ²: {chi:.2f} (p={p:.3f}, dof={dof})"
 
 
-class OWCloudBoxPlot(OWCloudViewer):
+class OWCloudBoxPlot(OWCloudSelectionViewer):
     """Box plots of a column of a cloud table, computed on all rows."""
 
     name = "Cloud Box Plot"
@@ -127,34 +147,52 @@ class OWCloudBoxPlot(OWCloudViewer):
 
     attribute = ContextSetting(None)
     group_var = ContextSetting(None)
+    #: The selected boxes, a tuple each: the first and the third quartile and
+    #: the group of a numeric column's box, the value and the group of a
+    #: categorical column's; ``None`` for a missing value or group.
+    selection = ContextSetting((), schema_only=True)
     compare = Setting(COMPARE_MEANS)
     stretched = Setting(True)
 
     def __init__(self):
         super().__init__()
-        #: Boxes (numeric column) or rows of counts (categorical) shown.
+        #: Boxes (numeric column) or rows of counts (categorical) shown: the
+        #: group (``None``: the rows whose group is missing) and the count of
+        #: each value, and last of the rows whose value is missing.
         self.boxes: list[Box] = []
-        self.rows: list[tuple[str, np.ndarray]] = []
+        self.rows: list[tuple[str | None, np.ndarray]] = []
         self.stat_test = ""
+        #: What can be selected: where it is drawn, by its entry in ``selection``.
+        self.places: dict[tuple, QRectF] = {}
         box = gui.vBox(self.controlArea, "Variable")
         self.attr_model = DomainModel(valid_types=DomainModel.PRIMITIVE, separators=False)
-        self.add_column_choice(box, "attribute", self.attr_model)
+        self.add_column_choice(box, "attribute", self.attr_model, callback=self._variables_changed)
         box = gui.vBox(self.controlArea, "Subgroups")
-        self.add_group_choice(box, "group_var")
+        self.add_group_choice(box, "group_var", callback=self._variables_changed)
         box = gui.vBox(self.controlArea, "Display")
         gui.radioButtons(
             box, self, "compare",
             btnLabels=["No comparison", "Compare medians", "Compare means"],
-            callback=self.replot,
+            callback=self.redraw,
         )  # fmt: skip
-        gui.checkBox(box, self, "stretched", "Stretch bars", callback=self.replot)
+        gui.checkBox(box, self, "stretched", "Stretch bars", callback=self.redraw)
         gui.rubber(self.controlArea)
+        self.add_send_button()
 
         self.test_label = QLabel()
         self.test_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.mainArea.layout().addWidget(self.test_label)
-        self.plot = plot_widget()
+        self.plot = MousePlot()
+        self.plot.pressed.connect(self._plot_pressed)
         self.mainArea.layout().addWidget(self.plot)
+
+    def clear_view(self) -> None:
+        super().clear_view()
+        self.selection = ()
+
+    def _variables_changed(self) -> None:
+        self.selection = ()
+        self.refresh()
 
     def choose_columns(self, domain: Domain) -> None:
         self.attribute = first_column(domain, self.attr_model)
@@ -186,13 +224,12 @@ class OWCloudBoxPlot(OWCloudViewer):
             self.boxes = boxes(column["groups"], labels)
             self.stat_test = compare_text(self.boxes, self.compare, n_rows)
         elif group is None:
-            self.rows = [("", column["counts"])]
+            self.rows = [(NO_GROUP, np.append(column["counts"], column["missing"]))]
         else:
             counts = column["counts"]
-            rows = [
-                *zip(group.values, counts.T, strict=False),
-                (f"missing '{group.name}'", column["group_missing"]),
-            ]
+            by_group = np.column_stack([counts, column["group_missing"]])
+            by_group = np.vstack([by_group, column["value_missing"]]).T
+            rows = zip([*group.values, None], by_group, strict=False)
             self.rows = [(label, c) for label, c in rows if c.sum() > 0]
             self.stat_test = chi_square(counts)
 
@@ -200,16 +237,19 @@ class OWCloudBoxPlot(OWCloudViewer):
         """Draw the last result with the current options."""
         self._compute()
         self.plot.clear()
+        self.places = {}
         self.test_label.setText(self.stat_test)
         # The first group at the top.
         top = max(len(self.boxes), len(self.rows)) - 1
         for i, box in enumerate(self.boxes):
             self._draw_box(top - i, box)
-        for i, (_, counts) in enumerate(self.rows):
-            self._draw_counts(top - i, counts)
+        for i, (group, counts) in enumerate(self.rows):
+            self._draw_counts(top - i, group, counts)
+        if self.result is not None:  # else the saved selection waits for it
+            self.selection = tuple(item for item in self.selection if item in self.places)
+            self._draw_selection()
         labels = [box.label for box in self.boxes] or [
-            f"{label} ({int(counts.sum()):,})" if label else f"{int(counts.sum()):,}"
-            for label, counts in self.rows
+            self._row_label(group, int(counts.sum())) for group, counts in self.rows
         ]
         axis = self.plot.getAxis("left")
         axis.setTicks([[(top - i, text) for i, text in enumerate(labels)]])
@@ -218,8 +258,18 @@ class OWCloudBoxPlot(OWCloudViewer):
         axis.setWidth(max([metrics.horizontalAdvance(text) for text in labels], default=0) + 20)
         self.plot.getAxis("bottom").setLabel(self.attribute.name if self.attribute else "")
 
+    def _row_label(self, group: str | None, n_rows: int) -> str:
+        """The label of a row of counts, e.g. "yes (1,234)"."""
+        if self.group_var is None:
+            return f"{n_rows:,}"
+        name = f"missing '{self.group_var.name}'" if group is None else group
+        return f"{name} ({n_rows:,})"
+
     def _draw_box(self, y: float, box: Box) -> None:
         plot = self.plot
+        if box.q25 < box.q75:  # as in Orange: no box to select where they are equal
+            place = QRectF(box.q25, y - 0.25, box.q75 - box.q25, 0.5)
+            self.places[float(box.q25), float(box.q75), box.label] = place
         plot.addItem(pg.PlotCurveItem([box.a_min, box.a_max], [y, y], pen=pg.mkPen("k", width=1)))
         plot.addItem(
             pg.BarGraphItem(
@@ -240,16 +290,73 @@ class OWCloudBoxPlot(OWCloudViewer):
         text.setPos(box.mean, y + 0.4)
         plot.addItem(text)
 
-    def _draw_counts(self, y: float, counts: np.ndarray) -> None:
-        total = counts.sum()
-        widths = counts / total if self.stretched else counts
+    def _draw_counts(self, y: float, group: str | None, counts: np.ndarray) -> None:
+        widths = counts / counts.sum() if self.stretched else counts
         left = np.concatenate([[0], np.cumsum(widths)[:-1]])
-        colors = value_colors(self.attribute)
-        for x0, width, count, color in zip(left, widths, counts, colors, strict=False):
-            if count:
+        values = [*self.attribute.values, None]
+        colors = [*value_colors(self.attribute), MISSING_COLOR]
+        for x0, width, value, color in zip(left, widths, values, colors, strict=False):
+            if width:
+                self.places[value, group] = QRectF(x0, y - 0.3, width, 0.6)
                 self.plot.addItem(
                     pg.BarGraphItem(x0=[x0], width=[width], y=[y], height=0.6, brush=color)
                 )
+
+    # ------------------------------------------------------------------
+    # Selection
+
+    def _item_at(self, x: float, y: float) -> tuple | None:
+        """The box or value at a point of the plot, or close to it."""
+        width, height = (BOX_MARGIN * size for size in self.plot.getViewBox().viewPixelSize())
+        for margins in ((0, 0), (width, height)):
+            for item, place in self.places.items():
+                dx, dy = margins
+                if place.adjusted(-dx, -dy, dx, dy).contains(x, y):
+                    return item
+        return None
+
+    def _plot_pressed(self, x: float, y: float, modifiers: Qt.KeyboardModifier) -> None:
+        if not self.up_to_date:
+            return
+        self.selection = clicked(self.selection, self._item_at(x, y), modifiers)
+        self.replot()
+        self.commit.deferred()
+
+    def _draw_selection(self) -> None:
+        pen = cosmetic_pen(QColor(0, 0, 0), 2, Qt.PenStyle.DashLine)
+        for item in self.selection:
+            draw_rectangle(self.plot, self.places[item], pen)
+
+    def _conditions(self) -> list[Values]:
+        """The rows of each selected box."""
+        conditions = []
+        for *what, group in self.selection:
+            if self.attribute.is_continuous:
+                rows = FilterContinuous(self.attribute, FilterContinuous.Between, *what)
+            else:
+                rows = self._with_value(self.attribute, *what)
+            if self.group_var is None:
+                conditions.append(Values([rows]))
+            else:
+                conditions.append(Values([rows, self._with_value(self.group_var, group)]))
+        return conditions
+
+    @staticmethod
+    def _with_value(var: Any, value: str | None) -> Any:
+        """The rows with a ``value`` of the categorical ``var``; ``None``: a
+        missing one."""
+        return IsDefined([var], negate=True) if value is None else FilterDiscrete(var, [value])
+
+    def selected_table(self) -> Table | None:
+        if self.result is None or not self.selection:
+            return None
+        return Values(self._conditions(), conjunction=False)(self.data)
+
+    def annotated_table(self) -> Table | None:
+        if self.result is None:
+            return None
+        marks = [(1, rows) for rows in self._conditions()]
+        return annotated_rows(self.data, [annotation(marks)])
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -92,6 +92,8 @@ def _numeric_distribution(
         result["counts"] = np.column_stack(
             [np.histogram(part, thresholds)[0] for part in parts]
         ).astype(float)
+        ungrouped = values[defined & ~valid]
+        result["group_missing"] = np.histogram(ungrouped, thresholds)[0].astype(float)
     result["n_valid"] = int(data.size)
     if request.fit is not None:
         x = np.linspace(thresholds[0], thresholds[-1], CURVE_POINTS)
@@ -112,11 +114,16 @@ def _categorical_distribution(
     both = defined & grouped
     counts = _counts(values[both].astype(int), groups[both], n_values, n_groups)
     ungrouped = values[defined & ~grouped].astype(int)
+    undefined = groups[~defined & grouped].astype(int)
     return {
         "counts": counts,
         "n_valid": int(both.sum()),
-        # Rows whose group is missing (Box Plot shows them as a group).
+        # Box Plot also shows the rows whose group is missing, as a group, and
+        # those whose value is missing, in each group and in that last one.
         "group_missing": _counts(ungrouped, None, n_values, 0),
+        "value_missing": np.append(
+            _counts(undefined, None, n_groups, 0), np.sum(~defined & ~grouped)
+        ),
     }
 
 

@@ -8,19 +8,25 @@
 <body>
 <p class="nav"><a href="index.html">Cloud widgets</a></p>
 <h1>Cloud Data Table</h1>
-<p class="summary">Shows the rows of a cloud table, a page at a time, fetched from the machine.</p>
-<p><img src="images/cloud-data-table.png" alt="Cloud Data Table showing the first page of a million rows"></p>
+<p class="summary">Shows the rows of a cloud table, a page at a time, fetched from the machine, and lets you select some of them.</p>
+<p><img src="images/cloud-data-table.png" alt="Cloud Data Table showing the first page of a million rows, with five rows selected"></p>
 <h2>Inputs</h2>
 <ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
 <h2>Outputs</h2>
-<ul><li>None</li></ul>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows, in the order shown; without a selection, all rows</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
 <p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
 <h2>How to use it</h2>
 <ul>
 <li><b>Info</b> shows the exact number of rows and columns.</li>
 <li><b>Rows per page</b> sets how many rows each page has. <b>First</b>, <b>Previous</b>, <b>Next</b> and <b>Last</b> move between pages.</li>
-<li>Click a column's header to sort all rows by it, on the machine.</li>
+<li>Click a column's header to sort all rows by it, on the machine. <b>Restore Original Order</b> goes back to the table's own order.</li>
+<li>Select rows by clicking and dragging. <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds or removes rows, also on other pages. <kbd>Shift</kbd> selects everything from the row clicked before, which can be on another page. <kbd>Ctrl</kbd>+<kbd>A</kbd>, or a click in the table's top left corner, selects all rows of the table, not only the page.</li>
+<li>Turn off <b>Select full rows</b> to select cells: Selected Data then has only the selected columns, too.</li>
 </ul>
 <p>Use it instead of Orange's Data Table, which shows only the cloud table's empty placeholder row. It's also how you look at the outputs of Cloud Predictions, Cloud k-Means and the other widgets whose results stay on the machine.</p>
+<p>The selection is saved with the workflow and comes back when the same table arrives (one with as many rows).</p>
 </body>
 </html>

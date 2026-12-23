@@ -20,7 +20,7 @@ draws them (:mod:`.plots` has what plots share)::
             self.var_model = DomainModel(valid_types=ContinuousVariable)
             self.add_column_choice(box, "var", self.var_model)
             self.add_group_choice(box, "group", "Split by")
-            self.plot = plot_widget()
+            self.plot = MousePlot()
             self.mainArea.layout().addWidget(self.plot)
 
         def choose_columns(self, domain):  # for a new cloud table
@@ -40,7 +40,8 @@ draws them (:mod:`.plots` has what plots share)::
                 ...  # self.result.column("stats"), self.result.info.n_rows
 
 The base class takes the Data input (:meth:`OWCloudViewer.set_data`) and
-starts the status line with "From all N rows.".
+starts the status line with "From all N rows.". A viewer whose selection goes
+on as cloud tables subclasses ``OWCloudSelectionViewer`` (:mod:`.selection`).
 """
 
 from __future__ import annotations
@@ -110,6 +111,9 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         self.data: Table | None = None
         #: The last result, ``None`` until it arrives.
         self.result: ViewerResult | None = None
+        #: Whether the last result is for the current choices: not while the
+        #: machine computes the next one, or after that failed.
+        self.up_to_date = False
         self._pending = False
         #: The settings that hold the chosen columns, and the columns to choose from.
         self._column_models: dict[str, DomainModel] = {}
@@ -119,26 +123,36 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
     # The choices of columns
 
     def add_column_choice(
-        self, box: QWidget, name: str, model: DomainModel, label: str | None = None
+        self,
+        box: QWidget,
+        name: str,
+        model: DomainModel,
+        label: str | None = None,
+        callback: Callable[[], None] | None = None,
     ) -> None:
         """Add a combo box for the setting ``name`` (a ``ContextSetting``) with
         the columns of ``model``. New data fills the model and clears the
         setting (:meth:`choose_columns` chooses the first column), and a
-        choice refreshes the view."""
+        choice refreshes the view, or calls ``callback``."""
         gui.comboBox(
             box, self, name, label=label, orientation=Qt.Orientation.Horizontal,
-            model=model, callback=self.refresh,
+            model=model, callback=callback or self.refresh,
         )  # fmt: skip
         self._column_models[name] = model
 
     def add_group_choice(
-        self, box: QWidget, name: str, label: str | None = None, none: str = "None"
+        self,
+        box: QWidget,
+        name: str,
+        label: str | None = None,
+        none: str = "None",
+        callback: Callable[[], None] | None = None,
     ) -> None:
         """Add a combo box for the setting ``name`` with the categorical column
         that splits or colours the view, or ``none``. New data chooses its
         categorical target."""
         model = DomainModel(placeholder=none, valid_types=DiscreteVariable)
-        self.add_column_choice(box, name, model, label)
+        self.add_column_choice(box, name, model, label, callback)
         self._group_setting = name
 
     # ------------------------------------------------------------------
@@ -161,6 +175,7 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
             self.choose_columns(domain)
             self.openContext(domain)
         self.replot()
+        self.send_results()
         self.refresh()
 
     def set_cloud_data(self, data: Table | None) -> bool:
@@ -169,7 +184,7 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         self.cancel()
         self._clear_cloud_messages()
         self._set_cloud_status("")
-        self.result = None
+        self.result, self.up_to_date = None, False
         self.data = data if is_cloud_table(data) else None
         if data is not None and self.data is None:
             self._show_error(self.Error.cloud_error, LOCAL_DATA)
@@ -189,6 +204,16 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         """Draw the last result with the current options, or nothing without
         one. Override."""
 
+    def redraw(self) -> None:
+        """Draw the last result with changed options, unless another result,
+        for other choices, is on its way."""
+        if self.up_to_date:
+            self.replot()
+
+    def send_results(self) -> None:
+        """Send the outputs made from the last result, or clear them without
+        one: for new data, and after each result. Override."""
+
     def fetch_stats(
         self,
         requests: Mapping[str, StatsRequest],
@@ -203,6 +228,7 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         data = self.data
         if data is None:
             return False
+        self.up_to_date = False
         handle = self.session.handle
         machine_id = handle.machine_id if handle is not None else None
         requests = dict(requests)
@@ -219,10 +245,11 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
             return ViewerResult(info, stats, rows)
 
         def done(result: ViewerResult) -> None:
-            self.result = result
+            self.result, self.up_to_date = result, True
             rows = result.info.n_rows
             self._set_cloud_status(f"From all {rows:,} rows. {self.cloud_status}")
             on_done(result)
+            self.send_results()
 
         self._pending = not self.run_cloud(work, on_done=done)
         return not self._pending

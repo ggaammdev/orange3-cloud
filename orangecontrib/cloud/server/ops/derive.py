@@ -30,7 +30,8 @@ recipe)``: from Cloud Preprocess, a recipe from Orange's Preprocess widget;
 from Cloud Purge Domain, Orange's ``Remove``; from Cloud Discretize, Cloud
 Categories and Cloud Create Class, the add-on's recipes
 (:mod:`orangecontrib.cloud.protocol.recipes`: ``DiscretizeColumns``,
-``ColumnCategories``, ``CreateClass``).
+``ColumnCategories``, ``CreateClass``). The Cloud viewers send what is selected
+in them the same way (``SelectedRows``, ``AnnotatedRows``).
 The machine fits it on all rows with Orange's own code, after checking that
 the fitted table can fit in memory (``payload_too_large`` otherwise; a
 recipe's result is a new table, at least as large as the arrays of the
@@ -320,8 +321,13 @@ def _array_bytes(table: Any) -> int:
 def check_fit_memory(table: Any, recipe: Any, budget: int) -> int:
     """The memory fitting ``recipe`` on ``table`` needs at least: its result,
     a new table, holds new arrays as large as ``table``'s (the text in meta
-    columns is shared). Fails with ``payload_too_large`` above ``budget``."""
+    columns is shared), or the share of them that the recipe's
+    ``result_share(table)`` gives. Fails with ``payload_too_large`` above
+    ``budget``."""
     needed = _array_bytes(table)
+    result_share = getattr(recipe, "result_share", None)
+    if result_share is not None:
+        needed = int(needed * result_share(table))
     if needed > budget:
         message = TOO_LARGE_MESSAGE.format(
             recipe=_recipe_names(recipe), rows=len(table), needed=needed / 1e9, free=budget / 1e9

@@ -39,9 +39,13 @@ to its data; Cloud Preprocess needs the recipe built without data), and
 Orange's Rank stays busy after the error (its ``on_exception`` re-raises,
 and a ``ValueError`` would give empty scores instead of an error).
 
-Anything that depends on which local rows were picked (a selection in a
-table, Data Sampler, an annotated output with a "Selected" column filled in
-afterwards) or on values written into the table here (Randomize: any
+What the user selects in a Cloud viewer is a recipe too, whose result's domain
+is known here (:func:`recorded`), so the viewer sends its outputs without
+waiting for the machine.
+
+Anything that depends on which local rows were picked (a selection in one of
+Orange's own widgets, Data Sampler, an annotated output with a "Selected"
+column filled in afterwards) or on values written into the table here (Randomize: any
 ``Table.unlocked``) gives a plain local ``Table`` of the placeholder row,
 which Cloud widgets reject as local data.
 """
@@ -76,6 +80,7 @@ __all__ = [
     "TableUnavailableError",
     "is_cloud_table",
     "preprocessed",
+    "recorded",
     "resolve",
 ]
 
@@ -415,3 +420,14 @@ def preprocessed(
         raise TableUnavailableError() from exc
     ref = replace(pending.ref, n_rows=info.n_rows, fitted=(*pending.ref.fitted, domain))
     return RemoteTable.placeholder(domain, ref)
+
+
+def recorded(data: RemoteTable, recipe: Any, domain: Domain, n_rows: int | None) -> RemoteTable:
+    """The cloud table ``data`` with the step ``("preprocess", recipe)``, for a
+    recipe whose result's ``domain`` is known without fitting it; the machine
+    runs it when a widget needs the table. ``n_rows``: the result's rows, if
+    known."""
+    ref = data.ref.add("preprocess", recipe)
+    return RemoteTable.placeholder(
+        domain, replace(ref, n_rows=n_rows, fitted=(*ref.fitted, domain))
+    )

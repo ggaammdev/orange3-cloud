@@ -98,8 +98,8 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud widget | What it does on the machine |
 |---|---|
 | Cloud File | Loads a CSV or Parquet file (also `.gz`, and Orange's `.tab` files), or several with the same columns, from your computer, a URL or your cloud's storage (`gs://`, `s3://` or `az://`). |
-| Cloud Data Table | Shows the rows a page at a time, sorted on all rows. |
-| Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. |
+| Cloud Data Table | Shows the rows a page at a time, sorted on all rows. The rows you select go on as a cloud table. |
+| Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
 | Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
 | Cloud Rank | Scores the features with Orange's Rank methods on all rows, and keeps the best. |
 | Cloud Discretize | Discretizes numeric columns with Orange's Discretize methods, cut points found on all rows. |

@@ -32,12 +32,12 @@ These steps learn their settings (means, cut points, components) from the data. 
 
 ## Show nothing on cloud data: use a Cloud widget
 
-- **Data Table**: shows the empty placeholder row. Use Cloud Data Table.
+- **Data Table**: shows the empty placeholder row. Use Cloud Data Table, which selects rows as Orange's does.
 - **Data Info**: shows the real row count in the name, but "1 row" as the size. Use Cloud Data Table.
 - **Column Statistics** (Feature Statistics in older versions): all values missing. Use Cloud Feature Statistics.
-- **Distributions**: "does not have any defined values". Use Cloud Distributions.
-- **Box Plot**: empty. Use Cloud Box Plot.
-- **Scatter Plot**: "missing for all data points". Use Cloud Scatter Plot.
+- **Distributions**: "does not have any defined values". Use Cloud Distributions, whose selected bars give Selected Data and Data as in Orange.
+- **Box Plot**: empty. Use Cloud Box Plot, whose selected boxes give Selected Data and Data as in Orange.
+- **Scatter Plot**: "missing for all data points". Use Cloud Scatter Plot, which selects points or rectangles, in groups, as in Orange.
 - **Logistic Regression, Tree, Random Forest, kNN, Naive Bayes, SVM, Gradient Boosting, Neural Network, Constant, AdaBoost, Calibrated Learner, Stacking, Stochastic Gradient Descent, Linear Regression, PLS, Scoring Sheet**: with cloud data as input they show "Data contains a single target value." (Scoring Sheet: "Fitting failed."). Don't connect the data: connect their Learner output to Cloud Learner or Cloud Test & Score.
 - **Curve Fit**: connect the cloud table to it as well, because it needs the columns for its expression, and its Learner output to Cloud Learner or Cloud Test & Score. It shows "Data contains a single target value.", but its Learner works.
 - **Test and Score**: "Target variable has no values." Use Cloud Test & Score.

@@ -25,6 +25,12 @@ _EDIT_DOMAIN = "Orange.widgets.data.oweditdomain"
 _CREATE_CLASS = "Orange.widgets.data.owcreateclass"
 _FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
 _RANK = "Orange.widgets.data.owrank"
+_TABLE = "Orange.widgets.data.owtable"
+_ANNOTATED = "Orange.widgets.utils.annotated_data"
+_DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
+_BOX_PLOT = "Orange.widgets.visualize.owboxplot"
+_SCATTER_GRAPH = "Orange.widgets.visualize.owscatterplotgraph"
+_PROJECTION = "Orange.widgets.visualize.utils.widget"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -66,6 +72,55 @@ COPIES: dict[str, dict[str, str]] = {
     "widgets/owcloudpurgedomain.py: OWCloudPurgeDomain": {
         "Orange.widgets.data.owpurgedomain:OWPurgeDomain": "904d546404e30355",
     },
+    "protocol/recipes/selection.py: SelectedRows and AnnotatedRows": {
+        f"{_ANNOTATED}:domain_with_annotation_column": "af49d388160808ca",
+        f"{_ANNOTATED}:_table_with_annotation_column": "1bc8c1a1e14d64a2",
+        f"{_ANNOTATED}:create_annotated_table": "f944d5c4176b0a96",
+        f"{_ANNOTATED}:create_groups_table": "c85974b2dcfdee71",
+    },
+    "widgets/selection.py: BarSelection": {
+        f"{_DISTRIBUTIONS}:OWDistributions._on_item_clicked": "51625a22d942cb58",
+        f"{_DISTRIBUTIONS}:OWDistributions.reset_select": "81dd964815e6a583",
+        f"{_DISTRIBUTIONS}:OWDistributions.keyPressEvent": "df73428233961c53",
+        f"{_DISTRIBUTIONS}:OWDistributions.keyReleaseEvent": "af247861dc3dcbb2",
+    },
+    "widgets/selection.py: group_change and compressed": {
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.select_by_indices": "792eab1053dca984",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.selection_select": "6fe42398863bf0b9",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.selection_append": "df7c1c13af5b8463",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.selection_new_group": "2921db4e02e2d1b0",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.selection_remove": "3fc92b6c3ce801ca",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase._compress_indices": "b996ee163472e143",
+    },
+    "widgets/owclouddistributions.py: OWCloudDistributions": {
+        f"{_DISTRIBUTIONS}:OWDistributions.grouped_selection": "aea103b0e72ebc84",
+        f"{_DISTRIBUTIONS}:OWDistributions.str_int": "0ee41843560e9b33",
+        f"{_DISTRIBUTIONS}:OWDistributions._reduce_selection": "5d9393457cc8a54d",
+        f"{_DISTRIBUTIONS}:OWDistributions.apply": "a2e78e38766354ce",
+        f"{_DISTRIBUTIONS}:OWDistributions._get_output_indices_disc": "1ede1138dddb43e7",
+        f"{_DISTRIBUTIONS}:OWDistributions._get_output_indices_cont": "52cb7cd37c8982cb",
+        f"{_DISTRIBUTIONS}:OWDistributions._get_histogram_indices": "f6959079d4e9a5c4",
+        f"{_DISTRIBUTIONS}:OWDistributions._get_cont_baritem_indices": "73dfcf910c80adf2",
+    },
+    "widgets/owcloudboxplot.py: OWCloudBoxPlot's selection": {
+        f"{_BOX_PLOT}:FilterGraphicsRectItem": "a5fef77ca0c71f5d",
+        f"{_BOX_PLOT}:OWBoxPlot.on_selection_changed": "b651076926db61ee",
+        f"{_BOX_PLOT}:OWBoxPlot.commit": "2223c8cc40474af7",
+        f"{_BOX_PLOT}:OWBoxPlot._gather_conditions": "61e488e2b5ce72d8",
+    },
+    "widgets/owcloudscatterplot.py: OWCloudScatterPlot's selection": {
+        f"{_PROJECTION}:OWDataProjectionWidget.send_data": "6b30b198e0bb8be4",
+        f"{_PROJECTION}:OWDataProjectionWidget._get_selected_data": "f47c1949dac0d1c0",
+        f"{_PROJECTION}:OWDataProjectionWidget._get_annotated_data": "62f59bd6185b4c75",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.select_by_rectangle": "7f05f4f558d8b6b0",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.select_by_click": "9ec2642ad6f5cf6d",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.unselect_all": "30c51a363aa60e8e",
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase.update_selection_colors": "611440b1e83ea474",
+    },
+    "widgets/owclouddatatable.py: OWCloudDataTable's selection": {
+        f"{_TABLE}:OWTable.update_selection": "9037e975d3d18135",
+        f"{_TABLE}:OWTable.commit": "f2aacdb228918eca",
+    },
     "server/ops/rank.py: method_scores and scorer_scores": {
         f"{_RANK}:get_method_scores": "b3cec0b202a23523",
         f"{_RANK}:get_scorer_scores": "2b1870262143e94f",
@@ -103,6 +158,8 @@ def fingerprint(name: str) -> str:
     obj = importlib.import_module(module)
     for part in qualname.split("."):
         obj = getattr(obj, part)
+    if getattr(obj, "decorated", False):  # by Orange's gui.deferred
+        obj = inspect.getclosurevars(obj.call).nonlocals["func"]
     if inspect.isclass(obj) or inspect.isroutine(obj):
         text = inspect.getsource(obj)
     elif isinstance(obj, dict):

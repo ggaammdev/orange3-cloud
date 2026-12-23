@@ -51,6 +51,7 @@ from orangecontrib.cloud.protocol.tables import (
     ColumnSpec,
     ColumnType,
     DeriveRequest,
+    Region,
     RowsParams,
     StatsKind,
     StatsRequest,
@@ -78,6 +79,7 @@ TABLE = TableInfo(
     format=TableFormat.CSV,
     created_at=NOW,
 )
+REGION = Region(group=2, bounds=[(0, 1.5, 3), (-1, -2, 0.25)])
 OBJECT = ObjectInfo(
     id="o-1",
     kind=ObjectKind.DISTANCES,
@@ -133,6 +135,8 @@ EXAMPLES: list[BaseModel] = [
     RowsParams(start=1000, stop=2000, sort="age", descending=True),
     DeriveRequest(name="filtered", steps_key="0123abcd"),
     StatsRequest(kind=StatsKind.DISTRIBUTION, columns=[0, -1], group_by=4, binning=2, fit="norm"),
+    REGION,
+    StatsRequest(kind=StatsKind.REGIONS, regions=[REGION]),
     OBJECT,
     JobRequest(
         kind=JobKind.EVALUATE,

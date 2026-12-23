@@ -26,6 +26,7 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.machine import DeleteResponse
 from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.protocol.recipes.selection import row_order
 from orangecontrib.cloud.protocol.tables import (
     DEFAULT_PAGE_ROWS,
     MAX_PAGE_ROWS,
@@ -118,8 +119,7 @@ _SORT_ORDERS_KEPT = 4
 
 
 def _sort_order(table_id: str, table, column: str, descending: bool) -> np.ndarray:
-    """Row indices of ``table`` sorted by ``column``; missing values last.
-    Categorical columns sort by the order of their values, like Orange."""
+    """:func:`row_order` of ``table``, kept for the next page."""
     store = worker_store()
     for key in [k for k in _SORT_ORDERS if k[0] not in store.tables]:
         del _SORT_ORDERS[key]
@@ -127,19 +127,7 @@ def _sort_order(table_id: str, table, column: str, descending: bool) -> np.ndarr
     order = _SORT_ORDERS.get(key)
     if order is not None and len(order) == len(table):
         return order
-    var = table.domain[column]
-    values = table.get_column(var)
-    if var.is_primitive():
-        values = values.astype(float)
-        # argsort puts NaN last, also for the negated values.
-        order = np.argsort(-values if descending else values, kind="stable")
-    else:
-        values = values.astype(str)
-        order = np.argsort(values, kind="stable")
-        if descending:
-            order = order[::-1]
-        missing = values[order] == ""
-        order = np.concatenate([order[~missing], order[missing]])
+    order = row_order(table, column, descending)
     while len(_SORT_ORDERS) >= _SORT_ORDERS_KEPT:
         del _SORT_ORDERS[next(iter(_SORT_ORDERS))]
     _SORT_ORDERS[key] = order
