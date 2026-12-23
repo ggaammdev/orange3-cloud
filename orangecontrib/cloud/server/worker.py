@@ -39,7 +39,8 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
 from orangecontrib.cloud.protocol.errors import OUT_OF_MEMORY_MESSAGE, ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo, ObjectKind
@@ -60,6 +61,7 @@ __all__ = [
     "Operation",
     "OperationError",
     "OPERATIONS",
+    "Outputs",
     "WorkerStore",
     "current_worker",
     "import_orange",
@@ -70,6 +72,8 @@ __all__ = [
 
 #: Dask event topic for job events (started, progress) sent by the worker.
 EVENT_TOPIC = "orange3-cloud-job"
+#: Finished jobs whose outputs the worker still knows: a late cancel arrives at once.
+FINISHED_JOBS = 1000
 
 
 def utc_now() -> datetime:
@@ -137,6 +141,14 @@ class JobCancelled(Exception):
     """Raised by :meth:`JobContext.check_cancelled` when the job is cancelled."""
 
 
+class Outputs(NamedTuple):
+    """What a job made: IDs of tables and objects, and files."""
+
+    tables: list[str]
+    objects: list[str]
+    files: list[Path]
+
+
 class OperationError(Exception):
     """Raise in an operation to fail the job with a specific error code."""
 
@@ -167,6 +179,11 @@ class WorkerStore:
         self.derived_from: dict[str, tuple[str, ...]] = {}
         #: The derived tables that wouldn't be the same if they were made again.
         self.unrepeatable: set[str] = set()
+        #: What the latest finished jobs made, until it is sure that nobody cancels
+        #: them: a cancel can arrive when the job has just finished here.
+        self.finished: dict[str, Outputs] = {}
+        #: Tables that are the result of another job than the one that made them.
+        self.claimed: set[str] = set()
         #: When each table was last used (``time.monotonic()``).
         self.last_used: dict[str, float] = {}
         #: Tables that must stay: a job's ID (queued jobs too) or a request ->
@@ -202,6 +219,47 @@ class WorkerStore:
                     self.last_used[table_id] = now
                     following += self.derived_from.get(table_id, ())
 
+    def claim(self, table_id: str) -> bool:
+        """The table is now also another job's result, so it stays if the job that made
+        it fails. False if there is none."""
+        with self.lock:
+            if table_id in self.tables:
+                self.claimed.add(table_id)
+                self.touch(table_id)
+            return table_id in self.tables
+
+    def finish(self, job_id: str, outputs: Outputs) -> bool:
+        """The job made ``outputs``. False if it was cancelled: then nobody gets them."""
+        with self.lock:
+            if job_id in self.cancelled:
+                return False
+            self.finished[job_id] = outputs
+            while len(self.finished) > FINISHED_JOBS:
+                del self.finished[next(iter(self.finished))]
+            return True
+
+    def cancel(self, job_id: str) -> None:
+        """Stop the job at its next check, or if it has just finished, discard what it
+        made. The server cancels no job whose result it has."""
+        with self.lock:
+            outputs = self.finished.pop(job_id, None)
+            if outputs is None:
+                self.cancelled.add(job_id)
+            else:
+                self.discard(outputs)
+
+    def discard(self, outputs: Outputs) -> None:
+        """Remove what a job made, but for tables that others use or have as results."""
+        with self.lock:
+            others = self.claimed.union(*self.in_use.values())
+            for table_id in outputs.tables:
+                if table_id not in others:
+                    self.remove_table(table_id)
+            for object_id in outputs.objects:
+                self.objects.pop(object_id, None)
+        for path in outputs.files:
+            path.unlink(missing_ok=True)
+
     def droppable(self) -> list[str]:
         """The derived tables that may be dropped, oldest first: the add-on can
         have them made again, the same, and nothing is using them."""
@@ -231,6 +289,7 @@ class WorkerStore:
         with self.lock:
             self.derived_from.pop(table_id, None)
             self.unrepeatable.discard(table_id)
+            self.claimed.discard(table_id)
             self.last_used.pop(table_id, None)
             return self.tables.pop(table_id, _MISSING) is not _MISSING
 
@@ -327,6 +386,9 @@ class JobContext:
         #: Outputs added with :meth:`add_table` and :meth:`add_object`.
         self.tables: dict[str, TableInfo] = {}
         self.objects: dict[str, ObjectInfo] = {}
+        #: Files that the operation wrote for a later request (``downloads.new_file``
+        #: adds them): they go if nobody gets the result.
+        self.files: list[Path] = []
         #: Seconds spent in :meth:`waiting`, left out of the job's runtime.
         self.waited_seconds = 0.0
         self._last_progress = (0.0, None)
@@ -426,6 +488,7 @@ class JobContext:
     def release_table(self, table_id: str) -> None:
         """Drop an earlier job's table; the server forgets it at once, also
         if this job then fails or is cancelled."""
+        self.tables = {name: i for name, i in self.tables.items() if i.id != table_id}
         if self.store.remove_table(table_id):
             _emit({"job": self.job_id, "released_table": table_id})
 
@@ -453,11 +516,10 @@ class JobContext:
         self.objects[name] = info
         return info
 
-    def _discard_outputs(self) -> None:
-        for info in self.tables.values():
-            self.store.remove_table(info.id)
-        for info in self.objects.values():
-            self.store.objects.pop(info.id, None)
+    def outputs(self) -> Outputs:
+        """What the operation has made so far."""
+        tables, objects = ([i.id for i in d.values()] for d in (self.tables, self.objects))
+        return Outputs(tables, objects, list(self.files))
 
 
 def error_dict(code: ErrorCode, message: str, exc: BaseException | None = None) -> dict:
@@ -520,6 +582,8 @@ def run_operation(
         del parts
         ctx = JobContext(job_id, kind, inputs, params, unpickled, store)
         values = func(ctx) or {}
+        if not store.finish(job_id, ctx.outputs()):
+            raise JobCancelled()
         return {
             "ok": True,
             "tables": {n: i.model_dump(mode="json") for n, i in ctx.tables.items()},
@@ -541,7 +605,7 @@ def run_operation(
         store.cancelled.discard(job_id)
         store.let_go(job_id)
     if ctx is not None:
-        ctx._discard_outputs()
+        store.discard(ctx.outputs())
     return {"ok": False, "error": error}
 
 
@@ -556,8 +620,8 @@ def hold_inputs(job_id: str, ids: list[str]) -> list[str]:
 
 def mark_cancelled(job_id: str) -> None:
     """Mark a job as cancelled, so its operation stops at its next check (a
-    queued one never runs)."""
-    worker_store().cancelled.add(job_id)
+    queued one never runs), or discard what it made if it has just finished."""
+    worker_store().cancel(job_id)
     worker_store().let_go(job_id)
 
 

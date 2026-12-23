@@ -144,7 +144,7 @@ class _CutStream(httpx.SyncByteStream):
 
 
 class _CuttingTransport(httpx.BaseTransport):
-    """Cuts the first ``cuts`` object downloads after ``limit`` bytes."""
+    """Cuts the first ``cuts`` downloads after ``limit`` bytes."""
 
     def __init__(self, inner: httpx.BaseTransport, limit: int, cuts: int):
         self.inner, self.limit, self.cuts = inner, limit, cuts
@@ -152,7 +152,7 @@ class _CuttingTransport(httpx.BaseTransport):
 
     def handle_request(self, request):
         response = self.inner.handle_request(request)
-        if request.method == "GET" and "/objects/" in request.url.path:
+        if request.method == "GET" and "/v1/info" not in request.url.path:
             self.ranges.append(request.headers.get("range"))
             if self.cuts:
                 self.cuts -= 1

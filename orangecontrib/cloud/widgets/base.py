@@ -255,6 +255,30 @@ class CloudTask:
         self.job_results.append(result)
         return result
 
+    def wait_for_file(
+        self, job: JobInfo, *, progress_range: tuple[float, float] = (0.0, 1.0)
+    ) -> dict[str, Any]:
+        """The values of a job that writes a file for ``GET /v1/downloads``, whose
+        ``download_id`` is among them. The file goes if the task is cancelled."""
+        try:
+            return self.wait_for_job(job, progress_range=progress_range).values
+        except CloudCancelled:
+            try:
+                written = self.client.job_result(job.id).values
+            except CloudError as exc:  # as it should be: the job was cancelled too
+                log.debug("The cancelled job wrote no file: %s", exc)
+            else:
+                self.delete_file(written["download_id"])
+            raise
+
+    def delete_file(self, download_id: str) -> None:
+        """Delete a file that a job wrote. If that fails, the machine does it later,
+        before it writes others."""
+        try:
+            self.client.delete_download(download_id)
+        except CloudError as exc:
+            log.info("A file is still on the machine: %s", exc)
+
     def resolve(self, data: Any) -> str:
         """The ID on the machine of the cloud table ``data``, with its steps
         replayed (:func:`~orangecontrib.cloud.data.remote_table.resolve`)."""

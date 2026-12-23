@@ -42,6 +42,9 @@ KEEP_SECONDS = 600
 _ID = re.compile(r"^d-[0-9a-f]{12}$")
 #: What the names of files end with while they are written.
 _UNFINISHED = ".unfinished"
+#: Seconds without a new byte after which nobody writes such a file anymore: its job was
+#: killed with the worker.
+UNFINISHED_SECONDS = 3600
 
 
 def downloads_folder(request: Request) -> Path:
@@ -58,7 +61,12 @@ def _modified(path: Path) -> float:
 
 def _prune(folder: Path) -> None:
     """Delete the files left behind, to make place for one more."""
-    files = [path for path in folder.iterdir() if not path.name.endswith(_UNFINISHED)]
+    files = []
+    for path in folder.iterdir():
+        if not path.name.endswith(_UNFINISHED):
+            files.append(path)
+        elif time.time() - _modified(path) > UNFINISHED_SECONDS:
+            path.unlink(missing_ok=True)
     times = sorted(((_modified(path), path) for path in files), reverse=True)
     for modified, path in times[KEEP_FILES - 1 :]:
         if time.time() - modified > KEEP_SECONDS:
@@ -66,9 +74,10 @@ def _prune(folder: Path) -> None:
 
 
 @contextmanager
-def new_file(folder: str | Path, suffix: str) -> Iterator[tuple[str, Path]]:
+def new_file(folder: str | Path, suffix: str, files: list[Path]) -> Iterator[tuple[str, Path]]:
     """The ID of a new file whose name ends with ``suffix``, and the path where the
-    block writes it. It gets its place when the block ends, and goes if that fails."""
+    block writes it. It gets its place when the block ends, and goes if that fails.
+    ``files`` (the job's, :attr:`.JobContext.files`) gets the path."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     _prune(folder)
@@ -78,6 +87,7 @@ def new_file(folder: str | Path, suffix: str) -> Iterator[tuple[str, Path]]:
     try:
         yield file_id, unfinished
         os.replace(unfinished, path)
+        files.append(path)
     finally:
         unfinished.unlink(missing_ok=True)
 
@@ -106,7 +116,9 @@ router = APIRouter()
 @router.get("/downloads/{download_id}")
 def download_file(download_id: str, request: Request) -> FileResponse:
     """A file that a job wrote; ``Range`` requests continue a download."""
-    return FileResponse(existing_file(request, download_id))
+    path = existing_file(request, download_id)
+    # The file never changes. By default its ETag would have the time of its last use.
+    return FileResponse(path, headers={"ETag": f'"{download_id}"'})
 
 
 @router.delete("/downloads/{download_id}", response_model=DeleteResponse)

@@ -13,6 +13,7 @@ user's storage already isn't uploaded again.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import time
@@ -106,9 +107,10 @@ class LocalTable:
 
 def _delete_leftovers(folder: Path) -> None:
     for path in folder.iterdir():
-        # Not the modification time, which is part of the uploads' names.
-        if time.time() - path.stat().st_ctime > LEFTOVER_SECONDS:
-            path.unlink(missing_ok=True)
+        with contextlib.suppress(FileNotFoundError):  # another upload has just ended
+            # Not the modification time, which is part of the uploads' names.
+            if time.time() - path.stat().st_ctime > LEFTOVER_SECONDS:
+                path.unlink()
 
 
 def prepare(table: Table, progress: Progress | None = None) -> LocalTable:

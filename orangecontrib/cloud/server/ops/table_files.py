@@ -127,7 +127,7 @@ def write_table_file_operation(ctx: JobContext) -> dict[str, Any]:
         ctx.check_cancelled()
         ctx.progress(share, "Writing the table to a file")
 
-    with new_file(ctx.params["folder"], SUFFIX) as (file_id, path):
+    with new_file(ctx.params["folder"], SUFFIX, ctx.files) as (file_id, path):
         check_disk_space([table_memory(table)], ctx.params["folder"])
         write_table(table, path, progress)
         size = path.stat().st_size

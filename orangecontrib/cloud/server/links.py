@@ -14,6 +14,7 @@ error code: its whole answer may repeat the link's signature.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import http.client
 import logging
@@ -77,6 +78,28 @@ class _Busy(Exception):
     """The storage is briefly unavailable; its answer."""
 
 
+def _send_body(
+    connection: http.client.HTTPConnection, data: bytes, report: Report
+) -> http.client.HTTPResponse:
+    """Send ``data``, and return the answer. Storage may refuse a link without waiting
+    for all of the data, and close the connection: that is an answer too."""
+    view = memoryview(data)
+    try:
+        for start in range(0, len(data), BLOCK_BYTES):
+            report(start)
+            connection.send(view[start : start + BLOCK_BYTES])
+        report(len(data))
+    except TimeoutError:
+        raise
+    except OSError:
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            response = connection.getresponse()
+            if response.status >= 400:
+                return response
+        raise
+    return connection.getresponse()
+
+
 def _put(url: str, headers: dict[str, str], data: bytes, report: Report) -> _Answer:
     """One ``PUT`` request. ``report`` gets the bytes of ``data`` sent so far."""
     where = urlsplit(url)
@@ -93,12 +116,7 @@ def _put(url: str, headers: dict[str, str], data: bytes, report: Report) -> _Ans
         for name, value in {**headers, "Content-Length": str(len(data))}.items():
             connection.putheader(name, value)
         connection.endheaders()
-        view = memoryview(data)
-        for start in range(0, len(data), BLOCK_BYTES):
-            report(start)
-            connection.send(view[start : start + BLOCK_BYTES])
-        report(len(data))
-        response = connection.getresponse()
+        response = _send_body(connection, data, report)
         found = _ERROR_CODE.search(response.read(64 * 1024))
         answer = _Answer(response.status, response.headers, found[1].decode() if found else "")
     finally:

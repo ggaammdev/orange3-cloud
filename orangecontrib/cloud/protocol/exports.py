@@ -9,9 +9,9 @@ user's sign-in, for this one file only: a link per part of the file
 (:class:`UploadSession`: Google Cloud Storage).
 
 The links let anyone who has them write to the file, so neither side logs them or
-puts them into a message. And they don't let the machine finish the file: the
-add-on does that itself, when all of it has arrived. So a file never appears
-where the user wants it before it is complete.
+puts them into a message. The machine doesn't finish the file: the add-on does
+that itself, when all of it has arrived. So a file never appears where the user
+wants it before it is complete.
 """
 
 from __future__ import annotations

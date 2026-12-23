@@ -29,7 +29,7 @@ from Orange.widgets.settings import Setting
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.errors import CloudCancelled, CloudError
+from orangecontrib.cloud.client.errors import CloudCancelled
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import (
@@ -337,26 +337,18 @@ def _download(task: CloudTask, table_id: str, domain: Domain) -> Table:
         return report
 
     client = task.client
-    written = task.wait_for_job(client.write_table_file(table_id), progress_range=(0.0, WRITTEN))
-    download_id, size = written.values["download_id"], written.values["size_bytes"]
+    written = task.wait_for_file(client.write_table_file(table_id), progress_range=(0.0, WRITTEN))
+    download_id, size = written["download_id"], written["size_bytes"]
     receiving = progress(WRITTEN, DOWNLOADED)
     with tempfile.TemporaryFile() as file:
         try:
             task.set_status(f"Downloading the table ({format_bytes(size)})")
             client.download_file(download_id, file, lambda n, _: receiving(n / max(size, 1)))
         finally:
-            _delete(task, download_id)
+            task.delete_file(download_id)
         file.seek(0)
         task.set_status("Reading the table")
         return read_table(file, domain, progress(DOWNLOADED, 1.0))
-
-
-def _delete(task: CloudTask, download_id: str) -> None:
-    """Delete the file on the machine, which else deletes it before others."""
-    try:
-        task.client.delete_download(download_id)
-    except CloudError as exc:
-        log.info("The downloaded file is still on the machine: %s", exc)
 
 
 if __name__ == "__main__":  # pragma: no cover

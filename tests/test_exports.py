@@ -3,14 +3,18 @@ and the file goes to storage only through links."""
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import io
 import os
+import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import pytest
+from conftest import https_server
 from Orange.data import (
     ContinuousVariable,
     DiscreteVariable,
@@ -19,7 +23,9 @@ from Orange.data import (
     Table,
     TimeVariable,
 )
+from test_client import _CuttingTransport
 
+from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.protocol.exports import (
     SESSION_UNIT,
     ExportFormat,
@@ -28,7 +34,8 @@ from orangecontrib.cloud.protocol.exports import (
     SendFileRequest,
     UploadSession,
 )
-from orangecontrib.cloud.server import links, table_writer
+from orangecontrib.cloud.server import downloads, links, table_writer
+from orangecontrib.cloud.server.app import ServerConfig, create_app
 from orangecontrib.cloud.server.loader import load_table
 from orangecontrib.cloud.server.worker import OperationError
 
@@ -240,11 +247,11 @@ def test_sparse_tables_are_refused(tmp_path):
 def test_a_cancelled_or_failed_write_leaves_no_file(tmp_path):
     from orangecontrib.cloud.server.downloads import file_path, new_file
 
-    with pytest.raises(KeyboardInterrupt), new_file(tmp_path, ".csv") as (file_id, path):
+    with pytest.raises(KeyboardInterrupt), new_file(tmp_path, ".csv", []) as (file_id, path):
         path.write_text("half")
         raise KeyboardInterrupt
     assert file_path(tmp_path, file_id) is None and not os.listdir(tmp_path)
-    with new_file(tmp_path, ".csv.gz") as (file_id, path):
+    with new_file(tmp_path, ".csv.gz", []) as (file_id, path):
         path.write_text("all")
     assert file_path(tmp_path, file_id).read_text() == "all"
     assert file_path(tmp_path, "../" + file_id) is None
@@ -255,17 +262,40 @@ def test_old_files_go_but_not_those_in_use(tmp_path):
 
     ids = []
     for _ in range(KEEP_FILES + 3):
-        with new_file(tmp_path, ".csv") as (file_id, path):
+        with new_file(tmp_path, ".csv", []) as (file_id, path):
             path.write_text("x")
         ids.append(file_id)
     assert all(file_path(tmp_path, i) for i in ids)  # all written just now
     for i in ids:
         os.utime(tmp_path / f"{i}.csv", (1, 1))
     assert file_path(tmp_path, ids[0]) is not None  # in use again
-    with new_file(tmp_path, ".csv") as (_, path):
+    with new_file(tmp_path, ".csv", []) as (_, path):
         path.write_text("x")
     left = [i for i in ids if (tmp_path / f"{i}.csv").exists()]
     assert ids[0] in left and len(left) == KEEP_FILES - 1
+    # Files that a killed worker didn't finish go too, but not one that is written now.
+    dead, alive = tmp_path / "d-1.csv.unfinished", tmp_path / "d-2.csv.unfinished"
+    dead.touch()
+    alive.touch()
+    os.utime(dead, (1, 1))
+    with new_file(tmp_path, ".csv", []) as (_, path):
+        path.write_text("x")
+    assert alive.exists() and not dead.exists()
+
+
+def test_a_file_download_continues_after_a_break(tmp_path):
+    data = os.urandom(3_000_000)
+    with downloads.new_file(tmp_path / "downloads", ".csv", []) as (file_id, path):
+        path.write_bytes(data)
+    config = ServerConfig(token="token", data_dir=tmp_path)
+    app = create_app(config, routers=[downloads.router])
+    with https_server(app, tmp_path) as (url, cert, _), CloudClient(url, "token", cert) as client:
+        cutting = _CuttingTransport(client._http._transport, limit=1_000_000, cuts=2)
+        client._http._transport, client.retry_backoff = cutting, 0.01
+        file = io.BytesIO()
+        client.download_file(file_id, file)
+    assert file.getvalue() == data
+    assert cutting.ranges == [None, "bytes=1000000-", "bytes=2000000-"]
 
 
 # --------------------------------------------------------------------------
@@ -376,6 +406,37 @@ def test_a_refused_link_ends_without_its_secret(storage, caplog):
     with pytest.raises(OperationError) as invalid:
         links.send_parts(io.BytesIO(data), [bad], nothing, nothing)
     assert "secret" not in f"{failed.value} {invalid.value} {caplog.text}"
+
+
+@pytest.mark.parametrize("reads_all", [True, False])
+def test_a_link_refused_before_all_is_sent(reads_all):
+    """Storage may answer, and close the connection, before it has read the part."""
+    server = socket.create_server(("127.0.0.1", 0))
+    requests = []
+
+    def serve():
+        with contextlib.suppress(OSError):  # until the test closes it
+            while True:
+                connection, _ = server.accept()
+                requests.append(connection.recv(65536))
+                body = b"<Code>ExpiredToken</Code>"
+                head = f"HTTP/1.1 403 Forbidden\r\nContent-Length: {len(body)}\r\n\r\n"
+                connection.sendall(head.encode() + body)
+                connection.settimeout(1)
+                with contextlib.suppress(OSError):
+                    while reads_all and connection.recv(1 << 20):
+                        pass
+                connection.shutdown(socket.SHUT_WR)
+                time.sleep(0.2)
+                connection.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    size = 32 * 1024**2
+    url = f"http://127.0.0.1:{server.getsockname()[1]}/part?sig=secret"
+    part = FilePart(url=url, offset=0, length=size)
+    sent = links.send_parts(io.BytesIO(bytes(size)), [part], nothing, nothing)
+    server.close()
+    assert (sent.refused, len(requests)) == ("403 ExpiredToken", 1)
 
 
 def test_a_session_gets_all_but_the_end(storage, monkeypatch):

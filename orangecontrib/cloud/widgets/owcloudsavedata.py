@@ -43,9 +43,9 @@ from orangecontrib.cloud.widgets.save_targets import (
     FileExists,
     Saved,
     SaveRequest,
+    Saves,
     TooLarge,
     Written,
-    discard,
     local_file,
     name_problem,
     place_problem,
@@ -115,9 +115,9 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         self.data: RemoteTable | None = None
         #: The last save of the input.
         self.saved: Saved | None = None
-        #: The files that may be replaced: those that this widget saved, or that the
-        #: user agreed to replace, and their versions then.
-        self._known: dict[str, str] = {}
+        self._saves = Saves()
+        #: The save that runs, or the last one.
+        self._request: SaveRequest | None = None
         #: New data came while there was no machine, with "Autosave" on.
         self._auto_save_waits = False
 
@@ -283,7 +283,7 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         self.local_path = with_extension(chosen, self.export_request())
         there = local_file(self.local_path) if self.local_path == chosen else None
         if there is not None:  # the dialog asked
-            self._known[self.local_path] = there.version
+            self._saves.known[there.uri] = there.version
         self._show_state()
         return True
 
@@ -304,7 +304,8 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         if self.task is None:
             self.save()
             return
-        self.cancel()
+        if self._request is not None and not self._request.finishing.cancel(self.cancel):
+            return  # too late: the file is about to be there
         self.Information.not_saved()
         self._show_state()
 
@@ -340,13 +341,14 @@ class OWCloudSaveData(OWCloudUploadingWidget):
             target=target,
             provider=provider,
             handle=self.session.handle,
-            known=dict(self._known),
+            saves=self._saves,
             clicked=clicked,
             max_bytes=downloads.CONFIRM_DOWNLOAD_BYTES,
         )
         return self._run(request)
 
     def _run(self, request: SaveRequest) -> bool:
+        self._request = request
         started = self.run_cloud(
             lambda task: save_table(task, request), on_done=partial(self._on_result, request)
         )
@@ -362,7 +364,6 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         self, request: SaveRequest, result: Saved | FileExists | TooLarge | NeedsStorage
     ) -> None:
         if isinstance(result, Saved):
-            self._known[result.file.uri] = result.file.version
             self.saved = result
             self._saved_at = datetime.now()
             if result.warnings:
@@ -397,8 +398,8 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         if not request.clicked:
             self.Warning.not_replaced(file.uri)
         elif self.confirm_replace(file):
-            self._known[file.uri] = file.version
-            self._run_again(replace(request, known=dict(self._known)))
+            self._saves.known[file.uri] = file.version
+            self._run_again(request)
         else:
             self.Information.not_saved()
 
@@ -416,7 +417,9 @@ class OWCloudSaveData(OWCloudUploadingWidget):
     def _discard(self, written: Written) -> None:
         """Delete the file that stays on the machine, unless something else runs."""
         if self.task is None and self.session.is_connected:
-            self.run_cloud(lambda task: discard(task, written), on_done=lambda _: None)
+            self.run_cloud(
+                lambda task: task.delete_file(written.download_id), on_done=lambda _: None
+            )
 
     def on_exception(self, ex: Exception) -> None:
         super().on_exception(ex)

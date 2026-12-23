@@ -4,6 +4,7 @@ computer, what it asks before it replaces a file, and what it never does by itse
 import gzip
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -13,7 +14,10 @@ import test_aws_storage
 from Orange.data import Table
 from orangecanvas.scheme.readwrite import literal_dumps
 
+from orangecontrib.cloud.client.errors import CloudCancelled
+from orangecontrib.cloud.client.providers.aws_saving import S3Save
 from orangecontrib.cloud.gui import downloads
+from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.widgets.owcloudfile import OWCloudFile
 from orangecontrib.cloud.widgets.owcloudsavedata import FORMATS, OWCloudSaveData
 from orangecontrib.cloud.widgets.owcloudupload import OWCloudUpload
@@ -105,7 +109,8 @@ class TestCloudSaveData(test_aws_storage.AwsWidgetTest):
                 assert here == self.objects[second.split("/", 3)[3]]
                 assert here == self.objects[first.split("/", 3)[3]]
                 self.assert_same(self.load(w.saved.file.uri))
-        assert len(self.objects) == 6 + 3 and not self.s3.uploads  # Cloud File uploaded 3
+        files = [name for name in self.objects if not name.endswith(".npz")]
+        assert len(files) == 6 + 3 and not self.s3.uploads  # Cloud File uploaded 3
         assert len(list(folder.iterdir())) == 3  # nothing unfinished
         machine_folder = self.folder / "machine" / "downloads"
         assert not list(machine_folder.iterdir())  # nor on the machine
@@ -198,6 +203,69 @@ class TestCloudSaveData(test_aws_storage.AwsWidgetTest):
         here.save_button.click()
         self.finish(here)
         assert "There is no folder" in str(here.Error.cloud_error)
+
+    def test_cancelled_when_the_machine_has_just_finished(self):
+        """The file that nobody asks for anymore goes, though the job is done."""
+        client = type(self.session.client)
+        wait = client.wait_for_job
+
+        def finished_first(self, job, on_progress=None, should_cancel=None, **options):
+            wait(self, job, on_progress)
+            raise CloudCancelled(ErrorCode.CANCELLED, "The job was cancelled.")
+
+        w = self.saver(file_name="never")
+        with patch.object(client, "wait_for_job", finished_first):
+            w.save_button.click()
+            self.finish(w)
+        assert "uploads/saved/never.tab" not in self.objects
+        assert not list((self.folder / "machine" / "downloads").iterdir())
+
+    def test_too_late_to_cancel(self):
+        """While the storage puts the file at its place, Cancel does nothing, and a save
+        of new data waits and then replaces the file, which is the widget's own."""
+        finishing, finish = threading.Event(), S3Save.finish
+
+        def slowly(save):
+            finishing.set()
+            time.sleep(0.3)
+            finish(save)
+
+        w = self.saver(file_name="mine.tab")
+        with patch.object(S3Save, "finish", slowly):
+            w.save_button.click()
+            self.wait_for(finishing.is_set)
+            w.save_button.click()
+            self.finish(w)
+            assert w.saved is not None and not w.Information.not_saved.is_shown()
+            first = self.objects["uploads/saved/mine.tab"]
+            w.auto_save = True
+            finishing.clear()
+            self.send_signal(w.Inputs.data, self.upload(Table("zoo")), widget=w)
+            self.wait_for(finishing.is_set)
+            self.send_signal(w.Inputs.data, self.upload(Table("iris")), widget=w)
+            self.finish(w)
+        assert not w.asked and not w.Warning.active and not w.Error.active
+        last = self.objects["uploads/saved/mine.tab"]
+        assert last.startswith(b"iris\t") and not first.startswith(b"iris\t")
+
+    def test_files_on_this_computer(self):
+        """The widget knows its own file under each way to write its path (Qt has slashes
+        on Windows too), a link stays a link, and a file keeps who may read it."""
+        folder = Path(self.state)
+        w = self.saver(file_format=1)
+        w.ask_path = lambda start: f"{folder}//mine.csv"
+        w.path_button.click()
+        self.save(w)
+        self.save(w)
+        assert not w.asked and w.saved.file.uri == str(folder / "mine.csv")
+        (folder / "mine.csv").chmod(0o600)
+        (folder / "link.csv").symlink_to(folder / "mine.csv")
+        w = self.saver(destination=2, file_format=1, local_path=str(folder / "link.csv"))
+        (folder / "mine.csv").write_text("old")
+        self.save(w)
+        assert len(w.asked) == 1 and (folder / "link.csv").is_symlink()
+        assert (folder / "mine.csv").stat().st_mode & 0o777 == 0o600
+        self.assert_same(self.load(folder / "mine.csv"))
 
     def test_places(self):
         w = self.saver()

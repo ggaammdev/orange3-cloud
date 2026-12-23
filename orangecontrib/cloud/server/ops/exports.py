@@ -44,7 +44,7 @@ def export_table_operation(ctx: JobContext) -> dict[str, Any]:
         ctx.progress(share, "Writing the file")
 
     suffix = f".{request.format.value}{'.gz' if request.gzip else ''}"
-    with new_file(ctx.params["folder"], suffix) as (file_id, path):
+    with new_file(ctx.params["folder"], suffix, ctx.files) as (file_id, path):
         warnings = write_table(ctx.table("data"), str(path), request, progress)
         size = path.stat().st_size
     return {"download_id": file_id, "size_bytes": size, "warnings": warnings}

@@ -161,7 +161,6 @@ class S3Save(FileSave):
 
     def abort(self) -> None:
         with contextlib.suppress(UploadGoneError):  # finished or aborted already
-            self.storage.call(
-                self.target.region, "abort_multipart_upload", "drop the unfinished save",
-                Bucket=self.target.bucket, Key=self.target.key, UploadId=self.upload_id,
-            )  # fmt: skip
+            # Tried again: parts that stay cost the user something, and S3 doesn't show them.
+            self._call("abort_multipart_upload", "drop the unfinished save",
+                       UploadId=self.upload_id)  # fmt: skip
