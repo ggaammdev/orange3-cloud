@@ -16,9 +16,9 @@ comma-separated text with Orange's three header rows, or Parquet, also gzip-comp
 
 from __future__ import annotations
 
-import csv
 import gzip as gzip_module
 import io
+import re
 import shutil
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -56,6 +56,7 @@ COLUMNS_NAMED = 5
 NANOSECONDS_RANGE = 9.2e9
 DAY = 86400
 
+_NEEDS_QUOTES = re.compile(r'[,\t;|"\r\n]')
 DELIMITERS = {ExportFormat.TAB: "\t", ExportFormat.CSV: ","}
 
 SPARSE = (
@@ -176,7 +177,7 @@ def _columns(table: Any, is_text: bool) -> list[_Column]:
     columns = []
     if is_text and table.has_weights():
         columns = [new(None, table.W.reshape(len(table)))]
-    Y = table.Y.reshape(len(table), -1)
+    Y = table.Y.reshape(len(table), len(domain.class_vars))
     columns += [new(var, Y[:, i]) for i, var in enumerate(domain.class_vars)]
     columns += [new(var, table.metas[:, i]) for i, var in enumerate(domain.metas)]
     return columns + [new(var, table.X[:, i]) for i, var in enumerate(domain.attributes)]
@@ -196,6 +197,12 @@ class _Losses:
         self.spaces: set[str] = set()
         self.infinite: set[str] = set()
         self.years: set[str] = set()
+
+    def check_names(self, column: _Column) -> None:
+        """Look for spaces around a column's name and categories."""
+        names = [column.name, *getattr(column.var, "values", ())]
+        if any(name != name.strip() for name in names):
+            self.spaces.add(column.name)
 
     def check(self, column: _Column, values: pa.Array) -> None:
         """Look for them in some rows of a column."""
@@ -292,13 +299,18 @@ class _Checks:
             raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, DISK_FULL)
 
 
+def _header_cell(text: str) -> str:
+    """``text`` as a CSV value, in quotes also if it has another delimiter than the
+    file's: readers find the delimiter by looking at the first row."""
+    return '"' + text.replace('"', '""') + '"' if _NEEDS_QUOTES.search(text) else text
+
+
 def _text_header(table: Any, request: ExportRequest, weights: bool) -> tuple[bytes, list[str]]:
     """The header row or rows, and warnings about them."""
     rows, not_listed = header_rows(table.domain, weights)
-    text = io.StringIO()
-    writer = csv.writer(text, delimiter=DELIMITERS[request.format], lineterminator="\n")
-    writer.writerows(rows if request.type_annotations else rows[:1])
-    header = text.getvalue().encode("utf-8", "replace")
+    rows = rows if request.type_annotations else rows[:1]
+    lines = [DELIMITERS[request.format].join(map(_header_cell, row)) + "\n" for row in rows]
+    header = "".join(lines).encode("utf-8", "replace")
     if not request.type_annotations:
         return header, []
     if len(header) >= CSV_INFER_BYTES:
@@ -322,6 +334,8 @@ def _write_text(table: Any, path: str, request: ExportRequest, checks: _Checks) 
     header, warnings = _text_header(table, request, weights)
     null_values = NULL_VALUES + (ORANGE_NULL_VALUES if request.type_annotations else [])
     losses = _Losses(null_values, is_text=True)
+    for column in columns:
+        losses.check_names(column)
     options = pv.WriteOptions(include_header=False, delimiter=DELIMITERS[request.format])
     rows = _part_rows(len(columns), TEXT_PART_BYTES, TEXT_PART_ROWS)
     names = [str(i) for i in range(len(columns))]

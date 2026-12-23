@@ -1,6 +1,6 @@
 """Reading one CSV file of a load (:mod:`.loader`) in batches.
 
-The delimiter (comma, tab, semicolon or ``|``) comes from the first line.
+The delimiter (comma, tab, semicolon or ``|``) comes from the first row.
 A file may start with Orange's three header rows (:mod:`.orange_header`), or
 have no header row at all when its first line holds only numbers; then its
 columns are named ``Feature 1``, ``Feature 2``, ... as in Orange. The types
@@ -54,6 +54,12 @@ NULL_VALUES = [
     "1.#IND", "1.#QNAN", "N/A", "NA", "NULL", "NaN", "n/a", "nan", "null",
 ]  # fmt: skip
 
+#: The characters that can separate the columns.
+_DELIMITERS = (",", "\t", ";", "|")
+#: A value in quotes, which may hold delimiters and line breaks.
+_QUOTED = re.compile(r'(?:^|(?<=[,\t;|\r\n]))"(?:[^"]|"")*"')
+_LINE_END = re.compile(r"\r\n|\r|\n")
+
 _CSV_COLUMN_ERROR = re.compile(r"In CSV column #(\d+): CSV conversion error")
 
 
@@ -69,6 +75,12 @@ class ReadAsText(Exception):  # noqa: N818 - a signal to the loader, not an erro
 def _lines(head: bytes) -> int:
     """Lines started in ``head``, also with old Mac line ends (``\\r``)."""
     return max(head.count(b"\n"), head.count(b"\r"))
+
+
+def _count_delimiters(text: str) -> dict[str, int]:
+    """How often the first row has each of the delimiters, outside of quotes."""
+    line = _LINE_END.split(_QUOTED.sub("", text), maxsplit=1)[0]
+    return {delimiter: line.count(delimiter) for delimiter in _DELIMITERS}
 
 
 def _generated_names(line: str, delimiter: str) -> list[str] | None:
@@ -125,11 +137,11 @@ class CsvFile:
     # The start of the file
 
     def sniff(self) -> None:
-        """The delimiter, from the first line; also reads Orange's header
+        """The delimiter, from the first row; also reads Orange's header
         rows into ``self.header`` if the file starts with them."""
         text = self._head()
-        line = text.splitlines()[0] if text else ""
-        counts = {d: line.count(d) for d in (",", "\t", ";", "|")}
+        line = _LINE_END.split(text, maxsplit=1)[0]
+        counts = _count_delimiters(text)
         best = max(counts, key=counts.get)
         self.delimiter = best if counts[best] else ","
         if counts["\t"] and base_name(self.location).endswith((".tab", ".tsv")):

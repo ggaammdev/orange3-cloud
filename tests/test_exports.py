@@ -164,26 +164,51 @@ def test_many_rows_in_parts(tmp_path, monkeypatch):
 
 
 def test_one_column_keeps_its_missing_values(tmp_path):
-    table = Table.from_numpy(Domain([ContinuousVariable("x")]), [[1.5], [NAN], [NAN], [2.5]])
+    """Also with a name that a reader could take for two columns."""
+    table = Table.from_numpy(Domain([ContinuousVariable("x|y")]), [[1.5], [NAN], [NAN], [2.5]])
     for format in ExportFormat:
         path = tmp_path / f"one.{format.value}"
         write(table, path, format, False)
         np.testing.assert_array_equal(load_table(str(path)).table.X, table.X)
 
 
+@pytest.mark.parametrize("format", ExportFormat)
+def test_no_rows_and_names_with_line_breaks(tmp_path, format):
+    """A table without rows can be saved, and the delimiter is found after a name that
+    has a line break or other delimiters in it."""
+    table = full_table()
+    names = {"class": "two\nlines, and more", "text": "a;b;c;d|e"}
+    domain = Domain(
+        table.domain.attributes,
+        table.domain.class_var.renamed(names["class"]),
+        [v.renamed(names.get(v.name, v.name)) for v in table.domain.metas],
+    )
+    for rows in (0, 4):
+        some = table.transform(domain)[:rows]
+        path = tmp_path / f"{rows}.{format.value}"
+        write(some, path, format, False)
+        loaded = load_table(str(path)).table
+        assert len(loaded) == rows
+        if rows:
+            assert_same(loaded, some)
+        else:
+            assert [v.name for v in loaded.domain.metas] == [v.name for v in domain.metas]
+
+
 def test_what_a_format_loses_is_said(tmp_path):
     domain = Domain(
-        [ContinuousVariable("inf"), DiscreteVariable("d", ("NA", "x"))], None,
+        [ContinuousVariable("inf"), DiscreteVariable("d", ("NA", "x"))],
+        DiscreteVariable("never", ("a", " b")),
         [StringVariable("text"), StringVariable("fine")],
     )  # fmt: skip
     metas = np.array([[" spaces ", "a"], ["?", "b"]], dtype=object)
-    table = Table.from_numpy(domain, [[1.0, 0], [2.0, 1]], metas=metas)
+    table = Table.from_numpy(domain, [[1.0, 0], [2.0, 1]], [0, 0], metas)
     with table.unlocked():
         table.X[0, 0] = np.inf
     warnings = write(table, tmp_path / "t.csv", ExportFormat.CSV, False)
     assert len(warnings) == 3
     assert "“NA” in 'd'" in warnings[0] and "“?” in 'text'" in warnings[0]
-    assert "'text'" in warnings[1] and "'fine'" not in "".join(warnings)
+    assert "'never', 'text'" in warnings[1] and "'fine'" not in "".join(warnings)
     assert "'inf'" in warnings[2]
     # Parquet has a sign of its own for missing values.
     assert write(table, tmp_path / "t.parquet", ExportFormat.PARQUET, False) == [warnings[2]]
