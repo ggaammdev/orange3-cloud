@@ -93,6 +93,7 @@ CLOUD_VERSIONS = {
     "Pivot Table": "Cloud Pivot Table",
     "Aggregate Columns": "Cloud Aggregate Columns",
     "Split": "Cloud Split",
+    "Impute": "Cloud Impute",
     "Melt": "Cloud Melt",
     "Transpose": "Cloud Transpose",
     "Datasets": "Cloud Upload",
@@ -167,6 +168,7 @@ def test_doc_points_to_cloud_widgets():
         AS_CATEGORICAL_MESSAGE,
         CREATE_CLASS_MESSAGE,
         DISCRETIZED_MESSAGE,
+        IMPUTED_MESSAGE,
         NO_VALUES_MESSAGE,
         SPLIT_MESSAGE,
     )
@@ -179,6 +181,7 @@ def test_doc_points_to_cloud_widgets():
         owclouddiscretize,
         owclouddownload,
         owcloudgroupby,
+        owcloudimpute,
         owcloudmelt,
         owcloudmergedata,
         owcloudpivottable,
@@ -209,6 +212,7 @@ def test_doc_points_to_cloud_widgets():
             owcloudunique,
             owcloudgroupby,
             owcloudpivottable,
+            owcloudimpute,
             owcloudmelt,
             owcloudtranspose,
             owcloudaggregatecolumns,
@@ -222,6 +226,7 @@ def test_doc_points_to_cloud_widgets():
     for orange, cloud in CLOUD_VERSIONS.items():
         assert cloud in entries[orange] and cloud in widgets, orange
     assert "Cloud Discretize" in DISCRETIZED_MESSAGE
+    assert "Cloud Impute" in IMPUTED_MESSAGE
     assert "Cloud Purge Domain" in NO_VALUES_MESSAGE
     assert "Cloud Categories" in AS_CATEGORICAL_MESSAGE
     assert "Cloud Create Class" in CREATE_CLASS_MESSAGE

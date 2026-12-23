@@ -36,6 +36,8 @@ _GROUP_BY = "Orange.widgets.data.owgroupby"
 _PIVOT = "Orange.widgets.data.owpivot"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
+_IMPUTE = "Orange.widgets.data.owimpute"
+_IMPUTERS = "Orange.preprocess.impute"
 _MELT = "Orange.widgets.data.owmelt"
 _TRANSPOSE = "Orange.widgets.data.owtranspose"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
@@ -143,6 +145,16 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_SPLIT}:OWSplit._get_compute_value": "03f02f277173d03d",
         f"{_SPLIT}:OWSplit._get_new_columns": "6e6fa4525b9bb955",
     },
+    "protocol/recipes/impute.py: ImputeColumns, RandomValues and their functions": {
+        f"{_IMPUTE}:Method": "7aa692ac05aa4224",
+        f"{_IMPUTE}:var_key": "c22327bdde18d4f5",
+        f"{_IMPUTE}:OWImpute.commit": "0b09bad03e5a0214",
+        f"{_IMPUTERS}:Model": "6737c22234187104",
+        f"{_IMPUTERS}:ReplaceUnknownsModel": "c1bf044701775d6f",
+        f"{_IMPUTERS}:FixedValueByType": "e26c206e96d66005",
+        f"{_IMPUTERS}:Random": "1e35420c8e7218b3",
+        f"{_IMPUTERS}:ReplaceUnknownsRandom": "42f82f89d0e97662",
+    },
     "protocol/recipes/reshape.py: Melt": {
         f"{_MELT}:OWMelt._reshape_to_long": "2ab92439df438c0f",
         f"{_MELT}:OWMelt._get_useful_vars": "e60154f5a0b0f909",
@@ -201,6 +213,9 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudtranspose.py: OWCloudTranspose": {
         f"{_TRANSPOSE}:OWTranspose": "ce5995e192a70693",
+    },
+    "widgets/owcloudimpute.py: OWCloudImpute": {
+        f"{_IMPUTE}:OWImpute": "29986d043fa10140",
     },
     "widgets/owclouddiscretize.py: OWCloudDiscretize": {
         f"{_DISCRETIZE}:OWDiscretize": "593f564d5874458a",

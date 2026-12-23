@@ -16,6 +16,8 @@ them:
   selection in a Cloud viewer, with ``RowsAt``, a filter of rows by position;
 * :mod:`.concatenate`: ``Concatenate``, the rows of several tables (Cloud
   Concatenate);
+* :mod:`.impute`: ``ImputeColumns``, a method for each column's missing values
+  (Cloud Impute);
 * :mod:`.sampling`: ``Sample`` and ``ShuffledValues``, random rows and shuffled
   values with a seed (Cloud Data Sampler, Cloud Randomize);
 * :mod:`.unique`: ``UniqueRows``, one row of each group of equal rows (Cloud
@@ -37,6 +39,8 @@ them:
   (Cloud Select by Data Index);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
+* :mod:`.learned`: ``LearnedFormula``, the formula of a column whose values come
+  from something large that was learned from the data, which stays on the machine;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which
   ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share;
 * :mod:`.groups`: ``Groups``, the rows of each group and functions of their
@@ -46,7 +50,9 @@ them:
 A recipe's result must depend only on the recipe and on its tables: the machine
 may drop a derived table to make room, and fits the recipe again when a widget
 needs the table. So a recipe that draws random numbers holds their seed, and one
-that makes new rows gives them the IDs of ``new_row_ids``.
+that makes new rows gives them the IDs of ``new_row_ids``. If it can't promise the
+same result, as with a learner of the user's, it has ``repeatable = False``, and the
+machine keeps the table.
 
 A recipe may also have:
 
@@ -60,6 +66,10 @@ A recipe may also have:
 * ``progress_text``, for one that works through the columns, or in
   other parts: a message with ``{column}`` and ``{columns}``. It is then called with
   a second argument, ``progress(i, n)``, to call before each of them;
+* ``parallel_parts(data)``, for one that can work on several parts at once: how many,
+  and the memory that each needs. It is then called with ``at_once``, as many as the
+  machine has cores and memory for, and with ``workers``, which runs a function for a
+  part in a process of its own that ends when the job is cancelled;
 * ``new_columns = True``, if its result's columns aren't those of the table, also
   where they have the same names: ``preprocessed()`` then doesn't give them the
   colors and labels that the columns got on the user's computer;

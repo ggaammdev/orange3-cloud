@@ -29,7 +29,6 @@ This page covers every widget that Orange 3.41 has. It was checked on a 3,000-ro
 These steps learn their settings (means, cut points, components) from the data. Build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess, which fits it on all rows.
 
 - **Preprocess**: build the recipe without data connected to Preprocess, and connect its Preprocessor output to Cloud Preprocess. With a cloud table connected, its Preprocessed Data is refused, and a step that counts values (Discretize, Impute, Select Relevant Features with a counting score) stops Preprocess with the error above. It then doesn't send the changed recipe either, so Cloud Preprocess would keep the previous one. The add-on can't change this: Orange's Preprocess sends its recipe only after applying it to its data, and letting that through would let Rank, Discretize and Purge Domain choose columns from the empty row without an error.
-- **Impute**: gives local data. Use Impute in Cloud Preprocess.
 
 ## Show nothing on cloud data: use a Cloud widget
 
@@ -88,6 +87,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Select by Data Index**: compares the empty rows of its inputs and gives local data. Use Cloud Select by Data Index.
 - **Group by**: aggregates the empty row and gives local data. Use Cloud Group By, which has Group by's options and aggregates all rows.
 - **Pivot Table**: shows and gives nothing, because all values are missing in the empty row. Use Cloud Pivot Table, which has Pivot Table's options and selects cells as Orange's does.
+- **Impute**: learns from the empty row and gives it as local data, or "Imputation failed". Use Cloud Impute, which has Impute's methods, for all columns and for single ones, and learns from all rows.
 - **Melt**: melts the empty row and gives local data without rows. Use Cloud Melt, which has Melt's options and melts all rows.
 - **Transpose**: turns the empty row into the only column of a local table. Use Cloud Transpose, which has Transpose's options and turns all rows, up to 20,000 of them.
 - **Create Instance**: gives local data.

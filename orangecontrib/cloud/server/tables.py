@@ -25,12 +25,13 @@ from fastapi.responses import Response
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.machine import DeleteResponse
-from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.protocol.pickles import dumps, dumps_light
 from orangecontrib.cloud.protocol.recipes.selection import row_order
 from orangecontrib.cloud.protocol.tables import (
     DEFAULT_PAGE_ROWS,
     MAX_PAGE_ROWS,
     ColumnSpec,
+    DomainParams,
     RowsParams,
     TableCreateRequest,
     TableFormat,
@@ -56,6 +57,7 @@ from orangecontrib.cloud.server.worker import (
     LoadedFrom,
     OperationError,
     operation,
+    pickled_size,
     worker_store,
 )
 
@@ -105,9 +107,18 @@ def load_table_operation(ctx: JobContext) -> dict[str, Any]:
 # --------------------------------------------------------------------------
 
 
-def _domain_pickle(table_id: str) -> bytes | None:
+#: A larger ``Domain`` goes without what its columns' formulas learned from the data,
+#: also if the request wants it: Cloud Impute's can hold a large model for each column.
+MAX_LEARNED_BYTES = 100 * 1024**2
+
+
+def _domain_pickle(table_id: str, complete: bool) -> bytes | None:
     with worker_store().reading(table_id) as table:
-        return None if table is None else dumps(table.domain)
+        if table is None:
+            return None
+        if complete and pickled_size(table.domain) <= MAX_LEARNED_BYTES:
+            return dumps(table.domain)
+        return dumps_light(table.domain)
 
 
 #: Sort orders kept in the worker, so paging through a sorted table doesn't
@@ -149,7 +160,7 @@ def _rows_pickle(
             if sort not in [v.name for v in domain.variables + domain.metas]:
                 return f"The table has no column '{sort}'."
             page = table[_sort_order(table_id, table, sort, descending)[start:stop]]
-        return dumps(page)
+        return dumps_light(page)
 
 
 # --------------------------------------------------------------------------
@@ -305,11 +316,13 @@ def _pickle_response(data: bytes | None, table_id: str) -> Response:
 
 
 @router.get("/tables/{table_id}/domain")
-async def table_domain(table_id: str, request: Request) -> Response:
+async def table_domain(
+    table_id: str, request: Request, params: Annotated[DomainParams, Query()]
+) -> Response:
     """A table's Orange ``Domain``, pickled."""
     manager = get_jobs(request)
     manager.table_info(table_id)
-    data = await run_in_threadpool(manager.run_on_worker, _domain_pickle, table_id)
+    data = await run_in_threadpool(manager.run_on_worker, _domain_pickle, table_id, params.complete)
     return _pickle_response(data, table_id)
 
 

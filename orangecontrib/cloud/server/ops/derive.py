@@ -74,6 +74,7 @@ table too.
 
 from __future__ import annotations
 
+import functools
 import re
 import threading
 from collections.abc import Callable, Iterator
@@ -91,6 +92,8 @@ from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, Tables
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.expressions import RANDOM_NAMES
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
+from orangecontrib.cloud.server.ops.parts import RecipeParts, parallel_plan
+from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation, worker_store
 
@@ -99,6 +102,7 @@ __all__ = [
     "AS_CATEGORICAL_MESSAGE",
     "CREATE_CLASS_MESSAGE",
     "DISCRETIZED_MESSAGE",
+    "IMPUTED_MESSAGE",
     "LEARNED_MESSAGE",
     "NO_VALUES_MESSAGE",
     "SPLIT_MESSAGE",
@@ -154,12 +158,19 @@ REPEATABLE_RECIPES = frozenset({
     "Orange.preprocess.preprocess.Scale",
     "Orange.preprocess.remove.Remove",
 })  # fmt: skip
-#: The add-on's own recipes: all are repeatable, see the package.
+#: The add-on's own recipes: all are repeatable unless they say so, see the package.
 _OWN_RECIPES = "orangecontrib.cloud.protocol.recipes."
+
+#: The formulas of imputed columns: Orange's, and the add-on's around them.
+_IMPUTED = ("Orange.preprocess.impute.", f"{_OWN_RECIPES}learned.")
 
 LEARNED_MESSAGE = (
     "'{name}' was made by a step that learns its settings from the data. "
     "On cloud data, use Cloud Preprocess for this step."
+)
+IMPUTED_MESSAGE = (
+    "The missing values of '{name}' were filled in by a step that learns from the data. "
+    "On cloud data, use Cloud Impute for this step."
 )
 UNSUPPORTED_MESSAGE = "'{name}' was made by a step that isn't supported on cloud data ({kind})."
 CREATE_CLASS_MESSAGE = (
@@ -238,9 +249,11 @@ def _not_allowed(var: Any, compute_value: Any) -> OperationError:
         return _refuse(CREATE_CLASS_MESSAGE.format(name=var.name))
     if kind.startswith(f"{_SPLIT}."):
         return _refuse(SPLIT_MESSAGE.format(name=var.name))
+    if kind.startswith(_IMPUTED):
+        return _refuse(IMPUTED_MESSAGE.format(name=var.name))
     if kind.startswith("Orange.") and not kind.startswith("Orange.widgets."):
         # Orange's own transformations that aren't allowed hold numbers from
-        # data (normalizing, imputing, discretizing, projections, models).
+        # data (normalizing, projections, models).
         return _refuse(LEARNED_MESSAGE.format(name=var.name))
     return _refuse(UNSUPPORTED_MESSAGE.format(name=var.name, kind=kind.rpartition(".")[2]))
 
@@ -331,7 +344,9 @@ def _repeatable_recipe(recipe: Any) -> bool:
         name = _class_name(recipe.method)
     if name == "Orange.preprocess.preprocess.Randomize":
         return recipe.rand_seed is not None
-    return name in REPEATABLE_RECIPES or name.startswith(_OWN_RECIPES)
+    if name.startswith(_OWN_RECIPES):
+        return getattr(recipe, "repeatable", True)
+    return name in REPEATABLE_RECIPES
 
 
 def repeatable(steps: list[tuple[str, Any]], domain: Any) -> bool:
@@ -428,16 +443,26 @@ def check_fit_memory(table: Any, recipe: Any, budget: int, needed: int | None = 
 def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int]) -> Any:
     """``recipe`` fitted on all rows of ``table``, with Orange's own code.
     A recipe with a ``progress_text`` reports each column and can be cancelled
-    between them; ``done`` is (this step, number of steps)."""
+    between them, and one with ``parallel_parts`` works on as many at a time as the
+    machine has cores and memory for, in processes that end with a cancelled job;
+    ``done`` is (this step, number of steps)."""
     prepare_bytes = getattr(recipe, "prepare_bytes", None)
     if prepare_bytes is not None:  # it computes a lot to find out how much it needs
         needed = prepare_bytes(table)
         check_fit_memory(table, recipe, make_room(ctx, needed), needed)
     needed = fit_memory(table, recipe)
-    check_fit_memory(table, recipe, make_room(ctx, needed), needed)
+    budget = make_room(ctx, needed)
+    check_fit_memory(table, recipe, budget, needed)
+    options: dict[str, Any] = {}
+    if hasattr(recipe, "parallel_parts"):
+        parts, part_bytes = recipe.parallel_parts(table)
+        parallel, n_jobs = parallel_plan(parts, worker_threads(), part_bytes, budget)
+        options["at_once"] = parallel
+        if ctx is not None and RecipeParts.available():
+            options["workers"] = functools.partial(RecipeParts, ctx, n_jobs)
     progress_text = getattr(recipe, "progress_text", None)
     if ctx is None or progress_text is None:
-        return recipe(table)
+        return recipe(table, **options)
     step, steps = done
 
     def progress(column: int, columns: int) -> None:
@@ -445,7 +470,7 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
         message = progress_text.format(column=column + 1, columns=columns)
         ctx.progress((step + column / columns) / steps, message)
 
-    return recipe(table, progress=progress)
+    return recipe(table, progress=progress, **options)
 
 
 def _transform_memory(table: Any, domain: Any) -> int:

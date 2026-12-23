@@ -36,6 +36,9 @@ One part always runs.
 of scikit-learn learners whose default is one core or all cores), and BLAS
 and OpenMP are limited the same way (OpenMP to one thread in processes), so
 the parts don't oversubscribe the CPUs.
+
+:class:`RecipeParts` runs the parts of a step's recipe in such processes too: Cloud
+Impute's models.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ import asyncio
 import functools
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,6 +68,7 @@ __all__ = [
     "MAX_PARALLEL_GIL_BOUND",
     "MIN_PART_MEMORY_FACTOR",
     "Part",
+    "RecipeParts",
     "Run",
     "Schedule",
     "gil_bound",
@@ -206,16 +211,51 @@ def run_part(job_id: str, fold: int, learner_i: int, n_jobs: int) -> str:
     return DONE
 
 
-def _part_in_child(run: Run, args: tuple[int, int, int]) -> Part:
-    """:func:`_fit_predict` in a forked process (one OpenMP thread)."""
+class RecipeParts:
+    """Runs ``work(i)`` for the parts of a recipe in processes of their own, each with
+    ``n_jobs`` cores, which end at once when the job is cancelled. Only on Linux and in
+    a Dask worker: elsewhere :meth:`available` is false."""
+
+    def __init__(self, ctx: JobContext, n_jobs: int, work: Callable[[int], Any]):
+        self.ctx = ctx
+        _trim_memory()  # so that the zygote doesn't keep freed memory
+        self.forked = ForkedParts(functools.partial(_with_cores, work, n_jobs))
+        self.forked.start()
+
+    @staticmethod
+    def available() -> bool:
+        """Whether parts can run in processes here."""
+        return current_worker() is not None and forked.available()
+
+    def run(self, i: int) -> Any:
+        """``work(i)`` in a process. Called from several threads."""
+        try:
+            return self.forked.run(str(i), i, lambda: self.ctx.cancelled)
+        except PartStopped:
+            self.ctx.check_cancelled()  # raises JobCancelled
+            raise
+        except PartCrashed as exc:
+            raise OperationError(ErrorCode.WORKER_CRASHED, str(exc)) from exc
+
+    def close(self) -> None:
+        """Stop the parts that still run."""
+        self.forked.close()
+
+
+def _with_cores(work: Callable[[Any], Any], n_jobs: int, args: Any) -> Any:
+    """``work(args)`` in a forked process: with one OpenMP thread, see :mod:`..forked`."""
     from threadpoolctl import threadpool_limits
 
-    fold, learner_i, n_jobs = args
     with (
         threadpool_limits(limits=1, user_api="openmp"),
         threadpool_limits(limits=n_jobs, user_api="blas"),
     ):
-        return _fit_predict(run, fold, learner_i, n_jobs)
+        return work(args)
+
+
+def _part_in_child(run: Run, args: tuple[int, int, int]) -> Part:
+    """:func:`_fit_predict` in a forked process."""
+    return _with_cores(lambda part: _fit_predict(run, *part), args[2], args)
 
 
 def _trim_memory() -> None:

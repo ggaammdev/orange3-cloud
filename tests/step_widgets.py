@@ -84,9 +84,8 @@ class StepWidgetTest(CloudTableTest):
         contexts = settings.pop("context_settings", [])  # Orange's own class
         # Plain values: no security warning.
         settings = readwrite.literal_loads(readwrite.literal_dumps(settings))
-        for context in contexts:  # sets, which are in Melt's, are as safe
-            values = vars(context).items()
-            readwrite.literal_dumps({k: [*v] if isinstance(v, set) else v for k, v in values})
+        for context in contexts:  # pickled by Orange: also sets, and the same value twice
+            assert readwrite.literal_loads(repr(vars(context))) == vars(context)
         if contexts:
             settings["context_settings"] = contexts
         return self.run_widget(type(w), data, more, **settings)

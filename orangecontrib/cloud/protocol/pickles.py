@@ -1,5 +1,6 @@
 """Pickles between the add-on and the machine: :func:`dumps` and :func:`loads`,
 and :func:`dump` and :func:`load` for files; :func:`digest` names a payload.
+:func:`dumps_light` leaves out what the columns' formulas learned from the data.
 
 Both sides use them for every pickle, never plain ``pickle``. Their
 :class:`Pickler` handles Orange objects that plain ``pickle`` can't, and the
@@ -34,6 +35,8 @@ __all__ = [
     "digest",
     "dump",
     "dumps",
+    "dumps_light",
+    "is_light",
     "load",
     "loads",
     "stable_digest",
@@ -272,6 +275,44 @@ class Pickler(pickle.Pickler):
         return _enum_member, (cls.__module__, path, member.name)
 
 
+#: An object whose class has this attribute, such as the formula of an imputed
+#: column, can be much larger than the column: it holds a model, or all different
+#: values. The attribute names the one that holds this, which :func:`dumps_light`
+#: leaves out. The machine sends a table's columns and rows to the user's computer that
+#: way, where only it computes with them.
+LEARNED = "learned_attribute"
+
+
+class _LightPickler(Pickler):
+    """Pickles ``None`` for what objects learned from the data (:data:`LEARNED`)."""
+
+    def reducer_override(self, obj: Any) -> Any:
+        name = getattr(type(obj), LEARNED, None)
+        if name is None:
+            return super().reducer_override(obj)
+        func, args, state, *rest = obj.__reduce_ex__(PICKLE_PROTOCOL)
+        return func, args, {**state, name: None}, *rest
+
+
+class _LightFinder(Pickler):
+    """Notes in ``found`` whether an object has lost what it learned."""
+
+    found = False
+
+    def reducer_override(self, obj: Any) -> Any:
+        name = getattr(type(obj), LEARNED, None)
+        self.found |= name is not None and getattr(obj, name) is None
+        return super().reducer_override(obj)
+
+
+def is_light(obj: Any) -> bool:
+    """Whether ``obj``, for example a domain, came out of a pickle of
+    :func:`dumps_light` that left something out."""
+    finder = _LightFinder(io.BytesIO(), protocol=PICKLE_PROTOCOL)
+    finder.dump(obj)
+    return finder.found
+
+
 #: ``refs`` of :func:`dumps` and :func:`loads`: named sequences of objects
 #: that both sides already have, e.g. the columns of a job's input table.
 Refs = Mapping[str, Sequence[Any]]
@@ -356,6 +397,14 @@ def dumps(obj: Any, refs: Refs | None = None) -> bytes:
     """Pickle a payload as :func:`dump` does, into bytes."""
     buffer = io.BytesIO()
     dump(obj, buffer, refs)
+    return buffer.getvalue()
+
+
+def dumps_light(obj: Any) -> bytes:
+    """Pickle a payload without what formulas learned from the data
+    (:data:`LEARNED`), for a side that doesn't compute with them."""
+    buffer = io.BytesIO()
+    _LightPickler(buffer, protocol=PICKLE_PROTOCOL).dump(obj)
     return buffer.getvalue()
 
 

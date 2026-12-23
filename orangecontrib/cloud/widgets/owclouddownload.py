@@ -32,11 +32,16 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangecontrib.cloud.client.errors import CloudCancelled, CloudError
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.estimate import format_bytes
-from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import (
+    RemoteTable,
+    is_cloud_table,
+    keep_attributes,
+    resolve,
+)
 from orangecontrib.cloud.gui import downloads
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.protocol.pickles import stable_digest
+from orangecontrib.cloud.protocol.pickles import is_light, stable_digest
 from orangecontrib.cloud.protocol.table_file import read_table
 from orangecontrib.cloud.protocol.tables import TableInfo
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
@@ -236,7 +241,8 @@ class OWCloudDownload(OWCloudBaseWidget):
         if info.memory_bytes > limit:
             return _Measured(info)
         task.send_partial(info)
-        domain = _checked_domain(data.domain, task.client.table_domain(table_id))
+        on_machine = task.client.table_domain(table_id, complete=is_light(data.domain))
+        domain = _checked_domain(data.domain, on_machine)
         table = _download(task, table_id, domain)
         table.name = data.ref.name
         table.attributes = dict(data.attributes)
@@ -296,7 +302,9 @@ class OWCloudDownload(OWCloudBaseWidget):
 
 
 def _checked_domain(domain: Domain, on_machine: Domain) -> Domain:
-    """The input's columns, or the machine's if its values belong to others."""
+    """The input's columns, or the machine's if its values belong to others, or if
+    the input's don't have what their formulas learned (Cloud Impute's), so that
+    models trained on the downloaded table work on other data."""
 
     def described(d: Domain) -> list[tuple]:
         parts = (d.attributes, d.class_vars, d.metas)
@@ -305,7 +313,10 @@ def _checked_domain(domain: Domain, on_machine: Domain) -> Domain:
         ]
 
     if described(domain) == described(on_machine):
-        return domain
+        if not is_light(domain):
+            return domain
+        keep_attributes(on_machine, domain)
+        return on_machine
     log.warning("The machine's table has other columns than its input; using the machine's")
     return on_machine
 

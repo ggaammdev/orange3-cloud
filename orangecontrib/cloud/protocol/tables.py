@@ -20,6 +20,7 @@ __all__ = [
     "ColumnSpec",
     "ColumnType",
     "DeriveRequest",
+    "DomainParams",
     "Region",
     "RowsParams",
     "StatsKind",
@@ -235,6 +236,15 @@ MAX_PAGE_ROWS = 100_000
 
 #: Rows that ``GET /v1/tables/{id}/rows`` returns when ``stop`` isn't given.
 DEFAULT_PAGE_ROWS = 1000
+
+
+class DomainParams(BaseModel):
+    """Query parameters of ``GET /v1/tables/{id}/domain``."""
+
+    #: With what the columns' formulas learned from the data (a model that fills in
+    #: missing values, ...), to compute the columns from other data. Up to 100 MB:
+    #: larger ones never leave the machine this way.
+    complete: bool = False
 
 
 class RowsParams(BaseModel):

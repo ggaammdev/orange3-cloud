@@ -22,7 +22,7 @@
 <p>Cloud File's output is a cloud table: Orange sees its columns and one placeholder row in which every value is missing, and the rows stay on the machine.</p>
 <ul>
 <li>Orange's widgets that <b>change data</b>, such as Select Columns, Select Rows, Feature Constructor and Continuize, record their steps, and the machine replays them on all rows.</li>
-<li>Steps that <b>learn from the data</b> (normalizing, imputing, PCA, ...) go through <a href="cloud-preprocess.html">Cloud Preprocess</a>.</li>
+<li>Steps that <b>learn from the data</b> (normalizing, PCA, ...) go through <a href="cloud-preprocess.html">Cloud Preprocess</a>, and missing values are filled in with <a href="cloud-impute.html">Cloud Impute</a>, instead of Orange's Preprocess and Impute.</li>
 <li>Feature scores and selection by score go through <a href="cloud-rank.html">Cloud Rank</a>, discretizing through <a href="cloud-discretize.html">Cloud Discretize</a>, and removing unused values and constant columns through <a href="cloud-purge-domain.html">Cloud Purge Domain</a>. Orange's own Rank, Discretize and Purge Domain see only the placeholder row: they stop with an error that names the Cloud widget to use, or give the wrong columns.</li>
 <li>Edit Domain's "As categorical" and "Merge infrequent" go through <a href="cloud-categories.html">Cloud Categories</a>, and Create Class through <a href="cloud-create-class.html">Cloud Create Class</a>: on a cloud table, Orange's own versions see only the placeholder row.</li>
 <li>The rows of several cloud tables are put together with <a href="cloud-concatenate.html">Cloud Concatenate</a>: Orange's Concatenate gets only their placeholder rows.</li>
@@ -63,6 +63,7 @@
 <li><a href="cloud-box-plot.html">Cloud Box Plot</a></li>
 <li><a href="cloud-scatter-plot.html">Cloud Scatter Plot</a></li>
 <li><a href="cloud-preprocess.html">Cloud Preprocess</a></li>
+<li><a href="cloud-impute.html">Cloud Impute</a></li>
 <li><a href="cloud-rank.html">Cloud Rank</a></li>
 <li><a href="cloud-discretize.html">Cloud Discretize</a></li>
 <li><a href="cloud-purge-domain.html">Cloud Purge Domain</a></li>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Impute</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Impute</h1>
+<p class="summary">Fills in the missing values of a cloud table, with a method for each column, as Orange's Impute does. What it fills in is learned from all rows, on the machine.</p>
+<p><img src="images/cloud-impute.png" alt="Cloud Impute with a default method and methods of single columns"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+<li><b>Learner</b>: the learner for the model-based method (optional)</li>
+</ul>
+<h2>Outputs</h2>
+<ul><li><b>Data</b>: the cloud table without the missing values</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>It works like Orange's Impute, with the same methods and results. Choose the <b>Default Method</b> for all features and targets. For another method for some columns, select them in the list and choose it next to the list. <b>Restore All to Default</b> removes the columns' own methods. Meta columns, and so texts, stay as they are.</p>
+<ul>
+<li><b>Don't impute</b>: leaves the missing values.</li>
+<li><b>Average/Most frequent</b>: the mean of a numeric or time column, the most frequent value of a categorical one.</li>
+<li><b>As a distinct value</b>: a new category "N/A" in a categorical column. A numeric column gets the mean, and a new column with "_def" in its name says whether the value was there.</li>
+<li><b>Model-based imputer</b>: predicts the missing values of a column from the other ones, with a model for each column. It is a simple tree, or the learner that you connect: that also makes this the default method.</li>
+<li><b>Random values</b>: draws from the values of the column, each as often as it occurs there.</li>
+<li><b>Remove instances with unknown values</b>: removes the rows in which the column is missing. The methods of the other columns still learn from all rows.</li>
+<li><b>Fixed values</b>: the number and the time that you enter, or, for a single column, a value of its own. As a default method, it leaves categorical columns as they are.</li>
+</ul>
+<p>The columns take what was learned with them, as in Orange. A model that you train with Cloud Learner on the result fills in the missing values of other data, for example in Cloud Predictions, with the averages, models or random values from this table.</p>
+<p><b>Leave the target</b> if you want to use the model on other tables: choose <i>Don't impute</i> for it. An imputed target is a new column, and Orange's models then refuse data with the original one. This is so also if no value of it is missing, and in Orange's Impute.</p>
+<h2>Time and memory</h2>
+<p>Most methods take about a second for 1,000,000 rows. The model-based one trains a model for each column that has the method, also where nothing is missing. The machine trains several at once, as many as it has cores and memory for, and shows how many are done. With 8 cores, the simple tree took half a minute for one column and a minute and a half for 11. To save time, choose this method only for the columns that need it.</p>
+<p>The models stay on the machine. <a href="cloud-download.html">Cloud Download</a> gets them with the table, up to 100 MB, so that you can go on with it in Orange, and so does a downloaded model that was trained on the result.</p>
+<h2>Messages</h2>
+<ul>
+<li><i>Imputation failed for '…'</i>: the method can't be used for this column, for example because it has no values, or the learner can't be trained on the data. The message has the reason.</li>
+<li><i>Default method can not handle '…'</i>: the learner is for another kind of target, for example a regression for a categorical column. The result doesn't have these columns, as in Orange. Choose another method for them.</li>
+<li><i>Model based imputer does not work for sparse data</i>: the result doesn't have the columns with this method.</li>
+<li><i>Some values of '…' are still missing</i>: the column has no values to learn from, or the model has no prediction for some rows.</li>
+</ul>
+<h2>Where it differs from Orange's Impute</h2>
+<ul>
+<li><b>Random values</b> stay the same when you open the workflow again or the machine makes the table again. When you change a setting or click Apply, it draws others. Orange's are others each time.</li>
+<li><b>The time</b> that you enter as a fixed value is the one that tables then show. Orange's widget takes it for a time in your computer's time zone and shows it in UTC, some hours earlier or later.</li>
+<li><b>The simple tree</b> on the machine, which runs Linux, can choose slightly other splits than on a Mac, because the two round differently. Then a few of its values differ from those of Orange on your computer.</li>
+<li>It names all columns that a method can't handle (Orange only the last one), and says when values are still missing.</li>
+</ul>
+</body>
+</html>

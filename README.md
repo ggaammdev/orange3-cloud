@@ -91,7 +91,7 @@ With Docker Desktop or OrbStack running, choose **Local (Docker)** in Cloud sett
 Start with **Cloud File** and connect its output the way you would connect Orange's File widget:
 
 - **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor (Formula in Orange's toolbox), Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
-- **Steps that learn from the data**, such as normalizing, imputing, discretizing or PCA, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess.
+- **Steps that learn from the data**, such as normalizing, discretizing or PCA, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess. **Cloud Impute** fills in missing values.
 - **Learners** come from Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...). Don't connect data to them; connect their Learner output to a Cloud widget.
 - **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot and Scatter Plot.
 
@@ -109,6 +109,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Transpose | Turns the rows into columns, as Orange's Transpose, for tables of at most 20,000 rows. |
 | Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
 | Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
+| Cloud Impute | Fills in missing values with a method for each column (average, model, random values, ...), as Orange's Impute, learned from all rows. |
 | Cloud Rank | Scores the features with Orange's Rank methods on all rows, and keeps the best. |
 | Cloud Discretize | Discretizes numeric columns with Orange's Discretize methods, cut points found on all rows. |
 | Cloud Purge Domain | Removes unused values and constant columns and sorts values, as Orange's Purge Domain, decided on all rows. |
@@ -161,7 +162,7 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 
 ## Known limits
 
-- **Data-changing widgets that learn from the data** (Normalize in Continuize or Preprocess, Impute, Discretize, PCA, ...) are refused on cloud data: use Cloud Preprocess instead. Orange's Rank, Discretize and Purge Domain stop with an error in their usual settings and give results that differ from Orange's on all rows in others: use Cloud Rank, Cloud Discretize and Cloud Purge Domain instead. Create Class is refused (use Cloud Create Class); Edit Domain's "As categorical" is refused and its "Merge infrequent" merges nothing on cloud data (use Cloud Categories for both). [docs/supported-widgets.md](docs/supported-widgets.md) has the full list.
+- **Data-changing widgets that learn from the data** (Normalize in Continuize or Preprocess, Discretize, PCA, ...) are refused on cloud data: use Cloud Preprocess instead. Orange's Impute gives only an empty row or an error: use Cloud Impute. Orange's Rank, Discretize and Purge Domain stop with an error in their usual settings and give results that differ from Orange's on all rows in others: use Cloud Rank, Cloud Discretize and Cloud Purge Domain instead. Create Class is refused (use Cloud Create Class); Edit Domain's "As categorical" is refused and its "Merge infrequent" merges nothing on cloud data (use Cloud Categories for both). [docs/supported-widgets.md](docs/supported-widgets.md) has the full list.
 - **Files:** CSV (with a header row, without one, or with Orange's three header rows), Orange's `.tab`, and Parquet, optionally gzipped. Files with rows of different lengths, files that aren't UTF-8, and Orange's one-row `c#name` headers aren't supported. Instance weights aren't supported: a weight column is skipped with a warning.
 - **The machine copies your environment.** Orange, your add-ons and the packages they need must be installable from the Python Package Index at your exact versions. Packages installed from a local folder can't be copied; Cloud settings lists them.
 - **One machine at a time.** No GPUs or ARM machines.

@@ -12,6 +12,7 @@ from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.tables import (
     DeriveRequest,
+    DomainParams,
     RowsParams,
     StatsRequest,
     TableCreateRequest,
@@ -106,6 +107,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         "GET",
         f"{_P}/tables/{{id}}/domain",
         "Pickled Orange Domain of a table",
+        query_model=DomainParams,
         response_body="pickle",
     ),
     Endpoint(

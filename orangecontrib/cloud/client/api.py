@@ -399,9 +399,12 @@ class CloudClient:
         """``GET /v1/tables/{id}``."""
         return self._json("GET", f"/tables/{table_id}", TableInfo)
 
-    def table_domain(self, table_id: str) -> Any:
-        """``GET /v1/tables/{id}/domain``: the table's Orange ``Domain``."""
-        return self._pickle("GET", f"/tables/{table_id}/domain")
+    def table_domain(self, table_id: str, complete: bool = False) -> Any:
+        """``GET /v1/tables/{id}/domain``: the table's Orange ``Domain``.
+        ``complete``: with what its columns' formulas learned from the data, if that
+        isn't too large, for computing the columns from other data here."""
+        params = {"complete": True} if complete else None
+        return self._pickle("GET", f"/tables/{table_id}/domain", params=params)
 
     def table_rows(
         self,
