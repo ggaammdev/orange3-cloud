@@ -11,7 +11,8 @@ rows of the table that the viewer showed: each mark puts its rows into a group
 * :class:`RowsAt` for rows picked by their position, in the table's order or
   sorted by a column, as ranges, so that a million rows are one range;
 * :class:`Crossing` for rows whose lines in a line plot cross the lines that the
-  user drew over them.
+  user drew over them;
+* ``InClusters`` (:mod:`.row_clusters`) for the rows in clusters of a heat map.
 
 :class:`SelectedRows` keeps the rows of the marks and :class:`AnnotatedRows`
 keeps every row and adds columns made from marks (:class:`MarkColumn`), as
@@ -41,6 +42,8 @@ __all__ = [
     "Mark",
     "MarkColumn",
     "RowsAt",
+    "RowsFilter",
+    "RowsInOrder",
     "SelectedRows",
     "Stroke",
     "as_slice",
@@ -94,7 +97,19 @@ def row_order(data: Table, column: str, descending: bool = False) -> np.ndarray:
     return np.argsort(-order if descending else order, kind="stable")
 
 
-class RowsAt(Filter):
+class RowsFilter(Filter):
+    """A filter that finds the rows by itself, and may give them in an order of its own."""
+
+    def indices(self, data: Table) -> np.ndarray:
+        """The rows' indices in ``data``. Override."""
+        raise NotImplementedError
+
+    def __call__(self, data: Table) -> Table:
+        """The rows of ``data``, in the order of :meth:`indices`."""
+        return data[self.indices(data)]
+
+
+class RowsAt(RowsFilter):
     """The rows at some positions of a table: ``ranges`` of positions
     ``(start, stop)`` from 0 (``stop`` not included), in the table's order or,
     with ``sort`` (a column's name), in the order of :func:`row_order`."""
@@ -120,12 +135,8 @@ class RowsAt(Filter):
             return positions
         return row_order(data, self.sort, self.descending)[positions]
 
-    def __call__(self, data: Table) -> Table:
-        """The rows of ``data``, in the order of the positions."""
-        return data[self.indices(data)]
 
-
-class Crossing(Filter):
+class Crossing(RowsFilter):
     """The rows whose lines cross ``strokes``, applied in order, as Orange's Line Plot
     finds them. The line of a row goes through its values of ``columns`` (their
     names), the first one at x = 1 and each other one 1 further. It has a gap where
@@ -167,10 +178,6 @@ class Crossing(Filter):
             left = right
         return crossed
 
-    def __call__(self, data: Table) -> Table:
-        """The rows of ``data``, in the table's order."""
-        return data[self.indices(data)]
-
 
 def within(bounds: Iterable[tuple[Variable, float, float]]) -> Values:
     """The rows whose values are in all ``bounds`` ``(column, low, high)``, ends
@@ -183,7 +190,7 @@ def row_groups(data: Table, marks: Iterable[Mark]) -> np.ndarray:
     """The group of each row of ``data`` after the ``marks``; 0 for none."""
     groups = np.zeros(len(data), dtype=np.int32)
     for group, rows in marks:
-        if isinstance(rows, (RowsAt, Crossing)):
+        if isinstance(rows, RowsFilter):
             groups[rows.indices(data)] = group
         else:
             groups[data._values_filter_to_indicator(rows)] = group
@@ -281,6 +288,27 @@ class SelectedRows(Preprocess):
         if self.name is None:
             return kept
         return filled(kept, self.domain(data.domain), [groups[rows] - 1.0])
+
+
+class RowsInOrder(Preprocess):
+    """The rows that a filter finds, in the order in which it gives them. ``n_rows``: how
+    many there are."""
+
+    def __init__(self, rows: RowsFilter, n_rows: int):
+        self.rows = rows
+        self.n_rows = n_rows
+
+    def domain(self, domain: Domain) -> Domain:
+        """The result's domain for data with ``domain``."""
+        return domain
+
+    def result_share(self, data: Table) -> float:
+        """The size of the result, as a share of the data's."""
+        return min(1.0, self.n_rows / max(1, len(data)))
+
+    def __call__(self, data: Table) -> Table:
+        """The rows of ``data``."""
+        return self.rows(data)
 
 
 class AnnotatedRows(Preprocess):

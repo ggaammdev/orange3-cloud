@@ -51,6 +51,8 @@ _LINE_PLOT = "Orange.widgets.visualize.owlineplot"
 _SIEVE = "Orange.widgets.visualize.owsieve"
 _MOSAIC = "Orange.widgets.visualize.owmosaic"
 _VIZRANK = "Orange.widgets.visualize.utils.vizrank"
+_HEAT_MAP = "Orange.widgets.visualize.owheatmap"
+_HEAT_MAP_GRID = "Orange.widgets.visualize.utils.heatmap"
 _SCATTER_GRAPH = "Orange.widgets.visualize.owscatterplotgraph"
 _PROJECTION = "Orange.widgets.visualize.utils.widget"
 
@@ -340,6 +342,26 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudsievediagram.py: OWCloudSieveDiagram": {
         f"{_SIEVE}:OWSieveDiagram": "ee0e695015ff269f",
+    },
+    "server/ops/heat_map.py, and server/ops/row_merging.py": {
+        f"{_HEAT_MAP}:OWHeatMap": "d904f3ad235c711b",
+        f"{_HEAT_MAP}:RowPart": "cfb212d960dd7542",
+        f"{_HEAT_MAP}:ColumnPart": "7b88e9e88dc8c0a4",
+        f"{_HEAT_MAP}:kmeans_compress": "32450aff71ea3d2e",
+        f"{_HEAT_MAP}:join_elided": "27bfb799d457155d",
+        f"{_HEAT_MAP}:aggregate": "577777d7802e0859",
+        f"{_HEAT_MAP}:agg_join_str": "4db2f676c2985d5c",
+        "Orange.preprocess.preprocess:SklImpute": "bb54efe0b42d4160",
+        "Orange.statistics.util:nanmode": "8c05f2aa2604a5d3",
+    },
+    "widgets/owcloudheatmap.py: OWCloudHeatMap, and widgets/heat_map.py": {
+        f"{_HEAT_MAP}:OWHeatMap": "d904f3ad235c711b",
+        f"{_HEAT_MAP}:GraphicsView": "63b743f60696904f",
+        f"{_HEAT_MAP}:color_annotation_data": "4e18c0740cdfe73f",
+        f"{_HEAT_MAP}:colorize": "4a7725c641f75ecd",
+        f"{_HEAT_MAP}:split_domain": "d5270b65c3f51e21",
+        f"{_HEAT_MAP_GRID}:HeatmapGridWidget": "1244792e38db43fc",
+        f"{_HEAT_MAP_GRID}:GradientColorMap": "370337f32342dabb",
     },
     "protocol/recipes/selection.py: Crossing": {
         f"{_LINE_PLOT}:ccw": "1ce13268ac57d468",

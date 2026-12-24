@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Heat Map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Heat Map</h1>
+<p class="summary">The numeric features of a cloud table as colors, as in Orange's Heat Map: a line for each row, or for a large table a line for each group of similar rows, which the machine finds by k-means among all rows.</p>
+<p><img src="images/cloud-heat-map.png" alt="Cloud Heat Map of a million rows, merged into 50 clusters and ordered by clustering, with the most frequent class of each cluster and six selected clusters"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows of the selected lines, in the order in which they are drawn</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Merged rows</h2>
+<p>The widget draws each row of a table with at most 20,000 rows and 5,000,000 values. A larger table can't be drawn row by row, so the machine merges its rows by k-means, as <b>Merge by k-means</b> does in Orange, and the widget says so. It uses all rows, never a sample. Then:</p>
+<ul>
+<li>Each drawn line stands for a cluster of similar rows, and its colors show the means of these rows. The text in the <b>Merge</b> box says how many rows there are and how many a line stands for, and the tooltip of a cell says it for each line.</li>
+<li><b>Clusters</b> is the number of lines, 5 to 500. Clusters that stay empty are left out.</li>
+<li>Missing values count as the mean of their column.</li>
+<li>The order of the rows and that of the columns come from the clusters' means, not from the single rows, as in Orange.</li>
+<li>The rows can't be split by a column, as in Orange.</li>
+<li>A selection of lines goes on as all rows of these clusters, exactly the number that the widget shows.</li>
+</ul>
+<p>K-means takes the best of five runs, as in Orange. With 50 clusters, this takes up to a minute and a half for a million rows with eight columns on 8 CPUs, and longer with more columns, more clusters (about ten minutes with 500) or fewer CPUs. The machine keeps the result, so other options than the number of clusters then take less than a second. You can also merge the rows of a small table: turn <b>Merge by k-means</b> on.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Color</b>: the palette. With <b>Range</b> the lowest and the highest values get the same color as those at its ends. A palette that goes from one color over a light one to another has the value of the light one in <b>Center at</b>.</li>
+<li><b>Clustering</b> puts similar rows, and similar columns, next to each other and draws the tree of their clusters (rows by Euclidean distance, columns by correlation, both with Ward linkage). With <i>opt. ordering</i>, neighbors are as similar as the tree allows. As in Orange, what would take too long is turned off, with a message: the ordering for more than 1,000 rows or columns, and the clustering for more than 25,000.</li>
+<li><b>Split By</b>: <b>Rows</b> draws the rows with each value of a categorical column apart, and <b>Columns</b> does the same with the columns, by one of their labels (from the file's header, or from Edit Domain). Clustering then works in each part.</li>
+<li><b>Annotation &amp; Legends</b>: a text and a color for each row, from any column, where the columns' names are, a color for each column by one of its labels, the legends, and a stripe at the left with the average of each row. For merged rows the text has the first values in the cluster and how many more there are, and the color shows the mean or the most frequent value.</li>
+<li>Click a line to select it, or a node of the tree to select its rows, or drag over several lines. With <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) a click adds a line or removes it, with <kbd>Shift</kbd> it adds lines, and with <kbd>Alt</kbd> it removes them.</li>
+<li>A right click has a menu with zoom, larger and smaller names, and square cells (<b>Keep aspect ratio</b>).</li>
+</ul>
+<p>Only numeric features that aren't hidden are drawn. A column without any value is left out when the rows are merged or the columns are clustered, and the widget names it. Otherwise missing values are gray.</p>
+<p>The selection is saved with the workflow. It comes back when a table with as many rows arrives, and with merged rows if they have the same clusters again. Another choice of merging, clustering or splitting clears it, as in Orange.</p>
+</body>
+</html>

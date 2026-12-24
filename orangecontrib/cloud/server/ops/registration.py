@@ -15,6 +15,7 @@ OPERATION_MODULES = (
     "evaluate",
     "exports",
     "hclust",
+    "heat_map",
     "kmeans",
     "learn",
     "mds",

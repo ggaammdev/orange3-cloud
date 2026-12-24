@@ -31,6 +31,7 @@ from orangecontrib.cloud.protocol.exports import (
     UploadSession,
 )
 from orangecontrib.cloud.protocol.jobs import (
+    HeatMapParams,
     JobInfo,
     JobKind,
     JobRequest,
@@ -163,6 +164,7 @@ EXAMPLES: list[BaseModel] = [
     ),
     StatsRequest(kind=StatsKind.CONTINGENCY, columns=[0, 3, -1]),
     PlotScoresParams(plot="mosaic", columns=[0, 1, -1], first=40, least=2, color=3, sort=True),
+    HeatMapParams(columns=[0, 1, 4], merge=True, column_groups=[[4], [0, 1]], text=-1, color=3),
     REGION,
     StatsRequest(kind=StatsKind.REGIONS, regions=[REGION]),
     StatsRequest(

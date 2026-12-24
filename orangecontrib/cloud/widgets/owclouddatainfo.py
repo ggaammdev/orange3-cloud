@@ -59,6 +59,7 @@ WIDGET_NAMES = {
     "PivotTable": "Cloud Pivot Table",
     "Remove": "Cloud Purge Domain",
     "Sample": "Cloud Data Sampler",
+    "RowsInOrder": "Selected rows",
     "SelectedRows": "Selected rows",
     "ShuffledValues": "Cloud Randomize",
     "SplitColumn": "Cloud Split",

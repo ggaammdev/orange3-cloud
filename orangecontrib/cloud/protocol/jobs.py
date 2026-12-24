@@ -13,6 +13,7 @@ from orangecontrib.cloud.protocol.errors import ErrorResponse
 from orangecontrib.cloud.protocol.tables import TableInfo
 
 __all__ = [
+    "HeatMapParams",
     "JobInfo",
     "JobKind",
     "JobRequest",
@@ -58,6 +59,7 @@ class JobKind(str, Enum):
     MDS = "mds"
     RANK = "rank"
     SCORE_PLOTS = "score_plots"  #: which combinations of columns make informative plots
+    HEAT_MAP = "heat_map"  #: what Orange's Heat Map draws: rows or their clusters, and trees
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
@@ -133,6 +135,33 @@ class PlotScoresParams(BaseModel):
     #: ``mosaic``: put the columns into Orange's order first. The result has it, for the
     #: next job.
     sort: bool = False
+
+
+class HeatMapParams(BaseModel):
+    """The ``params`` of a ``heat_map`` job. Columns are indices as in
+    :class:`~.tables.StatsRequest`. Its result is a :class:`~.heat_map.HeatMap`."""
+
+    #: The numeric features to draw.
+    columns: list[int] = Field(min_length=1)
+    #: Merge the rows into ``clusters`` clusters by k-means. A table with more rows than
+    #: ``max_rows``, or more values than ``max_values``, is merged anyway.
+    merge: bool = False
+    clusters: int = Field(default=50, ge=2)
+    max_rows: int = Field(default=20_000, ge=1)
+    max_values: int = Field(default=5_000_000, ge=1)
+    #: The categorical column that splits the rows; not with merged rows.
+    split_by: int | None = None
+    #: Groups of the ``columns``, for columns that are split; ``None``: all in one.
+    column_groups: list[list[int]] | None = None
+    #: At most this many groups of rows times groups of columns.
+    max_parts: int = Field(default=1000, ge=1)
+    #: Order the rows and the columns of each group by hierarchical clustering:
+    #: 0: no, 1: yes, 2: also with the optimal order of the leaves.
+    row_clustering: int = Field(default=0, ge=0, le=2)
+    column_clustering: int = Field(default=0, ge=0, le=2)
+    #: Columns that annotate the rows with text and with a colour.
+    text: int | None = None
+    color: int | None = None
 
 
 class JobInfo(BaseModel):

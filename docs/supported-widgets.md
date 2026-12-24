@@ -81,6 +81,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Purge Domain**: use Cloud Purge Domain, which has Purge Domain's options and decides on all rows. On a table with numeric columns, its default "Remove constant features" stops with the error above. "Remove unused values" without it is refused by the machine, because the empty row uses none of the values; the message names Cloud Purge Domain. On a table without numeric columns it can't be stopped: it removes every categorical column.
 - **Mosaic Display**: stops with the error above. Use Cloud Mosaic Display, which counts all rows and scores the mosaics for "Find Informative Mosaics" on the machine. The selected cells give Selected Data and Data as in Orange.
 - **Sieve Diagram**: stops with the error above. Use Cloud Sieve Diagram, which counts all rows and scores the pairs for "Score Combinations" on the machine. The selected cells give Selected Data and Data as in Orange.
+- **Heat Map**: draws nothing, because the empty row has no values. Use Cloud Heat Map, which has Heat Map's options. A table with more than 20,000 rows is always merged by k-means, from all rows. The selected rows, or those of the selected clusters, give Selected Data and Data as in Orange.
 - **PCA**: shows an error report. Use PCA in Cloud Preprocess.
 - **Create Class**: refused by the machine. It counts matches on the empty row, so on a cloud table it keeps only its first rule. Use Cloud Create Class, which has Create Class's options and keeps its rules as Create Class does on all rows.
 - **Aggregate Columns**: gives local data. Use Cloud Aggregate Columns, which has Aggregate Columns' options, or Formula, e.g. `x1 + x2`.
@@ -100,7 +101,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or put Cloud Download before it: the script then gets all rows as an ordinary table, which has to fit in your computer's memory. Cloud Upload sends its result to the machine.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.
 - **Save Data**: saves only the empty placeholder row. Use Cloud Save Data, which writes all rows on the machine as `.tab`, CSV or Parquet, to your cloud's storage or your computer. For Orange's other formats (Excel, Pickle), put Cloud Download before Save Data.
-- **Heat Map, Linear Projection, FreeViz, Radviz, Venn Diagram, Silhouette Plot**: show nothing or an error.
+- **Linear Projection, FreeViz, Radviz, Venn Diagram, Silhouette Plot**: show nothing or an error.
 - **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis, Self-Organizing Map**: compute on the empty row: an error, or nothing useful.
 - **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering and Cloud MDS take Cloud Distances' output.
 - **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.

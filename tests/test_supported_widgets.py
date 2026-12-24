@@ -108,6 +108,7 @@ CLOUD_VERSIONS = {
     "Line Plot": "Cloud Line Plot",
     "Mosaic Display": "Cloud Mosaic Display",
     "Sieve Diagram": "Cloud Sieve Diagram",
+    "Heat Map": "Cloud Heat Map",
 }
 
 
@@ -191,6 +192,7 @@ def test_doc_points_to_cloud_widgets():
         owclouddiscretize,
         owclouddownload,
         owcloudgroupby,
+        owcloudheatmap,
         owcloudimpute,
         owcloudlineplot,
         owcloudmelt,
@@ -242,6 +244,7 @@ def test_doc_points_to_cloud_widgets():
             owcloudlineplot,
             owcloudmosaicdisplay,
             owcloudsievediagram,
+            owcloudheatmap,
         )
         for name in module.__all__
         if name.startswith("OW")
