@@ -383,6 +383,25 @@ def test_learned_formulas():
         assert derive.repeatable([("preprocess", recipe)], table.domain) is same
 
 
+def test_models_leave_the_text_alone():
+    """A model fills in the missing values from the rows' features, without their metas:
+    a process of its own that took rows with their text would get its own copy of it."""
+    table, seen = table_with_missing(300), []
+    fill = orange_impute.ReplaceUnknownsModel.__call__
+
+    def spy(self, data):
+        seen.append(data.domain.metas)
+        return fill(self, data)
+
+    expected = ImputeColumns((Method.MODEL, ()))(table)
+    with patch.object(orange_impute.ReplaceUnknownsModel, "__call__", spy):
+        result = ImputeColumns((Method.MODEL, ()))(table)
+    assert len(seen) == len(table.domain.variables) and not any(seen)
+    assert len(table.domain.metas) == 3 and result.domain == expected.domain
+    np.testing.assert_array_equal(result.X, expected.X)
+    np.testing.assert_array_equal(result.metas.astype(str), table.metas.astype(str))
+
+
 def test_side_by_side():
     """As many models at a time as fit in the memory. A cancelled step starts no other
     one, and neither does one that failed."""

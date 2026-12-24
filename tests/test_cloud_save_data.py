@@ -305,6 +305,19 @@ class TestCloudSaveData(test_aws_storage.AwsWidgetTest):
         assert bucket in w.asked[0]
         assert list(self.s3.buckets[bucket]["objects"]) == ["uploads/saved/first.tab"]
 
+    def test_autosave_asks_nothing_about_new_storage(self):
+        self.s3.buckets.clear()
+        w = self.saver(file_name="auto")
+        w.confirm_create_bucket = lambda message: w.asked.append(message) or True
+        w.controls.auto_save.click()
+        self.send_signal(w.Inputs.data, self.cloud, widget=w)
+        self.finish(w)
+        assert w.asked == [] and not self.s3.buckets
+        assert "Click Save to create it" in str(w.Warning.no_storage)
+        self.save(w)  # the click may ask
+        assert len(w.asked) == 1 and not w.Warning.no_storage.is_shown()
+        assert len(self.s3.buckets) == 1
+
     def test_local_data(self):
         w = self.saver(self.local)
         assert w.Error.local_data.is_shown() and not w.save_button.isEnabled()

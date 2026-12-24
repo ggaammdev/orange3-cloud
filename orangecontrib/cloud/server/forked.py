@@ -16,6 +16,13 @@ child of a busy multi-threaded process may hang. Therefore:
   before its own parts run. The zygote has a single thread; it uses no
   locks, BLAS or OpenMP, and only forks a child per piece of work, so the
   children are forks of a clean, single-threaded process.
+- A new thread forks the zygote, one that never computed anything. GNU
+  OpenMP keeps a pool of threads for each thread that used it, and the copy
+  of such a thread in a child waits forever for the pool's threads, which
+  the child doesn't have, as soon as a library there asks for more than one
+  (a learner with its own number of threads does). The thread lives until
+  :meth:`ForkedParts.close`, because the kernel ends the zygote with the
+  thread that forked it.
 - Children run OpenMP with one thread (GNU OpenMP's thread pool doesn't
   survive a fork; BLAS restarts its own), write their result to a file, and
   end with ``os._exit``: no ``atexit`` handlers and nothing of Dask's.
@@ -47,6 +54,7 @@ import threading
 import traceback
 import warnings
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from orangecontrib.cloud.protocol.pickles import dump, dumps, load, loads
@@ -127,12 +135,18 @@ class ForkedParts:
         self._stopping: set[str] = set()
         self._closed = False
         self._zygote_exit: int | None = None
+        #: Its one thread forks the zygote, and lives as long as the zygote.
+        self._forker = ThreadPoolExecutor(1, thread_name_prefix="orange3-cloud-parts")
 
     # ------------------------------------------------------------------
     # The worker's side
 
     def start(self) -> None:
-        """Fork the zygote (call it where the job's own threads are idle)."""
+        """Fork the zygote (call it where the job's own threads are idle), from a
+        thread of its own: see the module's documentation."""
+        self._forker.submit(self._fork_zygote).result()
+
+    def _fork_zygote(self) -> None:
         from multiprocessing.connection import Pipe
 
         self.folder = tempfile.mkdtemp(prefix="orange3-cloud-parts-")
@@ -206,6 +220,7 @@ class ForkedParts:
     def close(self) -> None:
         """Kill the zygote and the children, and delete their files."""
         if self.zygote is None:
+            self._forker.shutdown()
             return
         with self._send_lock, self._recv_lock:
             self._closed = True
@@ -217,6 +232,7 @@ class ForkedParts:
             self._reap_zygote(block=True)
             self._requests.close()
             self._status.close()
+        self._forker.shutdown()  # after the zygote: it would end with the thread
         shutil.rmtree(self.folder, ignore_errors=True)
 
     def _exit_code(self, name: str) -> int | None:

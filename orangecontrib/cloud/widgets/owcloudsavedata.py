@@ -89,6 +89,7 @@ class OWCloudSaveData(OWCloudUploadingWidget):
 
     class Warning(OWCloudUploadingWidget.Warning):
         not_replaced = Msg("Not saved: {} is there already. Click Save to replace it.")
+        no_storage = Msg("Not saved: the file needs storage on {}. Click Save to create it.")
         lost = Msg("{}")
 
     class Information(OWCloudUploadingWidget.Information):
@@ -373,9 +374,16 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         elif isinstance(result, TooLarge):
             self._on_too_large(request, result.written)
         else:
-            again = lambda bucket: self._run_again(replace(request, create_bucket=bucket))  # noqa: E731
-            self.ask_for_storage(result, again, self._no_storage)
+            self._on_needs_storage(request, result)
         self._show_state()
+
+    def _on_needs_storage(self, request: SaveRequest, needs: NeedsStorage) -> None:
+        if not request.clicked:  # Autosave asks nothing
+            provider = self.cloud_provider()
+            self.Warning.no_storage(provider.label if provider else "the cloud")
+            return
+        again = lambda bucket: self._run_again(replace(request, create_bucket=bucket))  # noqa: E731
+        self.ask_for_storage(needs, again, self._no_storage)
 
     def _no_storage(self, where: str) -> None:
         self.Error.no_storage(

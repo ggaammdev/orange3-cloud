@@ -414,7 +414,12 @@ class ImputeColumns(Preprocess):
             _clear_unused(model.node)
         key = None if self.repeatable else uuid.uuid4().hex
         new = var.copy(compute_value=LearnedFormula(var, formula, key))
-        return _Imputed([new], formula(kept[np.isnan(kept.get_column(var))]))
+        # The model predicts from the features alone. Rows taken with their metas
+        # count one more use of each text, and a process of its own that writes this
+        # into the memory it shares with the worker gets its own copy of the text.
+        domain = kept.domain
+        features = kept.transform(Domain(domain.attributes, domain.class_vars))
+        return _Imputed([new], formula(features[np.isnan(kept.get_column(var))]))
 
     def _result(self, kept: Table, imputed: Iterable[_Imputed]) -> Table:
         """The rows with their new columns, computed by their formulas or already."""

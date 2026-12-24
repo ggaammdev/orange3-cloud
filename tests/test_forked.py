@@ -37,6 +37,11 @@ def work(args):
         os.kill(os.getpid(), value)
     if what == "sleep":
         time.sleep(value)
+    if what == "openmp":  # k-means computes with as many OpenMP threads as there are cores
+        from sklearn.cluster import KMeans
+
+        rows = TABLE[:6000].reshape(-1, 3) % 7
+        return float(KMeans(n_clusters=3, n_init=1, random_state=0).fit(rows).inertia_)
     return None
 
 
@@ -106,3 +111,17 @@ def test_stop_and_close(parts):
     assert len(errors) == 2 and not thread.is_alive()
     with pytest.raises(ProcessLookupError):
         os.kill(zygote, 0)
+
+
+def test_openmp_in_a_child():
+    """A child computes with several OpenMP threads, also when the thread that starts
+    the parts did so before: a copy of that thread would wait for its pool's threads."""
+    expected = work(("openmp", None))
+    parts = ForkedParts(work)
+    parts.start()
+    give_up = time.monotonic() + 30
+    try:
+        got = parts.run("a", ("openmp", None), lambda: time.monotonic() > give_up)
+    finally:
+        parts.close()
+    assert got == pytest.approx(expected)

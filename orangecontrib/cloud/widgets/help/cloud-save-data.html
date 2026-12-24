@@ -16,14 +16,14 @@
 </ul>
 <h2>Outputs</h2>
 <p>None.</p>
-<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>. See <a href="index.html">Cloud widgets</a>.</p>
 <h2>Where the file goes</h2>
 <ul>
-<li><b>The add-on's storage</b>: the storage bucket (on Azure, the storage account) that also keeps the files that you load from this computer. If there is none yet, the widget asks before it creates one. The file is called like the table if you don't type another name. After the first save, the name stays, also for other data. <b>Uploaded files…</b> lists the files there and deletes them.</li>
-<li><b>Another place in the storage</b> of the cloud that the machine runs in: an address such as <code>gs://my-bucket/results/trips.parquet</code> (Google Cloud), <code>s3://my-bucket/results/trips.parquet</code> (AWS) or <code>az://account/container/trips.parquet</code> (Azure). An address that ends with <code>/</code> is a folder: the file in it gets the table's name. You need the right to write there with the account that you signed in with.</li>
+<li><b>The add-on's Google Cloud storage</b> (or AWS or Azure storage: the widget names the cloud that the machine runs in): the storage bucket (on Azure, the storage account) that also keeps the files that you load from this computer. If there is none yet, the widget asks before it creates one. The file is called like the table if you don't type another name. After the first save, the name stays, also for other data. <b>Uploaded files…</b> lists the files there and deletes them.</li>
+<li><b>Another place in Google Cloud storage</b> (or AWS or Azure storage): an address in the storage of the same cloud, such as <code>gs://my-bucket/results/trips.parquet</code> (Google Cloud), <code>s3://my-bucket/results/trips.parquet</code> (AWS) or <code>az://account/container/trips.parquet</code> (Azure). An address that ends with <code>/</code> is a folder: the file in it gets the table's name. You need the right to write there with the account that you signed in with.</li>
 <li><b>This computer</b>: click <b>Choose…</b>. When the file has more than 100 MB, the widget says how large it is and asks before it is downloaded. A local machine (Docker) has no storage and can only save here.</li>
 </ul>
-<p>Click <b>Save</b>, and <b>Cancel</b> to stop. The text below says where the last file went, how large it is and when it was saved.</p>
+<p>Click <b>Save</b>, and <b>Cancel</b> to stop. The text in the <b>Table</b> box says where the last file went, how large it is and when it was saved.</p>
 <p>The machine gets no access to your storage for this. The add-on makes links with your own sign-in, for this one file and a short time, and the machine sends the file through them. The links are never in the workflow or in a message.</p>
 <h2>What happens to a file that is there already</h2>
 <p>The widget asks before it replaces a file, as Orange's Save Data does. It replaces without a question only the file that it saved itself since the workflow was opened, and only if nobody changed that file meanwhile. If somebody writes a file to the same place while the save runs, that file stays and the widget says so.</p>
@@ -36,16 +36,20 @@
 </ul>
 <p>Cloud File gives the same table again for each of them: the same columns with their types, roles and categories in their order, and the same rows. Orange's File widget reads the text files too.</p>
 <h2>What a file can't keep</h2>
-<p>The widget shows a warning when it saves something that isn't the same when the file is read again:</p>
+<p>The widget shows a warning when it saves values that aren't the same when the file is read again:</p>
 <ul>
-<li>In text files, a text such as "NA" or "?" is read as missing, and spaces at the start or end of a text are left out. Fractions of a second end at the microseconds.</li>
-<li>In text files, infinite numbers and years before 1 or after 9999 are read as missing.</li>
-<li>The rows' weights aren't in Parquet files. Cloud File skips them in text files.</li>
-<li>Formulas with which columns were computed, colors, and the table's own attributes aren't in any of the files.</li>
-<li>Tables with sparse data can't be saved, because the file would hold each of their zeros. Bring them to this computer with <a href="cloud-download.html">Cloud Download</a>, and save them there with Orange's Save Data as Pickle.</li>
+<li>In text files, a text such as "NA" or "?" is read as missing, and spaces at the start or end of a text are left out.</li>
+<li>Infinite numbers are read as missing, also from Parquet files. In text files, so are years before 1 or after 9999.</li>
+<li>The rows' weights aren't in Parquet files.</li>
 </ul>
+<p>Some things are lost without a warning:</p>
+<ul>
+<li>In text files, fractions of a second end at the microseconds, and Cloud File skips the rows' weights when it reads the file.</li>
+<li>Formulas with which columns were computed, colors, and the table's own attributes aren't in any of the files.</li>
+</ul>
+<p>Tables with sparse data can't be saved, because the file would hold each of their zeros. The widget shows an error that says so. Bring them to this computer with <a href="cloud-download.html">Cloud Download</a>, and save them there with Orange's Save Data as Pickle.</p>
 <h2>Autosave</h2>
-<p>With <b>Autosave when receiving new data</b>, the widget saves each time its input changes. It never asks then: if another file is at the place, or the file for this computer is large, it saves nothing and says so.</p>
+<p>With <b>Autosave when receiving new data</b>, the widget saves each time its input changes. It never asks then: if another file is at the place, the file for this computer is large, or the add-on's storage isn't there yet, it saves nothing and says so.</p>
 <p>Opening a workflow never saves anything, so Autosave is off after a workflow was opened. Turn it on again if you want it.</p>
 <h2>Where it differs from Orange's Save Data</h2>
 <ul>
