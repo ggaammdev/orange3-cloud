@@ -5,6 +5,7 @@ rows that were counted.
 """
 
 import re
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -483,11 +484,21 @@ def test_clusters_are_those_of_orange(forget, monkeypatch):
     assert parts[0] == 0 < parts[1]
 
 
-def test_the_same_clusters_in_another_order():
-    """A later run that only numbers the clusters otherwise isn't a better one."""
-    labels = np.array([0, 0, 1, 2])
-    assert row_merging._same_clusters(labels, np.array([2, 2, 0, 1]), 3)
-    assert not row_merging._same_clusters(labels, np.array([0, 1, 1, 2]), 3)
+def test_the_same_clusters_in_another_order(monkeypatch):
+    """A run that finds the same clusters isn't a better one, whatever its last bits."""
+    found = iter([([0, 0, 1, 2], 1.0), ([2, 2, 0, 1], 0.9), ([0, 1, 1, 2], 0.8)])
+
+    def run(*_):
+        labels, inertia = next(found)
+        centers = np.zeros((3, 1))
+        return SimpleNamespace(labels_=np.array(labels), inertia_=inertia, cluster_centers_=centers)
+
+    monkeypatch.setattr(row_merging, "_run", run)
+    runs, best = row_merging._Runs(0, np.random.RandomState(0).get_state()), []
+    for _ in range(3):
+        runs = row_merging._next_run(Context(Table("iris")), np.zeros((4, 1)), 3, runs)
+        best.append(runs.inertia)
+    assert best == [1.0, 1.0, 0.8]
 
 
 def test_goes_on_after_a_cancelled_job(forget, monkeypatch):
