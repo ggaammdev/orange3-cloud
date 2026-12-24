@@ -113,6 +113,7 @@ CLOUD_VERSIONS = {
     "Radviz": "Cloud Radviz",
     "FreeViz": "Cloud FreeViz",
     "Silhouette Plot": "Cloud Silhouette Plot",
+    "Venn Diagram": "Cloud Venn Diagram",
 }
 
 
@@ -217,6 +218,7 @@ def test_doc_points_to_cloud_widgets():
         owcloudtranspose,
         owcloudunique,
         owcloudupload,
+        owcloudvenndiagram,
         owcloudviolinplot,
     )
 
@@ -257,6 +259,7 @@ def test_doc_points_to_cloud_widgets():
             owcloudradviz,
             owcloudfreeviz,
             owcloudsilhouetteplot,
+            owcloudvenndiagram,
         )
         for name in module.__all__
         if name.startswith("OW")

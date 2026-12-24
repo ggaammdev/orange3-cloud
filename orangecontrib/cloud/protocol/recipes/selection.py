@@ -47,6 +47,7 @@ __all__ = [
     "SelectedRows",
     "Stroke",
     "as_slice",
+    "as_text",
     "filled",
     "row_groups",
     "row_order",
@@ -69,7 +70,7 @@ CHANGES: dict[str, Callable[[np.ndarray, np.ndarray], np.ndarray]] = {
 Stroke = tuple[str, float, float, float, float]
 
 
-def _text(value: Any) -> str:
+def as_text(value: Any) -> str:
     """The text of a value in a text column, which can hold any object (Feature
     Constructor puts there what its expression gives); "" for a missing one."""
     if isinstance(value, str):
@@ -89,7 +90,7 @@ def row_order(data: Table, column: str, descending: bool = False) -> np.ndarray:
         return np.argsort(-values if descending else values, kind="stable")
     # By the places of the different texts: an array of NumPy's strings would need the
     # memory of the longest one for every row.
-    codes, texts = pd.factorize(np.array([_text(value) for value in values], dtype=object))
+    codes, texts = pd.factorize(np.array([as_text(value) for value in values], dtype=object))
     places = np.empty(len(texts), dtype=float)
     places[sorted(range(len(texts)), key=texts.__getitem__)] = np.arange(len(texts))
     places[texts == ""] = np.nan

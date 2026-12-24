@@ -60,6 +60,7 @@ _RADVIZ = "Orange.widgets.visualize.owradviz"
 _FREEVIZ = "Orange.widgets.visualize.owfreeviz"
 _FREEVIZ_FORCES = "Orange.projection.freeviz:FreeViz"
 _SILHOUETTE = "Orange.widgets.visualize.owsilhouetteplot"
+_VENN = "Orange.widgets.visualize.owvenndiagram"
 _DISTANCE = "Orange.distance.distance"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
@@ -487,6 +488,37 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_SILHOUETTE}:OWSilhouettePlot._replot": "5b9eb82f4d44d9d3",
         f"{_SILHOUETTE}:OWSilhouettePlot._update_annotations": "2bf417ce4b6bf9b5",
         f"{_SILHOUETTE}:OWSilhouettePlot.send_report": "8a4a97fac0e392fb",
+    },
+    "protocol/recipes/venn.py: the rows, the columns and their names": {
+        f"{_VENN}:OWVennDiagram._hashes": "5e41d5dd8d0d9f13",
+        f"{_VENN}:OWVennDiagram._itemsForInput": "a9d8e82cf2be4e5e",
+        f"{_VENN}:OWVennDiagram._createItemsets": "512b29b2b7cae9b5",
+        f"{_VENN}:OWVennDiagram.merge_data": "2c41a5d266ec0366",
+        f"{_VENN}:OWVennDiagram.extract_columnwise": "8f36f0db4883a856",
+        f"{_VENN}:OWVennDiagram.curry_merge": "152f72428a5f964a",
+        f"{_VENN}:OWVennDiagram.arrays_equal_rows": "3594b6cec2971f1d",
+        f"{_VENN}:OWVennDiagram.arrays_equal_cols": "bb4750892f6c6047",
+        f"{_VENN}:OWVennDiagram.create_from_columns": "5877ce3dbc547740",
+        f"{_VENN}:OWVennDiagram.extract_rowwise": "210864a42047d998",
+        f"{_VENN}:OWVennDiagram.get_indices": "1c75f1f925199b76",
+        f"{_VENN}:OWVennDiagram.get_indices_to_match_by": "9fdc56d5a1fb2296",
+        f"{_VENN}:OWVennDiagram.create_from_rows": "7c77338f0521f5a5",
+        f"{_VENN}:OWVennDiagram.expand_table": "c21079e9e9fd92f6",
+        f"{_VENN}:OWVennDiagram.extract_rowwise_duplicates": "d35df86f26f405db",
+        f"{_VENN}:OWVennDiagram.get_disjoint": "b9db2768d3e72ce1",
+    },
+    "widgets/owcloudvenndiagram.py: the choices, the diagram and the outputs": {
+        f"{_VENN}:OWVennDiagram.__init__": "d285265b44eed5fe",
+        f"{_VENN}:OWVennDiagram._resize": "f814db475ecdcb3d",
+        f"{_VENN}:OWVennDiagram.insertData": "023d7f742097ac88",
+        f"{_VENN}:OWVennDiagram.handleNewSignals": "f82216be38c2cb87",
+        f"{_VENN}:OWVennDiagram._intersection_string_attrs": "9b81fc472d7b7b0f",
+        f"{_VENN}:OWVennDiagram._all_domains_same": "ca3de635da17d5a4",
+        f"{_VENN}:OWVennDiagram._setInterAttributes": "ddbc5ca2e5c8ebfe",
+        f"{_VENN}:OWVennDiagram._createDiagram": "1de430813ca3f4cb",
+        f"{_VENN}:OWVennDiagram._on_selectionChanged": "555af9579d5417e5",
+        f"{_VENN}:OWVennDiagram._on_matching_changed": "1f5dbcfcdf5a55c6",
+        f"{_VENN}:OWVennDiagram.commit": "a1f33616a0850412",
     },
     "widgets/silhouette.py: RowsPlot, ProfilePlot and SilhouetteView": {
         f"{_SILHOUETTE}:OWSilhouettePlot._update_scene_rect": "69f340c7034359fc",

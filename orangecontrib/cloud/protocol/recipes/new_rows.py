@@ -19,7 +19,7 @@ from Orange.data import Table
 from orangecontrib.cloud.protocol.pickles import stable_digest
 from orangecontrib.cloud.protocol.table_file import content_key
 
-__all__ = ["new_row_ids"]
+__all__ = ["FIRST_ID", "new_row_ids"]
 
 #: Orange's own IDs never get this high, and there is room for as many above it.
 FIRST_ID = 2**62
@@ -29,8 +29,8 @@ MOST_ROWS = 2**40
 #: all of a table with 50 million rows would take longer than some recipes.
 ROWS_READ = 50_000
 #: What a recipe notes about one table while it runs, besides the attributes whose
-#: names begin with "_". The rest are its settings.
-NOTES = frozenset({"messages", "size_reason"})
+#: names begin with "_", and the other tables that it uses. The rest are its settings.
+NOTES = frozenset({"messages", "size_reason", "others"})
 
 
 def new_row_ids(recipe: Any, data: Table, n_rows: int) -> np.ndarray:
@@ -39,14 +39,16 @@ def new_row_ids(recipe: Any, data: Table, n_rows: int) -> np.ndarray:
     a number made from the recipe's class and settings, the IDs of the rows of ``data``
     and the values of :data:`ROWS_READ` of them, so the new rows of another recipe or
     table have other ones too, also of one with the same rows and shuffled values (two
-    tables of a million rows share some with a chance of 1 to 2,000,000,000,000)."""
+    tables of a million rows share some with a chance of 1 to 2,000,000,000,000). The
+    other tables of a ``TablesRecipe`` count as ``data`` does."""
     settings = {
         name: value
         for name, value in sorted(vars(recipe).items())
         if not name.startswith("_") and name not in NOTES
     }
     hashed = hashlib.sha256(stable_digest((type(recipe).__qualname__, settings)).encode())
-    hashed.update(np.ascontiguousarray(data.ids))
-    hashed.update(content_key(data[:: max(1, len(data) // ROWS_READ)]).encode())
+    for table in (data, *getattr(recipe, "tables", ())):
+        hashed.update(np.ascontiguousarray(table.ids))
+        hashed.update(content_key(table[:: max(1, len(table) // ROWS_READ)]).encode())
     start = int.from_bytes(hashed.digest()[:8], "big") % (FIRST_ID - MOST_ROWS)
     return np.arange(FIRST_ID + start, FIRST_ID + start + n_rows, dtype=np.int64)

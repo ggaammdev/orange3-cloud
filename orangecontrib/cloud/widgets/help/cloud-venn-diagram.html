@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Venn Diagram</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Venn Diagram</h1>
+<p class="summary">How many rows, or columns, up to five cloud tables have in common, as in Orange's Venn Diagram. The machine compares all rows of the tables, never a sample.</p>
+<p><img src="images/cloud-venn-diagram.png" alt="Cloud Venn Diagram of three overlapping parts of a million rows, with the rows that are in all three selected"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: up to five cloud tables. Local tables have to go through <a href="cloud-upload.html">Cloud Upload</a> first.</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows, or the columns, in the selected regions</li>
+<li><b>Data</b>: a cloud table with everything, and what is selected: a column <i>Selected</i> (Yes or No) for rows, a label <i>Selected</i> on the features for columns</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>Click a region to select it, and with <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) several. The number in a region says how many rows are in just these tables. Hold the mouse over it to see which ones they are. With five tables, large numbers are in thousands (<i>k</i>) or millions (<i>M</i>), and the exact one shows when you hold the mouse there.</li>
+<li>Under the name of a table is how many different rows it has, and in brackets all of them, if some repeat. Double-click the name to change it in the diagram.</li>
+<li>The selection is saved with the workflow. It stays when you match the rows in another way, and other tables clear it, as in Orange.</li>
+</ul>
+<h2>Which rows are the same</h2>
+<ul>
+<li><b>Instance identity</b>: rows that come from the same row of the same loaded table, whatever widgets they went through. Use it for parts of one table: samples, selections, filtered rows. Tables that were loaded or uploaded separately have no such rows in common, even if they come from the same file. The widget then says so. (Only Cloud Upload recognizes a table that is on the machine already.)</li>
+<li><b>Instance equality</b>: rows with the same values in all columns. It is offered when all tables have the same columns. Missing values are equal to each other, and categories are compared by their names.</li>
+<li><b>A text column</b> that all tables have, for example a name or a number that identifies a patient. Rows without a text count for no region. Numeric and categorical columns aren't offered, as in Orange. To match by one, make it a text column with Edit Domain.</li>
+</ul>
+<p>If several rows of a table are the same, they count once, and the outputs have the first one (by identity, the last one). With <b>Output duplicates</b>, when matching by a column, Selected Data has all of them, one table after the other.</p>
+<h2>The columns of the outputs</h2>
+<p>The outputs have the columns of all tables that the selected regions are in, next to each other. A column that several tables have comes once if its values are the same in all rows that they share. If not, each table's column comes, with the number of the table in its name: <i>age (1)</i> and <i>age (2)</i>. A message lists the columns that got other names.</p>
+<h2>Comparing columns</h2>
+<p><b>Columns (features)</b> compares the names of the features instead. All tables need the same rows, by identity: for example a table and the same one after Select Columns. The outputs have the selected features, and the targets and metas of their tables.</p>
+<h2>Differences from Orange's widget</h2>
+<ul>
+<li>When you hold the mouse over a region, it shows only the number of rows, and not some of their texts, because the rows stay on the machine.</li>
+<li>Categorical columns with the same name but other lists of values are compared by the names of the values. Orange compares their positions in the lists.</li>
+<li>The outputs for rows that several tables have in another order have the values of the right rows. Orange's widget can mix them up in columns whose values differ between the tables.</li>
+</ul>
+<p>If the machine hasn't enough memory to compare the tables, the widget says how much is needed before it starts. Texts need the most: about 100 bytes for each row.</p>
+</body>
+</html>

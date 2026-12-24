@@ -19,6 +19,7 @@ OPERATION_MODULES = (
     "kmeans",
     "learn",
     "mds",
+    "overlaps",
     "plot_scores",
     "predict",
     "project",

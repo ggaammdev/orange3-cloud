@@ -395,13 +395,15 @@ class RemoteTable(Table):
         client: CloudClient,
         machine_id: str | None = None,
         wait: WaitForJob | None = None,
+        used_as: str | None = None,
     ) -> str:
         """The ID of the table on the machine to compute on.
 
         With recorded steps, the machine replays them on all rows first
         (``derive``; it keeps the result, so the same steps run once) and
         this is the ID of the result. ``wait`` waits for each ``derive`` job
-        (default: ``client.wait_for_job``).
+        (default: ``client.wait_for_job``). ``used_as``: which input of which widget
+        the table came from, for the message when it is gone, in a widget with several.
 
         Raises :class:`LocalDataError` for local data,
         :class:`TableUnavailableError` if the machine (``machine_id``, when
@@ -411,7 +413,7 @@ class RemoteTable(Table):
         """
         if self.ref is None:
             raise LocalDataError()
-        return _Resolver(client, machine_id, wait).replayed(self.ref)
+        return _Resolver(client, machine_id, wait).replayed(self.ref, used_as)
 
 
 class _Resolver:
@@ -527,13 +529,17 @@ def is_placeholder(data: Table) -> bool:
 
 
 def resolve(
-    data: Any, client: CloudClient, machine_id: str | None = None, wait: WaitForJob | None = None
+    data: Any,
+    client: CloudClient,
+    machine_id: str | None = None,
+    wait: WaitForJob | None = None,
+    used_as: str | None = None,
 ) -> str:
     """:meth:`RemoteTable.resolve` for any input a Cloud widget gets; local
     data raises :class:`LocalDataError`."""
     if not is_cloud_table(data):
         raise LocalDataError()
-    return data.resolve(client, machine_id, wait)
+    return data.resolve(client, machine_id, wait, used_as)
 
 
 def keep_attributes(domain: Domain, source: Domain) -> None:

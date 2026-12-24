@@ -279,10 +279,10 @@ class CloudTask:
         except CloudError as exc:
             log.info("A file is still on the machine: %s", exc)
 
-    def resolve(self, data: Any) -> str:
+    def resolve(self, data: Any, used_as: str | None = None) -> str:
         """The ID on the machine of the cloud table ``data``, with its steps
         replayed (:func:`~orangecontrib.cloud.data.remote_table.resolve`)."""
-        return resolve(data, self.client, self.machine_id, self.wait_for_job)
+        return resolve(data, self.client, self.machine_id, self.wait_for_job, used_as)
 
     def n_rows(self, data: RemoteTable) -> int:
         """The rows of the cloud table ``data``, from the machine if they aren't

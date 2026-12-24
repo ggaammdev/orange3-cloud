@@ -22,6 +22,8 @@ __all__ = [
     "JobState",
     "ObjectInfo",
     "ObjectKind",
+    "OverlapsParams",
+    "OverlapsResult",
     "PlotScoresParams",
     "ProjectParams",
     "ProjectResult",
@@ -64,6 +66,7 @@ class JobKind(str, Enum):
     SCORE_PLOTS = "score_plots"  #: which combinations of columns make informative plots
     HEAT_MAP = "heat_map"  #: what Orange's Heat Map draws: rows or their clusters, and trees
     PROJECT = "project"  #: a projection into a plane: LDA, PCA, Radviz or FreeViz
+    OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
@@ -214,6 +217,35 @@ class ProjectResult(BaseModel):
     #: ``freeviz``: whether the forces were computed for each two rows. Of more rows, those
     #: of far groups are computed together (``server/ops/pair_forces.py``).
     every_pair: bool = True
+
+
+class OverlapsParams(BaseModel):
+    """The ``params`` of an ``overlaps`` job, whose input ``tables`` is a list of one to
+    five tables. Its result is an :class:`OverlapsResult`."""
+
+    #: What makes rows of two tables the same: the ``identity`` that rows keep in all tables
+    #: made from the same loaded table, ``equality`` of all values, or the same text in the
+    #: ``column``.
+    by: Literal["identity", "equality", "column"] = "identity"
+    #: The name of the text column that all tables have.
+    column: str | None = None
+
+    @model_validator(mode="after")
+    def _column_to_match_by(self) -> OverlapsParams:
+        if (self.by == "column") != (self.column is not None):
+            raise ValueError("'column' goes with 'by': 'column', and only with that")
+        return self
+
+
+class OverlapsResult(BaseModel):
+    """The values of an ``overlaps`` job's result."""
+
+    #: The number of different rows (IDs, values or texts) in each region of a Venn diagram:
+    #: number 5, for example, has those that the first and the third table have (bits 0 and
+    #: 2), and no other one. Number 0 has none.
+    counts: list[int]
+    #: The rows of each table; by a column, those with a text in it.
+    rows: list[int]
 
 
 class JobInfo(BaseModel):

@@ -42,6 +42,9 @@ them:
   ``WithInstance``, the table with that row (Cloud Create Instance);
 * :mod:`.silhouette`: ``SilhouetteColumn``, how well each row fits into its cluster
   (Cloud Silhouette Plot);
+* :mod:`.venn`: ``VennRows`` and ``VennColumns``, what the selected regions of a Venn
+  diagram have, and ``match_rows``, which rows of several tables are the same (Cloud
+  Venn Diagram);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
 * :mod:`.learned`: ``LearnedFormula``, the formula of a column whose values come

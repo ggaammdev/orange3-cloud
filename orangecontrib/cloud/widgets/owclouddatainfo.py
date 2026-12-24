@@ -67,6 +67,8 @@ WIDGET_NAMES = {
     "SplitColumn": "Cloud Split",
     "Transpose": "Cloud Transpose",
     "UniqueRows": "Cloud Unique",
+    "VennColumns": "Cloud Venn Diagram",
+    "VennRows": "Cloud Venn Diagram",
     "WithInstance": "Cloud Create Instance",
     "WithoutTotals": "Cloud Pivot Table: without totals",
     "hclust": "Cloud Hierarchical Clustering",

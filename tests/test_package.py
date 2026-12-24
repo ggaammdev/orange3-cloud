@@ -85,28 +85,35 @@ def test_every_cloud_widget_has_a_help_page():
 
 def test_inputs_show_in_the_status_bar():
     """A widget that overrides the handler of an input marks its own as the handler too:
-    otherwise Orange shows the input as empty ("-") in the widget's status bar."""
+    otherwise Orange shows the input as empty ("-") in the widget's status bar. An input
+    that takes several links has two more, for new and for removed ones."""
     import importlib
     import inspect
     import pkgutil
 
     from Orange.widgets.widget import OWWidget
-    from orangewidget.utils.signals import Input
+    from orangewidget.utils.signals import Input, MultiInput
 
     from orangecontrib.cloud import widgets
 
-    checked, unmarked = 0, []
+    checked, unmarked, several = 0, [], 0
     for module in pkgutil.iter_modules(widgets.__path__):
         found = importlib.import_module(f"{widgets.__name__}.{module.name}")
         for name, cls in inspect.getmembers(found, inspect.isclass):
             if cls.__module__ != found.__name__ or not issubclass(cls, OWWidget):
                 continue
             for _, signal in inspect.getmembers(cls.Inputs, lambda s: isinstance(s, Input)):
-                if signal.auto_summary and signal.handler:
-                    checked += 1
-                    if getattr(cls, signal.handler).__name__ != "summarize_wrapper":
-                        unmarked.append(f"{name}.{signal.handler}")
-    assert checked >= 30
+                if not signal.auto_summary or not signal.handler:
+                    continue
+                checked += 1
+                handlers = [signal.handler]
+                if isinstance(signal, MultiInput):
+                    several += 1
+                    handlers += [signal.insert_handler, signal.remove_handler]
+                for handler in handlers:
+                    if getattr(cls, handler).__name__ != "summarize_wrapper":
+                        unmarked.append(f"{name}.{handler}")
+    assert checked >= 30 and several
     assert not unmarked
 
 
