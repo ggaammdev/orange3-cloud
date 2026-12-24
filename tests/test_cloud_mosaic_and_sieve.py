@@ -98,8 +98,16 @@ def rectangles(scene, z):
         if isinstance(item, CanvasRectangle) and item.zValue() == z and item.rect().height():
             brush = item.brush()
             color = brush.color().name() if brush.style() else None
-            found.append((*(round(x, 6) for x in item.rect().getRect()), color))
-    return sorted(found)
+            found.append((*item.rect().getRect(), color))
+    return sorted(found, key=lambda cell: [round(x, 2) for x in cell[:4]])
+
+
+def assert_same_rectangles(got, expected):
+    """The same places, sizes and colours, but for the last bits of the numbers."""
+    assert [cell[4] for cell in got] == [cell[4] for cell in expected]
+    np.testing.assert_allclose(
+        [cell[:4] for cell in got], [cell[:4] for cell in expected], rtol=0, atol=1e-5
+    )
 
 
 def texts(scene):
@@ -199,7 +207,8 @@ class TestSieveDiagram(CellsTest):
         for x, y in (("a", "b"), ("kind", "day"), ("size", "y"), ("same", "side"), ("a", "a")):
             self.choose(w, orange, x, y)
             cells = rectangles(w.canvas, -10)
-            assert cells == rectangles(orange.canvas, -10) and cells
+            assert cells
+            assert_same_rectangles(cells, rectangles(orange.canvas, -10))
             # Orange draws a line for each of the lines over the cells.
             paths = [i.path() for i in w.canvas.items() if isinstance(i, QGraphicsPathItem)]
             lines = [i for i in orange.canvas.items() if isinstance(i, QGraphicsLineItem)]
@@ -207,8 +216,12 @@ class TestSieveDiagram(CellsTest):
             for start in ("χ²=", "N = "):
                 (text,) = (text for text in texts(w.canvas) if text.startswith(start))
                 assert text in texts(orange.canvas)
-            values = {t for t in texts(orange.canvas) if not t.endswith("...")}
-            assert set(texts(w.canvas)) >= values
+            shown = texts(w.canvas)
+            cut_off = tuple(text[:-1] for text in shown if text.endswith("…"))
+            for name in texts(orange.canvas):  # cut off or not, which depends on the font
+                name = name.removesuffix("...")
+                whole = any(text.startswith(name) for text in shown)
+                assert whole or name.startswith(cut_off), (name, shown)
             if hasattr(orange.Warning, "cochran"):  # Orange 3.39 has no such warning
                 assert self.messages(w) == self.messages(orange)
         self.choose(w, orange, "kind", "a")
@@ -399,10 +412,7 @@ class TestMosaicDisplay(CellsTest):
             self.choose(w, orange, names[:n_columns], color)
             for z in (30, -20, 20):  # the cells, their colours, and "Compare with total"
                 cells = rectangles(w.canvas, z)
-                np.testing.assert_allclose(
-                    [c[:4] for c in cells], [c[:4] for c in rectangles(orange.canvas, z)], atol=1e-5
-                )
-                assert [c[4] for c in cells] == [c[4] for c in rectangles(orange.canvas, z)]
+                assert_same_rectangles(cells, rectangles(orange.canvas, z))
                 assert cells or (z == 20 and color is None)
             shown = {t for t in texts(w.canvas) if t not in ("<-8", ">8")}
             assert shown >= {*names[:n_columns], "left", "right"} & set(texts(orange.canvas))
@@ -410,9 +420,9 @@ class TestMosaicDisplay(CellsTest):
             for widget in (w, orange):
                 widget.canvas_view.resize(width, 600)
             self.choose(w, orange, names, "y")
-            cells = [cell[:4] for cell in rectangles(w.canvas, 30)]
-            assert cells == [cell[:4] for cell in rectangles(orange.canvas, 30)]
-        assert (1, 2) in {cell[2:] for cell in cells}
+            cells = rectangles(w.canvas, 30)
+            assert_same_rectangles(cells, rectangles(orange.canvas, 30))
+        assert (1, 2) in {(round(width, 6), round(height, 6)) for *_, width, height, _ in cells}
         w.use_boxes = False
         self.choose(w, orange, names, "y")
         assert not rectangles(w.canvas, 20)
@@ -444,7 +454,7 @@ class TestMosaicDisplay(CellsTest):
         colors = [QColor(*color).name() for color in self.cloud.domain["size"].colors]
         for kind, name in ((0, "p"), (1, "q"), (3, "r-s <i>")):
             cell = w.cells[name,].rect()
-            inside = [r for r in rectangles(w.canvas, -20) if r[0] == round(cell.x(), 6)]
+            inside = [r for r in rectangles(w.canvas, -20) if abs(r[0] - cell.x()) < 1e-6]
             rows = np.array([np.sum(sizes[kinds == kind] == code) for code in (2, 1, 0)])
             missing = np.sum(np.isnan(sizes[kinds == kind]))
             heights = cell.height() * np.array([*rows, missing]) / np.sum(kinds == kind)
