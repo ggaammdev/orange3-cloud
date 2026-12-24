@@ -76,6 +76,8 @@ class FakeAzure:
         self.port = free_port()
         self.resources, self.calls, self.vm_requests, self.logs = {}, [], {}, {}
         self.power, self.unknown_principals = {}, 1
+        #: Power states to show, one after the other, while a VM is being created.
+        self.creating = []
         self.provisioned = {}  # VM name -> time of its provisioning status
         self._servers = {}
 
@@ -194,7 +196,10 @@ class FakeAzure:
             statuses = [{"code": "ProvisioningState/succeeded"}]
             if vm["name"] in self.provisioned:
                 statuses[0]["time"] = self.provisioned[vm["name"]]
-            statuses.append({"code": f"PowerState/{self.power[vm['name']]}"})
+            power = self.power[vm["name"]]
+            if self.creating:
+                power, vm["properties"]["provisioningState"] = self.creating.pop(0), "Creating"
+            statuses.append({"code": f"PowerState/{power}"})
             vm["properties"]["instanceView"] = {"statuses": statuses}
         return Response(200, vm)
 
@@ -378,6 +383,14 @@ def test_failed_boot_deletes_the_machine(tmp_path, fake):
     assert set(account.resources) == {GROUP, NETWORK}
     with pytest.raises(ProviderError, match="isn't one the add-on offers"):
         provider.start(SPEC_WITH_ADDON, "Standard_E192s_v6")
+
+
+def test_a_machine_that_is_being_created_has_not_stopped(fake):
+    """Azure says "stopped" for a moment before "starting", now and then."""
+    fake.creating = ["stopped", "starting"]
+    provider = provider_for(fake)
+    provider.delete(provider.start(SPEC_WITH_ADDON, "Standard_D4s_v6"))
+    assert fake.creating == []
 
 
 def test_leftovers_and_regions(fake):

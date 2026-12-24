@@ -685,7 +685,9 @@ class AzureProvider(ClusterProvider):
                 console.read()
                 if client is not None and answers(client):
                     return
-                if power not in ("", "starting", "running"):
+                # While it creates the VM, Azure sometimes says "stopped" before "starting".
+                creating = provisioning == "Creating"
+                if not creating and power not in ("", "starting", "running"):
                     raise ProviderError(
                         f"The machine stopped while starting ({power}).\n\n{console.tail()}"
                     )

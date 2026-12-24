@@ -33,6 +33,7 @@ The changes in each release of orange3-cloud.
 - Sorting Cloud Data Table by a text column no longer takes the memory of the longest text for every row.
 - Cloud Box Plot also shows the rows whose value is missing, in gray, as Orange's Box Plot does.
 - Steps after a cloud table no longer fail with "ImportError: ('PyQt6', 'PyQt5', …)" once one of Orange's own widgets that color their display by a column, such as Column Statistics, has been connected to the table.
+- On Azure, Start no longer fails now and then with "The machine stopped while starting (stopped)." Azure can show a machine as stopped for a moment while it creates it.
 - [docs/supported-widgets.md](docs/supported-widgets.md) covers every widget of Orange 3.41, also the learner widgets, model viewers and distance widgets it left out.
 
 ## 1.0.4
