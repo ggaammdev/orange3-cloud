@@ -64,13 +64,16 @@ class JobRanking:
     """Makes one of Orange's ranking dialogs (``VizRankDialogAttrs``) score on the machine:
     a mixin, before Orange's class (see the module's documentation)."""
 
+    #: Which combinations have no score, for the user.
+    SKIPPED = "{:,} combinations have too many values to be drawn."
+
     def __init__(self, parent: Any, *args: Any, **kwargs: Any):
         super().__init__(parent, *args, **kwargs)
         #: The cloud table whose columns are combined.
         self.table = parent.data
         #: The columns in the order that the machine combines them, once it has said so.
         self._columns: list[int] | None = None
-        #: How many combinations would have too many cells to be drawn.
+        #: How many combinations have no score.
         self.n_skipped = 0
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -210,7 +213,7 @@ class JobRanking:
         super().on_done(result)
         left_out = []
         if self.n_skipped:
-            left_out.append(f"{self.n_skipped:,} combinations have too many values to be drawn.")
+            left_out.append(self.SKIPPED.format(self.n_skipped))
         if result.completed_states - self.n_skipped > MAX_LISTED:
             left_out.append(f"The list has the best {MAX_LISTED:,} combinations.")
         self._show(" ".join(left_out))

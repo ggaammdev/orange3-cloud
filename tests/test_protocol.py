@@ -40,6 +40,8 @@ from orangecontrib.cloud.protocol.jobs import (
     ObjectInfo,
     ObjectKind,
     PlotScoresParams,
+    ProjectParams,
+    ProjectResult,
 )
 from orangecontrib.cloud.protocol.machine import (
     DeleteResponse,
@@ -56,6 +58,7 @@ from orangecontrib.cloud.protocol.pickles import (
     load,
     loads,
 )
+from orangecontrib.cloud.protocol.projections import Projection
 from orangecontrib.cloud.protocol.tables import (
     ColumnRole,
     ColumnSpec,
@@ -112,6 +115,8 @@ ERROR = ErrorResponse(
 PART = FilePart(url="https://bucket/file?partNumber=1", offset=0, length=5, with_md5=True)
 SESSION = UploadSession(url="https://storage/upload?upload_id=1", stop=2 * SESSION_UNIT)
 
+PROJECTION = Projection.of([[1, 0], [0.5, -1]], (3, 0), (0.1, 2), fill=(4, 0.5))
+
 EXAMPLES: list[BaseModel] = [
     ERROR,
     InstallFailure(name="foo", version="1.0", error="no wheel"),
@@ -165,6 +170,9 @@ EXAMPLES: list[BaseModel] = [
     StatsRequest(kind=StatsKind.CONTINGENCY, columns=[0, 3, -1]),
     PlotScoresParams(plot="mosaic", columns=[0, 1, -1], first=40, least=2, color=3, sort=True),
     HeatMapParams(columns=[0, 1, 4], merge=True, column_groups=[[4], [0, 1]], text=-1, color=3),
+    ProjectParams(method="freeviz", columns=[0, 2], target=3, start=PROJECTION, gravity=0.5),
+    ProjectResult(projection=PROJECTION, iteration=7, ten_before=[[1, 0], [0, 1]]),
+    StatsRequest(kind=StatsKind.HISTOGRAM2D, columns=[0, 2], projection=PROJECTION, mean_of=3),
     REGION,
     StatsRequest(kind=StatsKind.REGIONS, regions=[REGION]),
     StatsRequest(

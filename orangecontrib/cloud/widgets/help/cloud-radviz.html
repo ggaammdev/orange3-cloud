@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Radviz</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Radviz</h1>
+<p class="summary">The Radviz projection of a cloud table, as Orange's Radviz: every point of a small table, or the density of all rows of a big one.</p>
+<p><img src="images/cloud-radviz.png" alt="Cloud Radviz showing the density of a million rows inside the circle with the columns' anchors"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows, the coordinates (<i>radviz-x</i> and <i>radviz-y</i>) and a column <i>Group</i> (G1, G2, …)</li>
+<li><b>Data</b>: a cloud table with all rows, the coordinates and a column <i>Selected</i> (Yes or No; with several groups, the group or Unselected)</li>
+<li><b>Components</b>: a small table on your computer that says where each column's anchor is, also as an angle</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Features</b>: click columns to choose those to show (the first five by default, at most 20), and drag them to change their order. Numeric columns and categorical ones with two values can be chosen.</li>
+<li><b>Suggest features</b> scores combinations of columns and lists the best ones. Click one to show it.</li>
+<li>Drag an anchor along the circle to move it. The points follow; a density is counted again when you let go.</li>
+<li><b>Color</b>, <b>Shape</b>, <b>Size</b> and <b>Label</b>: columns to draw the points by. A density has only colors.</li>
+<li><b>Symbol size</b>, <b>Opacity</b> and <b>Jittering</b>: how the points look. Jittering moves them only in the plot.</li>
+<li><b>Aggregate points in dense regions</b> draws many points at one place as a circle or pie chart, and <b>Show color regions</b> colors the area between the points. Both are only for points, not for a density.</li>
+<li><b>Zoom/Select</b>: whether dragging the mouse selects a rectangle, moves the plot or zooms in; the last button shows everything again.</li>
+<li>Drag a rectangle to select the rows in it, or click a point. <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds to the last group, <kbd>Shift</kbd> makes a new group and <kbd>Alt</kbd> takes rows out of the selection. A click beside the points selects nothing.</li>
+</ul>
+<p>The columns' anchors are on a circle, and each pulls a row towards itself, the stronger the higher the row's value in this column is (0 for the column's lowest value, 1 for its highest). A row with equal values in all columns is in the center. As in Orange, a row without a value in a chosen column has no place, and doesn't count for the lowest and highest values.</p>
+<p>Tables of up to 20,000 rows are drawn point by point. Bigger tables are drawn as a density: the machine projects all rows and counts those in each cell of a grid (<b>Density grid</b>: 100 cells along each axis by default). With a categorical color, each cell takes the color of its most common value, with a numeric one that of the mean. A rectangle on a density selects all rows in it, not whole cells. They stay selected when the projection changes; the rectangle is then hidden.</p>
+<h2>Suggest features</h2>
+<p>For a categorical color, the score says how well the three nearest rows in the plot predict it; for a numeric one, how well they do so by their mean. It needs a color column and at least four columns to choose from. The scores are Orange's, and every score is computed from all rows, also of a big table. So on a million rows, a combination takes the machine some seconds, and before the first one it needs some more to put the columns in order. The list grows while the machine works, and you can pause it. Combinations of the most relevant columns come first, so the best ones are usually among the first.</p>
+<p>A row whose values are all the lowest ones isn't pulled anywhere. This widget puts it in the center. Orange's Radviz leaves its place undefined, so it can be anywhere there.</p>
+</body>
+</html>

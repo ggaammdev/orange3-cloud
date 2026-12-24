@@ -93,7 +93,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 - **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor (Formula in Orange's toolbox), Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
 - **Steps that learn from the data**, such as normalizing, discretizing or PCA, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess. **Cloud Impute** fills in missing values.
 - **Learners** come from Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...). Don't connect data to them; connect their Learner output to a Cloud widget.
-- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot, Line Plot, Bar Plot, Mosaic Display, Sieve Diagram, Heat Map and Scatter Plot.
+- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot, Line Plot, Bar Plot, Mosaic Display, Sieve Diagram, Heat Map, Scatter Plot, Linear Projection, Radviz and FreeViz.
 
 | Cloud widget | What it does on the machine |
 |---|---|
@@ -113,6 +113,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Violin Plot, Cloud Line Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
 | Cloud Mosaic Display, Cloud Sieve Diagram | How many rows have each combination of the values of two to four columns, counted on all rows, with a class's distribution in each cell or how far it is from the expected number (χ²). The machine also ranks the columns' combinations by how informative they are. |
 | Cloud Heat Map | Shows the numeric features as colors, as Orange's Heat Map, with clustering, splits and annotations. The rows of a large table are merged into up to 500 clusters by k-means, on all rows, and a selection of clusters goes on as their rows. |
+| Cloud Linear Projection, Cloud Radviz, Cloud FreeViz | Orange's projections of many columns into a plane, found on all rows: on a circle, by LDA or PCA, with Radviz, or optimized by FreeViz to separate the classes. The machine also ranks the columns' combinations by how well their plots separate the colors. |
 | Cloud Bar Plot | Draws a bar for each row of a table with at most 20,000, for example of Cloud Group By's groups, as Orange's Bar Plot. |
 | Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
 | Cloud Impute | Fills in missing values with a method for each column (average, model, random values, ...), as Orange's Impute, learned from all rows. |

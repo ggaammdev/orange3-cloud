@@ -55,6 +55,10 @@ _HEAT_MAP = "Orange.widgets.visualize.owheatmap"
 _HEAT_MAP_GRID = "Orange.widgets.visualize.utils.heatmap"
 _SCATTER_GRAPH = "Orange.widgets.visualize.owscatterplotgraph"
 _PROJECTION = "Orange.widgets.visualize.utils.widget"
+_LINEAR_PROJECTION = "Orange.widgets.visualize.owlinearprojection"
+_RADVIZ = "Orange.widgets.visualize.owradviz"
+_FREEVIZ = "Orange.widgets.visualize.owfreeviz"
+_FREEVIZ_FORCES = "Orange.projection.freeviz:FreeViz"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -382,7 +386,7 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_VIOLIN_PLOT}:OWViolinPlot.apply_value_var_sorting": "86580f1b1f1250a0",
         f"{_VIOLIN_PLOT}:OWViolinPlot.apply_group_var_sorting": "59776707309997a5",
     },
-    "widgets/owcloudscatterplot.py: OWCloudScatterPlot's selection": {
+    "widgets/point_selection.py: OWCloudPointsViewer": {
         f"{_PROJECTION}:OWDataProjectionWidget.send_data": "6b30b198e0bb8be4",
         f"{_PROJECTION}:OWDataProjectionWidget._get_selected_data": "f47c1949dac0d1c0",
         f"{_PROJECTION}:OWDataProjectionWidget._get_annotated_data": "62f59bd6185b4c75",
@@ -390,6 +394,52 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_SCATTER_GRAPH}:OWScatterPlotBase.select_by_click": "9ec2642ad6f5cf6d",
         f"{_SCATTER_GRAPH}:OWScatterPlotBase.unselect_all": "30c51a363aa60e8e",
         f"{_SCATTER_GRAPH}:OWScatterPlotBase.update_selection_colors": "611440b1e83ea474",
+    },
+    "server/ops/project.py: the project job": {
+        f"{_FREEVIZ_FORCES}": "974d67324c52bfa7",
+        f"{_FREEVIZ}:run_freeviz": "1e4e74ea00276804",
+        "Orange.projection.radviz:RadViz": "9d90888469f06dd8",
+        f"{_LINEAR_PROJECTION}:OWLinearProjection": "590a49e77e7f6e1f",
+        f"{_PROJECTION}:OWAnchorProjectionWidget": "afd876d958fef36b",
+    },
+    "server/ops/pair_forces.py: PairForces": {
+        f"{_FREEVIZ_FORCES}.forces_regression": "60d4ee43b980795d",
+        f"{_FREEVIZ_FORCES}.forces_classification": "adaf54ae9fe3d08c",
+        f"{_FREEVIZ_FORCES}.gradient": "11e86153495bf3a7",
+        f"{_FREEVIZ_FORCES}.freeviz_gradient": "2db8d10703f8a65e",
+    },
+    "server/ops/projection_scores.py: LinearProjectionScores and RadvizScores": {
+        f"{_LINEAR_PROJECTION}:LinearProjectionVizRank": "9e6ca9c92d8584e1",
+        f"{_RADVIZ}:RadvizVizRank": "82832f24b9af3863",
+    },
+    "protocol/recipes/projected.py: ProjectedColumns": {
+        f"{_PROJECTION}:OWDataProjectionWidget._get_projection_data": "4230641cf5520b39",
+        f"{_PROJECTION}:OWDataProjectionWidget._get_projection_variables": "5e339e5710f33b14",
+        f"{_PROJECTION}:OWAnchorProjectionWidget": "afd876d958fef36b",
+    },
+    "widgets/projections.py: OWCloudProjectionWidget and ProjectionRanking": {
+        f"{_PROJECTION}:OWProjectionWidgetBase": "4c19af567e9eaf07",
+        f"{_PROJECTION}:OWDataProjectionWidget": "0c1ead9a7358a92d",
+        f"{_PROJECTION}:OWAnchorProjectionWidget": "afd876d958fef36b",
+        f"{_LINEAR_PROJECTION}:LinearProjectionVizRank": "9e6ca9c92d8584e1",
+        f"{_RADVIZ}:RadvizVizRank": "82832f24b9af3863",
+    },
+    "widgets/projection_graph.py": {
+        f"{_SCATTER_GRAPH}:OWScatterPlotBase": "fcbb2e57e4027dc2",
+        "Orange.widgets.visualize.utils.component:OWGraphWithAnchors": "b24e1fce0fde36b4",
+        f"{_LINEAR_PROJECTION}:OWLinProjGraph": "f8b160b1c03d2439",
+        f"{_RADVIZ}:OWRadvizGraph": "d15504763c55ebc5",
+        f"{_FREEVIZ}:OWFreeVizGraph": "c9910efff435621a",
+    },
+    "widgets/owcloudlinearprojection.py: OWCloudLinearProjection": {
+        f"{_LINEAR_PROJECTION}:OWLinearProjection": "590a49e77e7f6e1f",
+    },
+    "widgets/owcloudradviz.py: OWCloudRadviz": {
+        f"{_RADVIZ}:OWRadviz": "c03e676ee58534b2",
+    },
+    "widgets/owcloudfreeviz.py: OWCloudFreeViz": {
+        f"{_FREEVIZ}:OWFreeViz": "46dcf3bb5c0fb088",
+        f"{_FREEVIZ}:run_freeviz": "1e4e74ea00276804",
     },
     "widgets/owclouddatatable.py: OWCloudDataTable's selection": {
         f"{_TABLE}:OWTable.update_selection": "9037e975d3d18135",

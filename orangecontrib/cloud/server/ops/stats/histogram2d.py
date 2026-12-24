@@ -6,12 +6,14 @@ from typing import Any
 
 import numpy as np
 
+from orangecontrib.cloud.protocol.projections import extent
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.server.ops.stats.columns import (
     StatsError,
     column_values,
     equal_bins,
     group_column,
+    projected,
     require_numeric,
     variable,
 )
@@ -20,15 +22,25 @@ from orangecontrib.cloud.server.ops.stats.registration import statistics
 __all__ = ["histogram2d_stats"]
 
 
-@statistics(StatsKind.HISTOGRAM2D)
-def histogram2d_stats(table: Any, request: StatsRequest) -> dict[str, Any]:
-    """Counts of the rows on a grid of two numeric columns, and per group."""
+def _places(table: Any, request: StatsRequest) -> tuple[np.ndarray, np.ndarray]:
+    """Each row's place on the plot, x and y."""
+    if request.projection is not None:
+        x, y = projected(table, request.columns or [], request.projection)
+        x[~np.isfinite(x) | ~np.isfinite(y)] = np.nan
+        return x, y
     if request.columns is None or len(request.columns) != 2:
         raise StatsError("'histogram2d' needs exactly two columns.")
     variables = [variable(table, index) for index in request.columns]
     for var in variables:
         require_numeric(var)
-    x, y = (column_values(table, var) for var in variables)
+    return tuple(column_values(table, var) for var in variables)
+
+
+@statistics(StatsKind.HISTOGRAM2D)
+def histogram2d_stats(table: Any, request: StatsRequest) -> dict[str, Any]:
+    """Counts of the rows on a grid of two numeric columns, or of a projection's
+    coordinates, also per group, and the means of a numeric column."""
+    x, y = _places(table, request)
     valid = ~np.isnan(x) & ~np.isnan(y)
     x, y = x[valid], y[valid]
     result: dict[str, Any] = {"n_rows": len(table), "n_valid": int(valid.sum())}
@@ -37,6 +49,19 @@ def histogram2d_stats(table: Any, request: StatsRequest) -> dict[str, Any]:
     x_edges, y_edges = equal_bins(x, request.grid), equal_bins(y, request.grid)
     result.update(x_edges=x_edges, y_edges=y_edges)
     result["counts"] = np.histogram2d(x, y, [x_edges, y_edges])[0]
+    if request.projection is not None:
+        result["extent"] = extent(x, y)
+    if request.mean_of is not None:
+        var = variable(table, request.mean_of)
+        require_numeric(var)
+        values = column_values(table, var)[valid]
+        known = np.isfinite(values)
+        counts, sums = (
+            np.histogram2d(x[known], y[known], [x_edges, y_edges], weights=weights)[0]
+            for weights in (None, values[known])
+        )
+        with np.errstate(invalid="ignore"):  # NaN: a cell without values
+            result["means"] = sums / counts
     group_var, groups = group_column(table, request.group_by)
     if group_var is not None:
         codes = groups[valid]

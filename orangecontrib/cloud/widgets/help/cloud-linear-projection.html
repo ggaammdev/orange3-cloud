@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Linear Projection</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Linear Projection</h1>
+<p class="summary">A linear projection of a cloud table, as Orange's Linear Projection: every point of a small table, or the density of all rows of a big one.</p>
+<p><img src="images/cloud-linear-projection.png" alt="Cloud Linear Projection showing the principal components of a million rows as a density, with the columns' arrows and a selected rectangle"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows, the coordinates (<i>C-x</i> and <i>C-y</i>) and a column <i>Group</i> (G1, G2, …)</li>
+<li><b>Data</b>: a cloud table with all rows, the coordinates and a column <i>Selected</i> (Yes or No; with several groups, the group or Unselected)</li>
+<li><b>Components</b>: a small table on your computer that says where each column's anchor is</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Features</b>: click numeric columns to choose those to project (the first three by default), and drag them to change their order.</li>
+<li><b>Suggest Features</b> scores combinations of columns and lists the best ones. Click one to show it.</li>
+<li><b>Circular Placement</b> puts the columns' anchors on a circle, evenly. <b>Linear Discriminant Analysis</b> places them so that the classes are apart, and needs a categorical target with at least three values. <b>Principal Component Analysis</b> places them so that the rows spread the most.</li>
+<li><b>Color</b>, <b>Shape</b>, <b>Size</b> and <b>Label</b>: columns to draw the points by. A density has only colors.</li>
+<li><b>Symbol size</b>, <b>Opacity</b> and <b>Jittering</b>: how the points look. Jittering moves them only in the plot.</li>
+<li><b>Aggregate points in dense regions</b> draws many points at one place as a circle or pie chart, and <b>Show color regions</b> colors the area between the points. Both are only for points, not for a density.</li>
+<li><b>Hide radius</b>: hide the columns whose anchors are near the center (not with Circular Placement).</li>
+<li><b>Zoom/Select</b>: whether dragging the mouse selects a rectangle, moves the plot or zooms in; the last button shows everything again.</li>
+<li>Drag a rectangle to select the rows in it, or click a point. <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds to the last group, <kbd>Shift</kbd> makes a new group and <kbd>Alt</kbd> takes rows out of the selection. A click beside the points selects nothing.</li>
+</ul>
+<p>Tables of up to 20,000 rows are drawn point by point. Bigger tables are drawn as a density: the machine projects all rows and counts those in each cell of a grid (<b>Density grid</b>: 100 cells along each axis by default). With a categorical color, each cell takes the color of its most common value, with a numeric one that of the mean. A rectangle on a density selects all rows in it, not whole cells. They stay selected when the projection changes; the rectangle is then hidden.</p>
+<p>The machine finds the placements on all rows with Orange's own code, so they are Orange's, but for the direction of an axis. The names of the coordinates say which one they are from: <i>C-x</i> and <i>C-y</i>, <i>LD-x</i> and <i>LD-y</i>, or <i>PC1</i> and <i>PC2</i>. Orange's rules for missing values hold: LDA and PCA put the column's average there, and with Circular Placement a row without a value in a chosen column has no place.</p>
+<h2>Suggest Features</h2>
+<p>For a categorical color, the score says how many of the nearest rows in the plot have the same color; for a numeric one, how well they predict it. It needs a color column and at least three other numeric columns. The scores are Orange's, and every score is computed from all rows, also of a big table. So on a million rows, a combination takes the machine some seconds, and before the first one it needs some more to put the columns in order. The list grows while the machine works, and you can pause it. Combinations of the most relevant columns come first, so the best ones are usually among the first.</p>
+</body>
+</html>

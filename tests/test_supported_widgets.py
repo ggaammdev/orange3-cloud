@@ -109,6 +109,9 @@ CLOUD_VERSIONS = {
     "Mosaic Display": "Cloud Mosaic Display",
     "Sieve Diagram": "Cloud Sieve Diagram",
     "Heat Map": "Cloud Heat Map",
+    "Linear Projection": "Cloud Linear Projection",
+    "Radviz": "Cloud Radviz",
+    "FreeViz": "Cloud FreeViz",
 }
 
 
@@ -191,15 +194,18 @@ def test_doc_points_to_cloud_widgets():
         owclouddatasampler,
         owclouddiscretize,
         owclouddownload,
+        owcloudfreeviz,
         owcloudgroupby,
         owcloudheatmap,
         owcloudimpute,
+        owcloudlinearprojection,
         owcloudlineplot,
         owcloudmelt,
         owcloudmergedata,
         owcloudmosaicdisplay,
         owcloudpivottable,
         owcloudpurgedomain,
+        owcloudradviz,
         owcloudrandomize,
         owcloudrank,
         owcloudsavedata,
@@ -245,6 +251,9 @@ def test_doc_points_to_cloud_widgets():
             owcloudmosaicdisplay,
             owcloudsievediagram,
             owcloudheatmap,
+            owcloudlinearprojection,
+            owcloudradviz,
+            owcloudfreeviz,
         )
         for name in module.__all__
         if name.startswith("OW")

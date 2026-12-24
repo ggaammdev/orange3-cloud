@@ -9,6 +9,8 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, model_validator
 
+from orangecontrib.cloud.protocol.projections import Projection
+
 __all__ = [
     "CONTINGENCY_BINS",
     "DEFAULT_PAGE_ROWS",
@@ -309,7 +311,8 @@ class StatsKind(str, Enum):
     #: How much numeric columns differ between the values of categorical ones (the
     #: order of the columns in Orange's Violin Plot).
     ANOVA = "anova"
-    #: Counts on a grid of two numeric columns (a scatter plot's density).
+    #: Counts on a grid of two numeric columns, or of a projection's coordinates (a
+    #: scatter plot's density).
     HISTOGRAM2D = "histogram2d"
     #: The rows with each combination of the values of several columns (Orange's
     #: Mosaic Display and Sieve Diagram).
@@ -351,13 +354,17 @@ STATS_KERNELS = ("gaussian", "epanechnikov", "linear")
 
 
 class Region(BaseModel):
-    """The rows whose values are within bounds, ends included."""
+    """The rows whose values are within bounds, ends included. With a ``projection``, the
+    bounds are those of its coordinates: ``(0, low, high)`` of x and ``(1, low, high)`` of y."""
 
     #: The group these rows go into (a later region wins); 0: into none.
     group: int = Field(ge=0, le=10_000)
     #: ``(column, low, high)``, columns as in :class:`StatsRequest`; of a
     #: categorical one, the values' indices.
     bounds: list[tuple[int, float, float]] = Field(min_length=1)
+    projection: Projection | None = None
+    #: The columns that it projects.
+    columns: list[int] = Field(default_factory=list)
 
 
 class StatsRequest(BaseModel):
@@ -367,9 +374,10 @@ class StatsRequest(BaseModel):
     kind: StatsKind
     #: Columns as indices into Orange's Domain: attributes and class variables
     #: from 0, metas from -1 down. ``None``: all columns (``basic`` and
-    #: ``distribution``). ``histogram2d`` takes exactly two (x and y), and
-    #: ``contingency`` up to :data:`MAX_CONTINGENCY_COLUMNS`, in the order of the
-    #: dimensions of its counts (a column may be there twice).
+    #: ``distribution``). ``histogram2d`` takes exactly two (x and y), or with a
+    #: ``projection`` those that it projects, and ``contingency`` up to
+    #: :data:`MAX_CONTINGENCY_COLUMNS`, in the order of the dimensions of its counts (a
+    #: column may be there twice).
     columns: list[int] | None = None
     #: A categorical column to split by (``distribution``, ``quantiles``,
     #: ``density``, ``histogram2d``).
@@ -390,6 +398,11 @@ class StatsRequest(BaseModel):
     values_up_to: int = Field(default=0, ge=0)
     #: ``histogram2d``: bins on each axis.
     grid: int = Field(default=100, ge=2, le=1000)
+    #: ``histogram2d``: count the rows by the coordinates of this projection of the
+    #: ``columns``. The answer then also has their extent.
+    projection: Projection | None = None
+    #: ``histogram2d``: a numeric column whose mean in each cell is wanted.
+    mean_of: int | None = None
     #: ``regions``: applied in order.
     regions: list[Region] = Field(default_factory=list)
     #: ``shared_values``: the other table's ID and its columns. ``anova``: the

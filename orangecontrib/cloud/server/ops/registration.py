@@ -21,6 +21,7 @@ OPERATION_MODULES = (
     "mds",
     "plot_scores",
     "predict",
+    "project",
     "rank",
     "table_files",
     "tsne",

@@ -57,6 +57,7 @@ WIDGET_NAMES = {
     "Melt": "Cloud Melt",
     "MergeData": "Cloud Merge Data",
     "PivotTable": "Cloud Pivot Table",
+    "ProjectedColumns": "Coordinates of a projection",
     "Remove": "Cloud Purge Domain",
     "Sample": "Cloud Data Sampler",
     "RowsInOrder": "Selected rows",

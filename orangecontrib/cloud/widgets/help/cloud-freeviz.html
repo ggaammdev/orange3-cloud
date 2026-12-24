@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud FreeViz</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud FreeViz</h1>
+<p class="summary">The FreeViz projection of a cloud table, as Orange's FreeViz: the machine moves the columns' anchors until the classes are apart, using all rows.</p>
+<p><img src="images/cloud-freeviz.png" alt="Cloud FreeViz showing the density of a million rows, with the two classes on different sides and an arrow for each column"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows, the coordinates (<i>freeviz-x</i> and <i>freeviz-y</i>) and a column <i>Group</i> (G1, G2, …)</li>
+<li><b>Data</b>: a cloud table with all rows, the coordinates and a column <i>Selected</i> (Yes or No; with several groups, the group or Unselected)</li>
+<li><b>Components</b>: a small table on your computer that says where each column's anchor is</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>The data needs a target, categorical or numeric. All numeric features and those with two categories are projected.</li>
+<li><b>Initialization</b>: whether the anchors begin on a circle or at random places (always the same ones).</li>
+<li><b>Start</b> moves the anchors. The plot shows where they are after each step of a few seconds. <b>Stop</b> keeps what there is, and <b>Resume</b> goes on from there. The progress bar shows how little the anchors still move. It isn't a share of the time: with many rows, the second half can take much longer than the first.</li>
+<li><b>Gravity</b> sets how strongly the rows of a class attract each other, compared to how strongly the classes push each other away: the higher, the stronger.</li>
+<li>Drag an anchor to move it yourself. The next optimization begins from there.</li>
+<li><b>Color</b>, <b>Shape</b>, <b>Size</b> and <b>Label</b>: columns to draw the points by. A density has only colors.</li>
+<li><b>Symbol size</b>, <b>Opacity</b> and <b>Jittering</b>: how the points look. Jittering moves them only in the plot.</li>
+<li><b>Aggregate points in dense regions</b> draws many points at one place as a circle or pie chart, and <b>Show color regions</b> colors the area between the points. Both are only for points, not for a density.</li>
+<li><b>Hide radius</b>: hide the columns whose anchors are near the center.</li>
+<li><b>Zoom/Select</b>: whether dragging the mouse selects a rectangle, moves the plot or zooms in; the last button shows everything again.</li>
+<li>Drag a rectangle to select the rows in it, or click a point. <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds to the last group, <kbd>Shift</kbd> makes a new group and <kbd>Alt</kbd> takes rows out of the selection. A click beside the points selects nothing.</li>
+</ul>
+<p>Tables of up to 20,000 rows are drawn point by point. Bigger tables are drawn as a density: the machine projects all rows and counts those in each cell of a grid (<b>Density grid</b>: 100 cells along each axis by default). With a categorical color, each cell takes the color of its most common value, with a numeric one that of the mean. A rectangle on a density selects all rows in it, not whole cells. They stay selected when the projection changes; the rectangle is then hidden.</p>
+<h2>Large tables</h2>
+<p>FreeViz adds up the forces between each two rows. Orange's FreeViz refuses more than 10,000 rows. Up to that many, this widget computes each pair too, and its results are Orange's.</p>
+<p>With more rows, the machine still computes each pair of rows that are near each other. The forces between two groups of rows that are far from each other are computed for the groups together, from sums over all their rows (the fast multipole method). No row is left out and nothing is drawn at random, but the forces aren't exact to the last digit. The widget says so when it works this way. On test data with 30,000 rows, where both ways can be compared, each step differed by at most 0.002 %, and with <b>Gravity</b> by at most 0.04 %. On 3,000 rows, the final anchors differed by at most 0.000002. With <b>Gravity</b> they differed by up to 0.05, because the optimization then ends by circling around its goal, and where it stops depends on the last digits of the numbers, in Orange too.</p>
+<p>This takes time. On a machine with 8 CPUs, 100,000 rows came to rest after 561 iterations in 6 minutes. A million rows need about 6 seconds for each iteration (12 with <b>Gravity</b>), and they had not come to rest after an hour (622 iterations): expect a run to the end to take several hours. More CPUs make it faster. The plot follows the anchors all the time, so you can stop when the classes are apart. The anchors move most in the beginning, and what the widget shows is always from all rows, but anchors that you stopped early aren't FreeViz's final ones.</p>
+</body>
+</html>

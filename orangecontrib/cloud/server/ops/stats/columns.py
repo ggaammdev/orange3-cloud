@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from orangecontrib.cloud.protocol.projections import Projection
 from orangecontrib.cloud.protocol.recipes.groups import Groups
 
 __all__ = [
@@ -16,6 +17,7 @@ __all__ = [
     "equal_bins",
     "group_column",
     "group_rows",
+    "projected",
     "require_numeric",
     "values_by_group",
     "variable",
@@ -56,6 +58,20 @@ def column_values(table: Any, var: Any) -> np.ndarray:
     """The column's values: floats for numeric and categorical columns."""
     values = table.get_column(var)
     return values.astype(float) if var.is_primitive() else values
+
+
+def projected(
+    table: Any, columns: list[int], projection: Projection
+) -> tuple[np.ndarray, np.ndarray]:
+    """The coordinates (x, y) of all rows in the ``projection`` of ``columns``; not finite
+    for a row that has no place in it."""
+    variables = [variable(table, index) for index in columns]
+    if not variables or len(variables) != len(projection.offsets):
+        raise StatsError("The projection is of another number of columns.")
+    for var in variables:
+        if not var.is_primitive():
+            raise StatsError(f"'{var.name}' is a text column.")
+    return projection.plane((column_values(table, var) for var in variables), len(table))
 
 
 def group_column(table: Any, index: int | None) -> tuple[Any, np.ndarray] | tuple[None, None]:

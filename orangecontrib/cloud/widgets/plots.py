@@ -52,11 +52,14 @@ __all__ = [
     "Points",
     "SelectionGraph",
     "add_to_legend",
+    "colored_density",
     "cosmetic_pen",
     "density_image",
     "draw_density",
+    "draw_image",
     "draw_points",
     "draw_rectangle",
+    "draw_selected_rectangles",
     "group_colors",
     "set_labels",
     "value_colors",
@@ -334,6 +337,17 @@ def draw_rectangle(
     return item
 
 
+def draw_selected_rectangles(
+    plot: pg.PlotWidget, rectangles: list[tuple[int, QRectF]], n_groups: int
+) -> None:
+    """Draw the ``rectangles`` of a selection of ``n_groups`` groups, each with its group;
+    dashed for those that take rows out of it (group 0)."""
+    colors = [MISSING_COLOR, *group_colors(n_groups)]
+    for group, rectangle in rectangles:
+        style = Qt.PenStyle.SolidLine if group else Qt.PenStyle.DashLine
+        draw_rectangle(plot, rectangle, cosmetic_pen(colors[group], 3 if group else 2, style))
+
+
 def set_labels(plot: pg.PlotWidget, side: str, labels: list[tuple[float, str]]) -> None:
     """Show ``labels`` (each with its place) on the plot's axis at ``side``, "left" or
     "bottom", such as the names of the groups."""
@@ -364,16 +378,20 @@ def density_image(
     """An RGBA image of a 2D histogram (x first): the opacity grows with the
     logarithm of the count; with ``group_counts``, a cell has the colour of
     its most common group."""
+    if group_counts is None or not colors:
+        return colored_density(counts, np.array(ROWS_COLOR.getRgb()[:3]))
+    palette = np.array([c.getRgb()[:3] for c in colors], dtype=np.ubyte)
+    return colored_density(counts, palette[np.argmax(group_counts, axis=0)])
+
+
+def colored_density(counts: np.ndarray, rgb: np.ndarray) -> np.ndarray:
+    """An RGBA image of a 2D histogram (x first) with one colour or one per cell, whose
+    opacity grows with the logarithm of the count."""
     image = np.zeros((*counts.shape, 4), dtype=np.ubyte)
     top = np.log1p(counts.max()) or 1.0
     image[..., 3] = (np.log1p(counts) / top * 230).astype(np.ubyte)
     image[..., 3][counts > 0] = np.maximum(image[..., 3][counts > 0], 25)
-    if group_counts is None or not colors:
-        rgb = np.array(ROWS_COLOR.getRgb()[:3])
-        image[..., :3] = rgb
-    else:
-        palette = np.array([c.getRgb()[:3] for c in colors], dtype=np.ubyte)
-        image[..., :3] = palette[np.argmax(group_counts, axis=0)]
+    image[..., :3] = rgb
     return image
 
 
@@ -386,11 +404,16 @@ def draw_density(
     if counts is None:
         return None
     image = density_image(counts, stats.get("group_counts"), value_colors(color))
-    item = pg.ImageItem(image, axisOrder="col-major")  # image[x, y]
-    x_edges, y_edges = stats["x_edges"], stats["y_edges"]
-    item.setRect(QRectF(x_edges[0], y_edges[0], x_edges[-1] - x_edges[0], y_edges[-1] - y_edges[0]))
-    plot.addItem(item)
+    draw_image(plot, image, stats["x_edges"], stats["y_edges"])
     return counts
+
+
+def draw_image(plot: pg.PlotWidget, image: np.ndarray, x: np.ndarray, y: np.ndarray) -> None:
+    """Draw the ``image`` of a 2D histogram whose cells have the edges ``x`` and ``y``."""
+    item = pg.ImageItem(image, axisOrder="col-major")  # image[x, y]
+    item.setRect(QRectF(x[0], y[0], x[-1] - x[0], y[-1] - y[0]))
+    item.setZValue(-1)
+    plot.addItem(item)
 
 
 class Points(NamedTuple):

@@ -1,5 +1,6 @@
 """Which combinations of a table's columns make informative plots: the
-``score_plots`` job, for "Find Informative Mosaics" and "Score Combinations".
+``score_plots`` job, for "Find Informative Mosaics", "Score Combinations" and "Suggest
+Features".
 
 Orange's widgets score the combinations one by one while the user watches the ranking
 grow, and can pause it. So each job scores as many as it can in a few seconds, from the
@@ -7,34 +8,29 @@ combination ``first`` on, and the widget asks for the next ones: it shows what i
 stops at once, and goes on where it stopped (``widgets/vizrank.py``). The combinations
 come in the order of Orange's widget, so the widget knows which ones the scores are for.
 
-**Scores.** The p-values of Orange's χ² tests, of the counts of all rows: a smaller one
-is better. A combination that can't be tested, for example with a constant column, has
-:data:`NO_TEST`. Those of large tables are often too small for a number (0 in Orange).
-Such a score is the p-value's logarithm to base 10, which is negative, so that it comes
-before the others and tells these combinations apart. ``None``: the plot would have more
-cells than ``max_cells``, so it isn't scored.
+**Scores** come from all rows, and a smaller one is better. Those of projections are in
+:mod:`.projection_scores`. Those of mosaics and sieve diagrams are the p-values of Orange's
+χ² tests, of the counts of all rows. A combination that can't be tested, for example with a
+constant column, has :data:`NO_TEST`. Those of large tables are often too small for a number
+(0 in Orange). Such a score is the p-value's logarithm to base 10, which is negative, so that
+it comes before the others and tells these combinations apart. ``None``: the combination
+isn't scored, because the plot would have more cells than ``max_cells``, or there are too
+few rows for a projection's score.
 
-**Memory.** Each column takes one or two bytes per row (more for one with hundreds of
+**Memory** for the counts. Each column takes one or two bytes per row (more for one with hundreds of
 values), and the counting some 50 bytes per row, whatever the number of columns. The
 first job for a mosaic with a target also orders the columns with Orange's ReliefF,
 which copies them (:data:`RELIEF_BYTES` per value).
 
-**ReliefF** takes seconds on a million rows, and can't be stopped: it goes on after its
-job is cancelled. Two at once take nine times as long as one, so they run one after the
-other, and the worker remembers the last orders (:func:`_order_by_relevance`). When the
-user pauses and continues, the new job waits for the order that the first one began.
-
-Writing a kind of plot: a subclass of :class:`PlotScores`, listed in :data:`PLOTS`.
+Writing a kind of plot: a subclass of :class:`.combinations.PlotScores`, listed in
+:data:`PLOTS`.
 """
 
 from __future__ import annotations
 
 import math
-import threading
 import time
-from abc import ABC, abstractmethod
-from collections import OrderedDict
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from itertools import combinations, islice
 from typing import Any
 
@@ -47,12 +43,18 @@ from orangecontrib.cloud.protocol.contingency import ChiSquare
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, PlotScoresParams
 from orangecontrib.cloud.protocol.tables import CONTINGENCY_BINS
+from orangecontrib.cloud.server.ops.combinations import (
+    RELIEF_BYTES,
+    PlotScores,
+    order_by_relevance,
+)
+from orangecontrib.cloud.server.ops.projection_scores import LinearProjectionScores, RadvizScores
 from orangecontrib.cloud.server.ops.stats.columns import StatsError, variable
 from orangecontrib.cloud.server.ops.stats.contingency import Coded, coded
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
-__all__ = ["NO_TEST", "PLOTS", "MosaicScores", "PlotScores", "SieveScores", "score_plots"]
+__all__ = ["NO_TEST", "PLOTS", "MosaicScores", "SieveScores", "score_plots"]
 
 #: The score of a combination without a test: after all p-values.
 NO_TEST = 2.0
@@ -62,8 +64,6 @@ READING_SHARE = 4
 PROGRESS_SECONDS = 0.2
 #: Bytes per row for counting, besides the columns.
 COUNTING_BYTES = 50
-#: Bytes per value while ReliefF orders the columns (measured: 34 to 35).
-RELIEF_BYTES = 40
 
 TOO_LARGE = (
     "Scoring combinations of {columns} columns of {rows:,} rows needs about {needed:.1f} GB "
@@ -105,41 +105,29 @@ def _shares(counts: np.ndarray) -> np.ndarray:
     return counts / total if total else np.full(len(counts), 1 / max(1, len(counts)))
 
 
-class PlotScores(ABC):
-    """The scores of one kind of plot for combinations of a table's columns."""
+class CountScores(PlotScores):
+    """The scores of a plot of counts: how many rows have each combination of values."""
 
     def __init__(self, ctx: JobContext, table: Any, params: PlotScoresParams):
-        started = time.monotonic()
-        self.table, self.params = table, params
-        #: The columns that are combined, in the order that the combinations follow.
-        self.order = list(params.columns)
-        self.total = self.count()
-        self.columns: dict[int, Coded] = {}
-        for i, index in enumerate(self.order):
-            ctx.check_cancelled()
-            self.report(ctx, params.first, f"Reading column {i + 1} of {len(self.order)}")
-            self.columns[index] = coded(table, variable(table, index))
-        self.reading_seconds = time.monotonic() - started
+        super().__init__(ctx, table, params)
         #: The rows' cells for the first 1, 2, ... columns of the last combination, which
         #: most of the time begins like the next one.
         self._cells: list[tuple[int, np.ndarray]] = []
         self._buffer = np.empty(len(table), dtype=np.intp)
 
-    def report(self, ctx: JobContext, scored: int, status: str) -> None:
-        """Show the progress: how many combinations are ``scored``, and the ``status``."""
-        ctx.progress(scored / max(1, self.total), status)
+    @classmethod
+    def row_bytes(cls, table: Any, params: PlotScoresParams) -> int:
+        variables = [variable(table, index) for index in params.columns]
+        per_row = COUNTING_BYTES + sum(
+            2 * np.min_scalar_type(len(var.values) if var.is_discrete else 0).itemsize
+            for var in variables
+        )
+        if params.sort and params.color is not None:
+            per_row += RELIEF_BYTES * (len(variables) + 1)
+        return per_row
 
-    @abstractmethod
-    def count(self) -> int:
-        """How many combinations there are."""
-
-    @abstractmethod
-    def combinations(self) -> Iterator[tuple[int, ...]]:
-        """The combinations, as places in ``order``, as Orange's widget goes through them."""
-
-    @abstractmethod
-    def score(self, combination: tuple[int, ...]) -> float | None:
-        """The score of a combination of columns; ``None``: it has too many cells."""
+    def read(self, index: int) -> Coded:
+        return coded(self.table, variable(self.table, index))
 
     def too_many_cells(self, *columns: Coded) -> bool:
         """Whether the widget would refuse to draw these columns: it does so before it
@@ -173,7 +161,7 @@ class PlotScores(ABC):
         return np.bincount(cells, minlength=math.prod(shape)).reshape(shape)
 
 
-class MosaicScores(PlotScores):
+class MosaicScores(CountScores):
     """Orange's scores of mosaics (``MosaicVizRank``): with a column that colours them
     (param ``color``), how its values are distributed in each cell compared to all rows;
     without one, how far the columns shown are from independent."""
@@ -220,9 +208,7 @@ class MosaicScores(PlotScores):
         self.report(ctx, 0, "Ordering the columns by relevance")
         columns = [self.columns[index] for index in self.order]
         key = ctx.inputs["data"], tuple(self.order), self.params.color
-        self.order = _order_by_relevance(
-            ctx, key, lambda: in_order(_relevance(columns, self.color))
-        )
+        self.order = order_by_relevance(ctx, key, lambda: in_order(_relevance(columns, self.color)))
 
     def _sizes(self) -> range:
         """How many columns a mosaic has."""
@@ -262,27 +248,6 @@ class MosaicScores(PlotScores):
         return chi2_score(float(np.cumsum(terms)[-1]) if terms.size else 0.0, dof)
 
 
-#: Held while ReliefF runs, and the last orders that it gave.
-_relief_lock = threading.Lock()
-_orders: OrderedDict[tuple, list[int]] = OrderedDict()
-MAX_ORDERS = 32
-
-
-def _order_by_relevance(ctx: JobContext, key: tuple, find: Callable[[], list[int]]) -> list[int]:
-    """The order of a table's columns that ``find`` gives with ReliefF, or gave before for
-    the same ``key``: one at a time (see the module's documentation)."""
-    while not _relief_lock.acquire(timeout=0.1):
-        ctx.check_cancelled()
-    try:
-        if key not in _orders:
-            _orders[key] = find()
-            while len(_orders) > MAX_ORDERS:
-                _orders.popitem(last=False)
-        return list(_orders[key])
-    finally:
-        _relief_lock.release()
-
-
 def _relevance(columns: list[Coded], color: Coded) -> np.ndarray:
     """ReliefF's weights of the columns, as Orange's ``MosaicVizRank`` asks for them."""
     from Orange.data import DiscreteVariable, Domain, Table
@@ -300,7 +265,7 @@ def _relevance(columns: list[Coded], color: Coded) -> np.ndarray:
     return ReliefF(n_iterations=100, k_nearest=10)(data)
 
 
-class SieveScores(PlotScores):
+class SieveScores(CountScores):
     """Orange's scores of pairs of columns for the Sieve Diagram (``SieveRank``)."""
 
     def count(self) -> int:
@@ -321,23 +286,21 @@ class SieveScores(PlotScores):
 
 
 #: The kinds of plots by the job's param ``plot``.
-PLOTS: dict[str, type[PlotScores]] = {"mosaic": MosaicScores, "sieve": SieveScores}
+PLOTS: dict[str, type[PlotScores]] = {
+    "mosaic": MosaicScores,
+    "sieve": SieveScores,
+    "linear_projection": LinearProjectionScores,
+    "radviz": RadvizScores,
+}
 
 
 def _check_memory(ctx: JobContext, table: Any, params: PlotScoresParams) -> None:
     """Fail with ``payload_too_large`` if scoring needs more memory than there is."""
-    variables = [variable(table, index) for index in params.columns]
-    per_row = COUNTING_BYTES + sum(
-        2 * np.min_scalar_type(len(var.values) if var.is_discrete else 0).itemsize
-        for var in variables
-    )
-    if params.sort and params.color is not None:
-        per_row += RELIEF_BYTES * (len(variables) + 1)
-    needed = per_row * len(table)
+    needed = PLOTS[params.plot].row_bytes(table, params) * len(table)
     free = make_room(ctx, needed)
     if needed > free:
         message = TOO_LARGE.format(
-            columns=len(variables), rows=len(table), needed=needed / 1e9, free=free / 1e9
+            columns=len(params.columns), rows=len(table), needed=needed / 1e9, free=free / 1e9
         )
         raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
 

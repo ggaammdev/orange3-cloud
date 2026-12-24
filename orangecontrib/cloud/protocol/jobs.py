@@ -7,9 +7,10 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, Field, JsonValue, model_validator
 
 from orangecontrib.cloud.protocol.errors import ErrorResponse
+from orangecontrib.cloud.protocol.projections import Projection
 from orangecontrib.cloud.protocol.tables import TableInfo
 
 __all__ = [
@@ -22,6 +23,8 @@ __all__ = [
     "ObjectInfo",
     "ObjectKind",
     "PlotScoresParams",
+    "ProjectParams",
+    "ProjectResult",
 ]
 
 
@@ -60,6 +63,7 @@ class JobKind(str, Enum):
     RANK = "rank"
     SCORE_PLOTS = "score_plots"  #: which combinations of columns make informative plots
     HEAT_MAP = "heat_map"  #: what Orange's Heat Map draws: rows or their clusters, and trees
+    PROJECT = "project"  #: a projection into a plane: LDA, PCA, Radviz or FreeViz
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
@@ -116,8 +120,9 @@ class PlotScoresParams(BaseModel):
     from ``first`` on, for about ``seconds`` and at most ``limit`` of them; the next one
     goes on after its scores."""
 
-    #: The widget whose scores they are: Orange's Mosaic Display or Sieve Diagram.
-    plot: Literal["mosaic", "sieve"]
+    #: The widget whose scores they are: Orange's Mosaic Display, Sieve Diagram, Linear
+    #: Projection or Radviz.
+    plot: Literal["mosaic", "sieve", "linear_projection", "radviz"]
     #: The columns to combine, as in :class:`~.tables.StatsRequest`.
     columns: list[int] = Field(min_length=1)
     #: How many combinations earlier jobs have scored.
@@ -127,14 +132,22 @@ class PlotScoresParams(BaseModel):
     #: Combinations with more combinations of values than this (four for a numeric
     #: column) can't be drawn, and aren't scored.
     max_cells: int = Field(default=20_000, ge=1)
-    #: ``mosaic``: the least and the most columns of a mosaic.
-    least: int = Field(default=1, ge=1, le=4)
-    most: int = Field(default=4, ge=1, le=4)
-    #: ``mosaic``: the column that colours it.
+    #: The least and the most columns of a mosaic or a projection.
+    least: int = Field(default=1, ge=1)
+    most: int = Field(default=4, ge=1)
+    #: The column that colours the mosaic or the projection.
     color: int | None = None
-    #: ``mosaic``: put the columns into Orange's order first. The result has it, for the
-    #: next job.
+    #: ``linear_projection``: how the anchors are found.
+    placement: Literal["circular", "lda", "pca"] = "circular"
+    #: Put the columns into Orange's order first (not for ``sieve``). The result has it, for
+    #: the next job.
     sort: bool = False
+
+    @model_validator(mode="after")
+    def _up_to_four_columns_in_a_mosaic(self) -> PlotScoresParams:
+        if self.plot == "mosaic" and self.most > 4:
+            raise ValueError("a mosaic has at most 4 columns")
+        return self
 
 
 class HeatMapParams(BaseModel):
@@ -162,6 +175,45 @@ class HeatMapParams(BaseModel):
     #: Columns that annotate the rows with text and with a colour.
     text: int | None = None
     color: int | None = None
+
+
+class ProjectParams(BaseModel):
+    """The ``params`` of a ``project`` job. Columns are indices as in
+    :class:`~.tables.StatsRequest`. Its result is a :class:`ProjectResult`."""
+
+    method: Literal["lda", "pca", "radviz", "freeviz"]
+    columns: list[int] = Field(min_length=1)
+    #: The target of ``lda`` (categorical) and ``freeviz`` (categorical or numeric).
+    target: int | None = None
+    #: ``freeviz``: optimize for about this long; 0: only scale the columns.
+    seconds: float = Field(default=0.0, ge=0)
+    #: ``freeviz``: go on from this projection, which an earlier job gave (its anchors may
+    #: have been moved); ``None``: from anchors on a circle.
+    start: Projection | None = None
+    #: ``freeviz``: how many iterations led to ``start``, and where the anchors were
+    #: (``[x, y]`` per column) when that was last a multiple of ten.
+    iteration: int = Field(default=0, ge=0)
+    ten_before: list[tuple[float, float]] | None = None
+    #: ``freeviz``: how strong the attraction is, compared to the repulsion; ``None``: as
+    #: the forces are.
+    gravity: float | None = Field(default=None, gt=0)
+
+
+class ProjectResult(BaseModel):
+    """The values of a ``project`` job's result."""
+
+    projection: Projection
+    #: ``freeviz``: for the next job, as in :class:`ProjectParams`.
+    iteration: int = 0
+    ten_before: list[tuple[float, float]] | None = None
+    #: ``freeviz``: the farthest that an anchor moved, along an axis, in the last ten
+    #: iterations that this job counted to the end; ``None`` if it didn't.
+    moved: float | None = None
+    #: ``freeviz``: the anchors have come to rest.
+    done: bool = False
+    #: ``freeviz``: whether the forces were computed for each two rows. Of more rows, those
+    #: of far groups are computed together (``server/ops/pair_forces.py``).
+    every_pair: bool = True
 
 
 class JobInfo(BaseModel):

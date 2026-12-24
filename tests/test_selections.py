@@ -333,7 +333,7 @@ class TestSelections(SelectionTest):
             # A click beside the points while another axis is loading.
             w.attr_x = self.data.domain["x2"]
             w.refresh()
-            w._select_nothing()
+            w.select_nothing()
             assert w.selection is None and w.plot.getAxis("bottom").labelText == "x1"
             self.wait(w)
             assert w.plot.getAxis("bottom").labelText == "x2"
