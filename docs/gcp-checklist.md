@@ -4,11 +4,17 @@ Manual steps to check the whole add-on on a real Google Cloud project: setup, a 
 
 Use a project meant for testing, with billing enabled. The Small machine (`e2-standard-4`, about $0.15 an hour in `us-central1`) is enough, and one pass costs a few cents.
 
-Steps 1–4 are also automated, without the windows: `TestRealDemo` in `tests/test_demo.py` opens the workflow as Orange's canvas does, starts a Small machine from the Cloud settings dialog with a 3-minute idle timeout, waits for every widget, then waits for the machine to stop by itself and checks that no VM, disk or firewall rule is left. It takes about 9 minutes:
+Steps 1–3 and 5 are also automated, without the windows: `TestRealDemo` in `tests/test_demo.py` opens the workflow as Orange's canvas does, starts a Small machine from the Cloud settings dialog with a 3-minute idle timeout, waits for every widget, then waits for the machine to stop by itself and checks that no VM, disk or firewall rule is left. It takes about 9 minutes:
 
 ```sh
 set -a; source .orange3-cloud-dev.env; set +a
 ORANGE3_CLOUD_GCP_VM_TESTS=1 .venv/bin/pytest tests/test_demo.py -k test_demo_on_gcp -s
+```
+
+Step 4 is automated too: `TestRealGoogleSaving` in `tests/test_real_saving.py` starts a Small machine, sends a table of about 200 MB up with Cloud Upload and back with Cloud Download, and compares the two exactly. Cloud Save Data then saves a small table with every column type and the demo's 1,000,000 rows in each format, compressed and not, in the add-on's storage and in another folder; Cloud File loads each file again, and every value is compared. It also replaces, refuses and cancels a save. In the end it checks that nothing of the machine and none of its files are left (about 11 minutes):
+
+```sh
+ORANGE3_CLOUD_GCP_VM_TESTS=1 .venv/bin/pytest tests/test_real_saving.py -k RealGoogleSaving -s
 ```
 
 ## Before you start
@@ -56,7 +62,22 @@ Cloud File starts as soon as the machine is connected, and the rest of the workf
 - [ ] **Cloud Data Table** shows 1,000,000 rows with the predictions; paging works.
 - [ ] No widget shows an error. "Cost so far" in the dialog has grown, with the jobs' share in brackets.
 
-## 4. Idle shutdown
+## 4. Upload, download and save
+
+With the machine from step 2 still running. The test in the introduction does all of this with every format and larger tables.
+
+1. Connect Orange's **Datasets** (Heart Disease) to **Cloud Upload**, that to **Cloud Download**, and that to a **Data Table**.
+   - [ ] Cloud Upload sends the table to the project's bucket ("Uploaded to gs://…"), and Data Table shows the same rows and columns as a Data Table connected to Datasets.
+2. Connect a **Cloud Save Data** to the Cloud File of the demo and click **Save**.
+   - [ ] The widget says "Saved to gs://…/uploads/saved/demo-data.tab", with the size and the time. In a new Cloud File, this address loads 1,000,000 rows with the same columns.
+   - [ ] The same with CSV and Parquet, with "Compress (.gz)", and with "Another place in Google Cloud storage", such as `gs://<bucket>/checklist/`.
+   - [ ] With "This computer", Orange's File widget opens the file.
+3. Click **Save** again, then **Save** in a second Cloud Save Data with the same name and format.
+   - [ ] The first widget replaces its own file without a question. The second one asks; after "No", it says "The file wasn't saved." and the file has the time of before.
+4. Type another file name, click **Save**, and click **Cancel** while the status line says "Sending the file".
+   - [ ] The widget says "The file wasn't saved." There is no file with this name.
+
+## 5. Idle shutdown
 
 Leave the workflow alone. Don't click anything in the Cloud widgets.
 
@@ -65,7 +86,7 @@ Leave the workflow alone. Don't click anything in the Cloud widgets.
 
 If Orange was closed when the machine stopped, the VM is stopped but not deleted. Opening Orange again finds it stopped and deletes it; "Delete them…" in the dialog does the same for any machine left behind.
 
-## 5. Stop
+## 6. Stop
 
 1. Start the machine again and wait until Cloud File has loaded.
 2. Close Orange and open it again with the workflow.
@@ -74,9 +95,9 @@ If Orange was closed when the machine stopped, the VM is stopped but not deleted
    - [ ] The dialog says the machine is stopped within about a minute, and records its cost.
    - [ ] The three `gcloud` commands list nothing.
 
-## 6. Clean up
+## 7. Clean up
 
-- [ ] In Cloud File, "Uploaded files…" lists the demo file; delete it. The bucket stays, empty, for next time (an empty bucket costs nothing).
+- [ ] In Cloud File, "Uploaded files…" lists the demo file, the uploaded table and the saved files; delete them, and those in the `checklist` folder in the cloud's console. The bucket stays, empty, for next time (an empty bucket costs nothing).
 - [ ] The three `gcloud` commands list nothing.
 
 ## What to expect
@@ -90,6 +111,9 @@ Measured on a Small machine in `us-central1`, with the demo's 1,000,000 rows:
 | Cloud Test & Score | about 1 min 40 s (both learners, 5 folds, all rows) |
 | Cloud Learner and Cloud Predictions | about 2 s and 7 s |
 | Whole workflow after connecting | about 2.5 min |
+| Cloud Upload and Cloud Download, 800,000 rows (207 MB in memory) | about 25 s up, depending on your connection, and 15 s down |
+| Cloud Save Data, 1,000,000 rows to storage | 6–9 s as text, 14 s compressed, 4–6 s as Parquet; Cloud File loads it again in 3–7 s |
+| Cloud Save Data, a CSV file of 231 MB | 13 s |
 | Idle shutdown noticed | 1.5–2.5 min after the idle timeout |
 | Stop | about 1 min |
 | Cost of one pass | about $0.02 |

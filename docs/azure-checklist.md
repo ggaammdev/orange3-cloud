@@ -4,7 +4,7 @@ Manual steps to check the whole add-on on a real Azure subscription: setup, a ma
 
 Use a subscription meant for testing, with a budget alert and vCPU quotas of at least 4 for "Standard Dsv6 Family vCPUs" and "Total Regional vCPUs" in the region ([setup-azure.md](setup-azure.md)). The Small machine (`Standard_D4s_v6`, about $0.23 an hour in `eastus` with its disk and address) is enough, and one pass costs a few cents.
 
-Steps 1–5 are also automated, without the windows:
+Steps 1–3, 5 and 6 are also automated, without the windows:
 
 - `TestRealAzureDemo` in `tests/test_demo.py` opens the workflow as Orange's canvas does, starts a Small machine from the Cloud settings dialog with a 3-minute idle timeout, waits for every widget (Cloud File uploads the data to the storage account), then waits for the machine to stop by itself while Orange is open, and checks that the VM deallocated itself before the session deleted it, and that nothing of the machine is left (about 8 minutes);
 - `test_real_machine_deallocates_itself` in `tests/test_azure_provider.py` starts a Small machine and closes the session, as when Orange quits, waits until the VM is `deallocated` by itself and checks that it stays so, then opens a new session, which finds it stopped, deletes it and records its cost (running, then its disk and address while deallocated; about 5 minutes);
@@ -14,6 +14,12 @@ Steps 1–5 are also automated, without the windows:
 set -a; source .orange3-cloud-dev.env; set +a
 ORANGE3_CLOUD_AZURE_VM_TESTS=1 .venv/bin/pytest tests/test_demo.py -k RealAzure -s
 ORANGE3_CLOUD_AZURE_VM_TESTS=1 .venv/bin/pytest tests/test_azure_provider.py -k real -s
+```
+
+Step 4 is automated too: `TestRealAzureSaving` in `tests/test_real_saving.py` starts a Small machine, sends a table of about 200 MB up with Cloud Upload and back with Cloud Download, and compares the two exactly. Cloud Save Data then saves a small table with every column type and the demo's 1,000,000 rows in each format, compressed and not, in the add-on's storage and in another folder; Cloud File loads each file again, and every value is compared. It also replaces, refuses and cancels a save. In the end it checks that nothing of the machine and none of its files are left (about 12 minutes):
+
+```sh
+ORANGE3_CLOUD_AZURE_VM_TESTS=1 .venv/bin/pytest tests/test_real_saving.py -k RealAzureSaving -s
 ```
 
 ## Before you start
@@ -67,7 +73,22 @@ Cloud File starts as soon as the machine is connected, and the rest of the workf
 - [ ] **Cloud Data Table** shows 1,000,000 rows with the predictions; paging works.
 - [ ] No widget shows an error. "Cost so far" in the dialog has grown, with the jobs' share in brackets.
 
-## 4. Idle shutdown
+## 4. Upload, download and save
+
+With the machine from step 2 still running. The test in the introduction does all of this with every format and larger tables.
+
+1. Connect Orange's **Datasets** (Heart Disease) to **Cloud Upload**, that to **Cloud Download**, and that to a **Data Table**.
+   - [ ] Cloud Upload sends the table to the storage account ("Uploaded to az://…"), and Data Table shows the same rows and columns as a Data Table connected to Datasets.
+2. Connect a **Cloud Save Data** to the Cloud File of the demo and click **Save**.
+   - [ ] The widget says "Saved to az://…/uploads/saved/demo-data.tab", with the size and the time. In a new Cloud File, this address loads 1,000,000 rows with the same columns.
+   - [ ] The same with CSV and Parquet, with "Compress (.gz)", and with "Another place in Azure storage", such as `az://<account>/orange3-cloud/checklist/`.
+   - [ ] With "This computer", Orange's File widget opens the file.
+3. Click **Save** again, then **Save** in a second Cloud Save Data with the same name and format.
+   - [ ] The first widget replaces its own file without a question. The second one asks; after "No", it says "The file wasn't saved." and the file has the time of before.
+4. Type another file name, click **Save**, and click **Cancel** while the status line says "Sending the file".
+   - [ ] The widget says "The file wasn't saved." There is no file with this name in the container. (The test also checks that Azure keeps no blocks of it.)
+
+## 5. Idle shutdown
 
 Leave the workflow alone. Don't click anything in the Cloud widgets.
 
@@ -81,7 +102,7 @@ Leave the workflow alone. Don't click anything in the Cloud widgets.
 
 - [ ] The commands above list nothing.
 
-## 5. Closed Orange, and Stop
+## 6. Closed Orange, and Stop
 
 1. Start the machine again and wait until Cloud File has loaded.
 2. Close Orange and open it again with the workflow.
@@ -94,9 +115,9 @@ Leave the workflow alone. Don't click anything in the Cloud widgets.
    - [ ] The dialog says the machine is stopped within about a minute, and records its cost.
    - [ ] The commands list nothing.
 
-## 6. Clean up
+## 7. Clean up
 
-- [ ] In Cloud File, "Uploaded files…" lists the demo file; delete it. The storage account stays, empty, for next time.
+- [ ] In Cloud File, "Uploaded files…" lists the demo file, the uploaded table and the saved files; delete them, and those in the `checklist` folder in the cloud's console. The storage account stays, empty, for next time.
 - [ ] The commands list nothing. `az resource list --subscription $SUBSCRIPTION -g orange3-cloud -o table` shows only the virtual network `orange3-cloud` and the storage account `o3cloud…`, and the role assignments in the group only your "Storage Blob Data Contributor" on the storage account.
 
 ## What to expect
@@ -110,6 +131,9 @@ Measured on a Small machine in `eastus`, with the demo's 1,000,000 rows:
 | Cloud Test & Score | about 1 min on the machine (both learners, 5 folds, all rows), plus under a minute to download the 61 MB of results |
 | Cloud Learner and Cloud Predictions | about 1 s and 4 s |
 | Whole workflow after connecting | a little over 2 min |
+| Cloud Upload and Cloud Download, 800,000 rows (207 MB in memory) | about 2 min up from a connection that sends 1–2 MB/s, and 12 s down |
+| Cloud Save Data, 1,000,000 rows to storage | about 5 s as text, 11 s compressed, 3–4 s as Parquet; Cloud File loads it again in 2–4 s |
+| Cloud Save Data, a CSV file of 231 MB | 9 s |
 | Idle shutdown noticed (Orange open) | within a minute after the idle timeout; the VM deallocates itself in about 15 s, and Orange deletes it right after |
 | VM `deallocated` (Orange closed) | about 15 s after the idle timeout |
 | Stop | under a minute |

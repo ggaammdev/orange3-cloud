@@ -7,8 +7,12 @@ which makes the file. So a file can have 50,000 blocks, whatever its size; a sin
 for all of it couldn't take more than 5,000 MiB.
 
 Azure commits only if the file at the place is still the one that was there when the save
-began, or if there is none (``If-Match``, ``If-None-Match``). Blocks that are never
-committed can't be deleted, but Azure deletes them after a week.
+began, or if there is none (``If-Match``, ``If-None-Match``).
+
+Blocks that are never committed cost storage, and Azure deletes them only after a week.
+Azure has no request that drops them, but it takes a blob with nothing else for one that
+can be deleted, and they go with it. Those next to a file that a save was to replace stay
+until the file is next written, or for the week: dropping them would change the file.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from __future__ import annotations
 import base64
 import datetime
 import secrets
+import time
 from functools import partial
 from typing import Any
 from urllib.parse import quote
@@ -49,6 +54,10 @@ __all__ = ["LINK_SECONDS", "AzurePlaces", "AzureSave"]
 
 #: Seconds that a link lives.
 LINK_SECONDS = 15 * 60
+#: After a cancel, blocks are looked for again after so many seconds, until none came.
+LATE_SECONDS, LATE_TRIES = 1.0, 5
+#: The ETag of no file. Azure compares it only if there is one.
+_NO_FILE = '"0x0"'
 
 
 class AzurePlaces(StoragePlaces):
@@ -171,4 +180,28 @@ class AzureSave(FileSave):
         return bool(committed) and all(b.id.startswith(self.session) for b in committed)
 
     def abort(self) -> None:
-        """Nothing to call: blocks can't be deleted, and Azure deletes these itself."""
+        """Drop the blocks, unless there is a file at the place: that stays as it is.
+        One that was on its way when the machine was told to stop may still arrive."""
+        self._drop_blocks()
+        if self.done == len(self.parts):  # nothing was on its way
+            return
+        for _ in range(LATE_TRIES):
+            time.sleep(LATE_SECONDS)
+            if not self._drop_blocks():
+                return
+
+    def _drop_blocks(self) -> bool:
+        """Drop the blocks that are there now; ``False`` if there are none, or a file."""
+        from azure.core import MatchConditions
+
+        delete = partial(
+            self.storage.blob(self.target).delete_blob,
+            etag=_NO_FILE,
+            match_condition=MatchConditions.IfNotModified,
+        )
+        call = partial(self.storage.call, "drop the unfinished save", self.target.account, delete)
+        try:
+            retried(call, self.storage.retry_delays, "Azure")
+        except (ConditionError, NotFoundError):
+            return False
+        return True

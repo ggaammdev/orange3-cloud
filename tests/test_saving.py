@@ -98,6 +98,7 @@ def cloud(request, tmp_path, monkeypatch):
         fakes = request.getfixturevalue("azure")
         monkeypatch.setattr(azure_saving, "block_size", lambda size, part: 1000)
         monkeypatch.setattr(azure_saving, "LINKS_AT_ONCE", 2)
+        monkeypatch.setattr(azure_saving, "LATE_SECONDS", 0)
         places = azure_saving.AzurePlaces(azure_storage(fakes))
         with pytest.raises(StorageMissingError) as missing:
             places.folder()
@@ -150,18 +151,55 @@ def test_a_save_that_ends_early_changes_nothing(cloud, caplog):
     places, contents, fake = cloud
     uri, data = f"{places.folder()}table.csv", os.urandom(5500)
 
+    def unfinished():
+        """What the storage has of files that aren't finished."""
+        return [kind for kind in ("uploads", "sessions", "blocks") if getattr(fake, kind, None)]
+
+    requests = []
+
     def cancel():
-        raise KeyboardInterrupt
+        """While the machine sends, when some parts are there on S3 and Azure."""
+        requests.append(1)
+        if len(requests) == (1 if isinstance(fake, WebStorage) else 2):
+            assert unfinished()
+            raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
         send_file(places.start(uri, len(data)), machine(data, cancel))
-    assert contents() == [] and not getattr(fake, "uploads", None)
-    assert not getattr(fake, "sessions", None)
+    assert contents() == [] and not unfinished()
 
     fake.expired_links = 100
     with pytest.raises(ProviderError, match="refused the file") as refused:
         send_file(places.start(uri, len(data)), machine(data))
     assert contents() == [] and "secret" not in f"{refused.value} {caplog.text}"
+
+
+@pytest.mark.parametrize("cloud", ["azure"], indirect=True)
+def test_a_block_that_arrives_after_the_cancel(cloud, monkeypatch):
+    """The machine had sent all of it, but not heard Azure's answer."""
+    places, contents, fake = cloud
+    uri, data, late, drop = (
+        f"{places.folder()}table.csv",
+        os.urandom(1500),
+        [],
+        _Client._delete_blob,
+    )
+
+    def drop_and_stage(blob, *args, **kwargs):
+        late.append(1)
+        try:
+            drop(blob, *args, **kwargs)
+        finally:
+            if len(late) == 1:
+                fake.blocks[blob.key] = {"late": b"block"}
+
+    def cancel(request):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_Client, "_delete_blob", drop_and_stage)
+    with pytest.raises(KeyboardInterrupt):
+        send_file(places.start(uri, len(data)), cancel)
+    assert len(late) == 3 and not fake.blocks and contents() == []
 
 
 def test_new_links_for_those_that_expired(cloud):

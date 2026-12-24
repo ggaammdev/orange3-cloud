@@ -318,16 +318,16 @@ class TestRealAwsDemo(RealDemo, base.WidgetTest):
 
     def setUp(self):
         super().setUp()
-        self.profile = os.environ["ORANGE3_CLOUD_AWS_PROFILE"]
-        self.region = os.environ["ORANGE3_CLOUD_AWS_REGION"]
-        aws = ProviderSettings(self.profile, self.region, machine_type="m7i.xlarge")
+        profile = os.environ["ORANGE3_CLOUD_AWS_PROFILE"]
+        region = os.environ["ORANGE3_CLOUD_AWS_REGION"]
+        aws = ProviderSettings(profile, region, machine_type="m7i.xlarge")
         providers = {"aws": aws}
         if os.environ.get("ORANGE3_CLOUD_GCP_PROJECT"):  # for the development image
             providers["gcp"] = ProviderSettings(
                 os.environ["ORANGE3_CLOUD_GCP_PROJECT"], os.environ["ORANGE3_CLOUD_GCP_REGION"]
             )
         CloudSettings("aws", self.IDLE_TIMEOUT, providers=providers).save()
-        self.ec2 = BotoClients()(self.profile, "ec2", self.region)
+        self.ec2 = aws_client("ec2")
 
     def test_demo_on_aws(self):
         provider = AWSProvider()
@@ -346,7 +346,7 @@ class TestRealAwsDemo(RealDemo, base.WidgetTest):
         # deleted it.
         stopped = [s for s in states if s[1] in ("stopping", "stopped")]
         assert stopped and stopped[0][2] == "Client.InstanceInitiatedShutdown", states
-        self.check_nothing_left(provider, handle)
+        nothing_left_on_aws(self.ec2, provider, handle)
 
     def test_stopped_while_orange_closed(self):
         from orangecontrib.cloud.env import collect_environment
@@ -385,20 +385,7 @@ class TestRealAwsDemo(RealDemo, base.WidgetTest):
         finally:
             session.stop_machine(wait=True)
             session.shutdown()
-        self.check_nothing_left(AWSProvider(), handle)
-
-    def check_nothing_left(self, provider, handle):
-        """The instance is terminated, and its volume and the security group are gone."""
-        assert provider.list_machines() == []
-        assert describe(self.ec2, handle.extra["instance_id"])["State"]["Name"] == "terminated"
-        volumes = self.ec2.describe_volumes(
-            Filters=[{"Name": "tag:orange3-cloud", "Values": ["true"]}]
-        )["Volumes"]
-        assert volumes == []
-        groups = self.ec2.describe_security_groups(
-            Filters=[{"Name": "group-name", "Values": ["orange3-cloud-https"]}]
-        )["SecurityGroups"]
-        assert groups == []
+        nothing_left_on_aws(self.ec2, AWSProvider(), handle)
 
 
 @pytest.mark.skipif(
@@ -579,6 +566,22 @@ def save_serial_console(provider, handle, path):
     text, _ = provider.api.serial_output(project, zone, handle.extra["instance"])
     path.write_text(text)
     print(f"Serial console: {path}")
+
+
+def aws_client(service):
+    """The AWS library's client for the test account and region."""
+    region = os.environ["ORANGE3_CLOUD_AWS_REGION"]
+    return BotoClients()(os.environ["ORANGE3_CLOUD_AWS_PROFILE"], service, region)
+
+
+def nothing_left_on_aws(ec2, provider, handle):
+    """The instance is terminated, and its volume and the security group are gone."""
+    assert provider.list_machines() == []
+    assert describe(ec2, handle.extra["instance_id"])["State"]["Name"] == "terminated"
+    tagged = [{"Name": "tag:orange3-cloud", "Values": ["true"]}]
+    assert ec2.describe_volumes(Filters=tagged)["Volumes"] == []
+    ours = [{"Name": "group-name", "Values": ["orange3-cloud-https"]}]
+    assert ec2.describe_security_groups(Filters=ours)["SecurityGroups"] == []
 
 
 def describe(ec2, instance_id):

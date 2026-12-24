@@ -313,9 +313,16 @@ class _Client:
         assert overwrite and validate_content
         self._store(data)
 
-    def _delete_blob(self):
-        if self.fake.blobs.pop(self.key, None) is None:
+    def _delete_blob(self, etag=None, match_condition=None):
+        """As Azure does it: the blocks go too, also those of a blob with nothing else,
+        whose ETag Azure doesn't look at."""
+        there = self.fake.blobs.get(self.key)
+        if there is None and self.key not in self.fake.blocks:
             raise storage_error(404, "BlobNotFound")
+        if there is not None and etag and self._properties(self.name, there).etag != etag:
+            raise storage_error(412, StorageErrorCode.CONDITION_NOT_MET)
+        self.fake.blobs.pop(self.key, None)
+        self.fake.blocks.pop(self.key, None)
 
     def _stage_block(self, block_id, data, length, validate_content):
         assert validate_content and length == len(data)
