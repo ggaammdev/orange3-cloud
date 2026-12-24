@@ -795,7 +795,7 @@ On the local Docker machine, `examples/demo-data.csv.gz` (1,000,000 rows) with a
 - By identity, Orange's widget puts the values of other rows into columns that differ between the tables, if a table's rows aren't in the order of their IDs (it applies a permutation the wrong way round). Ours has each row's own.
 - Orange merges categorical columns with the same name and other lists of values by the values' numbers. We keep two columns, or unite the lists where rows are equal.
 - When it compares columns, Orange puts the rows next to each other as they come, also if the tables have them in another order. We go by their IDs.
-- By equality, Orange compares numbers and texts in metas as Python objects, so equal ones can differ, and the order of its rows is another one in each session. We compare values, and take the rows in the order in which they come.
+- By equality, Orange compares a hash of each row. Texts and numbers in metas count in it with their place in memory, so equal rows can differ, and a row whose features have the same values as its targets or metas gets the same hash as others like it, so different rows can be equal. The order of its rows is another one in each session. We compare values, and take the rows in the order in which they come. (Of 500 random sets of small tables, 25 had other counts, and in all 25 ours were those of Python's sets of the rows' values.)
 - The warning about renamed columns lists just these. Orange's also lists others, or leaves some out.
 - Sparse features work, as numbers. Orange's widget stops with an error.
 

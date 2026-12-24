@@ -38,6 +38,7 @@
 <h2>Differences from Orange's widget</h2>
 <ul>
 <li>When you hold the mouse over a region, it shows only the number of rows, and not some of their texts, because the rows stay on the machine.</li>
+<li><b>Instance equality</b> can give other numbers: Orange's widget misses some equal rows if the metas have texts or numbers, and in rare cases takes different rows for equal. This widget compares the values themselves.</li>
 <li>Categorical columns with the same name but other lists of values are compared by the names of the values. Orange compares their positions in the lists.</li>
 <li>The outputs for rows that several tables have in another order have the values of the right rows. Orange's widget can mix them up in columns whose values differ between the tables.</li>
 </ul>
