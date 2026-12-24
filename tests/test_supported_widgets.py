@@ -106,6 +106,8 @@ CLOUD_VERSIONS = {
     "Violin Plot": "Cloud Violin Plot",
     "Bar Plot": "Cloud Bar Plot",
     "Line Plot": "Cloud Line Plot",
+    "Mosaic Display": "Cloud Mosaic Display",
+    "Sieve Diagram": "Cloud Sieve Diagram",
 }
 
 
@@ -193,12 +195,14 @@ def test_doc_points_to_cloud_widgets():
         owcloudlineplot,
         owcloudmelt,
         owcloudmergedata,
+        owcloudmosaicdisplay,
         owcloudpivottable,
         owcloudpurgedomain,
         owcloudrandomize,
         owcloudrank,
         owcloudsavedata,
         owcloudselectbydataindex,
+        owcloudsievediagram,
         owcloudsplit,
         owcloudtranspose,
         owcloudunique,
@@ -236,6 +240,8 @@ def test_doc_points_to_cloud_widgets():
             owcloudviolinplot,
             owcloudbarplot,
             owcloudlineplot,
+            owcloudmosaicdisplay,
+            owcloudsievediagram,
         )
         for name in module.__all__
         if name.startswith("OW")

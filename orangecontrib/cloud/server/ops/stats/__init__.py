@@ -2,8 +2,8 @@
 module per kind.
 
 The Cloud viewers (Feature Statistics, Distributions, Box Plot, Violin Plot,
-Line Plot, Scatter Plot) show these numbers instead of computing anything from
-the placeholder row.
+Line Plot, Scatter Plot, Mosaic Display, Sieve Diagram) show these numbers
+instead of computing anything from the placeholder row.
 Each kind computes what Orange's own widget computes, the same way, on all
 rows of the table on the machine:
 
@@ -21,6 +21,9 @@ rows of the table on the machine:
 * :mod:`.anova`: the p-values by which Orange's Violin Plot orders its columns;
 * :mod:`.histogram2d`: counts on a grid of two numeric columns, optionally
   per group (a scatter plot's density);
+* :mod:`.contingency`: how many rows have each combination of the values of up to
+  five columns (Orange's Mosaic Display and Sieve Diagram), numeric ones in the
+  bins of these widgets;
 * :mod:`.values`: per column, its values and how many rows have each, as Edit
   Domain and Create Class count them (Cloud Categories, Cloud Create Class):
   a categorical column's values, or the distinct values of a numeric or text

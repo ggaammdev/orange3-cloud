@@ -116,8 +116,9 @@ NO_STATISTICS = (
     "Orange's widgets can't compute statistics of a cloud table on this computer: "
     "the data is on the cloud machine, and here there is only an empty placeholder row. "
     "Use the Cloud widget instead: Cloud Rank for Rank, Cloud Discretize for Discretize, "
-    "Cloud Impute for Impute, Cloud Purge Domain for Purge Domain, and Cloud Preprocess "
-    "for other steps that learn from the data. For Cloud Preprocess, build the recipe in "
+    "Cloud Impute for Impute, Cloud Purge Domain for Purge Domain, Cloud Mosaic Display "
+    "for Mosaic Display, Cloud Sieve Diagram for Sieve Diagram, and Cloud Preprocess for "
+    "other steps that learn from the data. For Cloud Preprocess, build the recipe in "
     "Orange's Preprocess without data connected to it: with data, Preprocess doesn't send "
     "a changed recipe."
 )

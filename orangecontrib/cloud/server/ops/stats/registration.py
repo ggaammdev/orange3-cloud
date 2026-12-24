@@ -18,6 +18,7 @@ Statistics = Callable[[Any, StatsRequest], dict[str, Any]]
 KIND_MODULES = (
     "anova",
     "basic",
+    "contingency",
     "density",
     "distribution",
     "histogram2d",

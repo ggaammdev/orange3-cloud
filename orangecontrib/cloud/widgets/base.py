@@ -98,7 +98,7 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobResult
 from orangecontrib.cloud.protocol.machine import InfoResponse
 
-__all__ = ["CloudTask", "OWCloudBaseWidget", "computed_with"]
+__all__ = ["CloudTask", "OWCloudBaseWidget", "computed_with", "run_again_if_gone"]
 
 log = logging.getLogger(__name__)
 
@@ -313,7 +313,7 @@ class CloudTask:
         return self.client.get_object(object_id, on_progress)
 
 
-def _run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:
+def run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:
     """``fn(task)``, and once more if something it used on the machine was
     gone (``not_found``): the machine may drop a derived table to make room
     after ``fn`` got its ID, and resolving the cloud table makes it again."""
@@ -357,7 +357,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         job_cancelled = Msg("{} Run it again.")
 
     def __init__(self):
-        OWWidget.__init__(self)
+        super().__init__()  # also of Orange's mixins that a widget has besides this class
         ConcurrentWidgetMixin.__init__(self)
         #: The shared session (tests may put their own in ``CloudSession._instance``).
         self.session: CloudSession = CloudSession.instance()
@@ -541,13 +541,18 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
             task = CloudTask(client, state, handle.machine_id if handle is not None else None)
             # Once cancelled, its failed calls aren't repeated, so it ends soon.
             with client.giving_up_when(task.is_cancelled):
-                value = _run_again_if_gone(fn, task)
+                value = run_again_if_gone(fn, task)
             return _Outcome(value, callback, info, handle, task.job_results)
 
         self.start(work)
-        self._task_futures = [f for f in self._task_futures if not f.done()]
-        self._task_futures.append(self.task.future)
+        self.end_before_closing(self.task)
         return True
+
+    def end_before_closing(self, state: TaskState) -> None:
+        """Closing the widget waits a moment for this task, as for those of
+        :meth:`run_cloud`, so that it can cancel its job on the machine."""
+        self._task_futures = [f for f in self._task_futures if not f.done()]
+        self._task_futures.append(state.future)
 
     def on_cloud_result(self, result: Any) -> None:
         """The result of :meth:`run_cloud_job` (a :class:`JobResult`) or of

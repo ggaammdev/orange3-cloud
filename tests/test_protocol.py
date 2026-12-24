@@ -38,6 +38,7 @@ from orangecontrib.cloud.protocol.jobs import (
     JobState,
     ObjectInfo,
     ObjectKind,
+    PlotScoresParams,
 )
 from orangecontrib.cloud.protocol.machine import (
     DeleteResponse,
@@ -160,6 +161,8 @@ EXAMPLES: list[BaseModel] = [
     StatsRequest(
         kind=StatsKind.DENSITY, columns=[2], group_by=4, kernel="linear", values_up_to=20_000
     ),
+    StatsRequest(kind=StatsKind.CONTINGENCY, columns=[0, 3, -1]),
+    PlotScoresParams(plot="mosaic", columns=[0, 1, -1], first=40, least=2, color=3, sort=True),
     REGION,
     StatsRequest(kind=StatsKind.REGIONS, regions=[REGION]),
     StatsRequest(

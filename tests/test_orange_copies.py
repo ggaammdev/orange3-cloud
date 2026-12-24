@@ -48,6 +48,9 @@ _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
 _VIOLIN_PLOT = "Orange.widgets.visualize.owviolinplot"
 _BAR_PLOT = "Orange.widgets.visualize.owbarplot"
 _LINE_PLOT = "Orange.widgets.visualize.owlineplot"
+_SIEVE = "Orange.widgets.visualize.owsieve"
+_MOSAIC = "Orange.widgets.visualize.owmosaic"
+_VIZRANK = "Orange.widgets.visualize.utils.vizrank"
 _SCATTER_GRAPH = "Orange.widgets.visualize.owscatterplotgraph"
 _PROJECTION = "Orange.widgets.visualize.utils.widget"
 
@@ -314,6 +317,29 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_LINE_PLOT}:LinePlotViewBox": "0934fee715194653",
         f"{_LINE_PLOT}:ProfileGroup": "3d6aab810d3e830d",
         f"{_LINE_PLOT}:OWLinePlot": "9f781a2173a3c49a",
+    },
+    "protocol/contingency.py: ChiSquare": {
+        f"{_SIEVE}:ChiSqStats": "5a1f8bf734dd13aa",
+    },
+    "server/ops/plot_scores.py: MosaicScores and SieveScores": {
+        f"{_MOSAIC}:MosaicVizRank": "00639dcd57f25322",
+        f"{_SIEVE}:SieveRank": "b34b68b905ab0a8f",
+        f"{_SIEVE}:ChiSqStats": "5a1f8bf734dd13aa",
+    },
+    "widgets/vizrank.py: JobRanking": {
+        f"{_VIZRANK}:VizRankDialog": "e952edfbe3d88c16",
+        f"{_VIZRANK}:VizRankDialogAttrs": "0bdea3c72b7690c4",
+        f"{_VIZRANK}:VizRankDialogAttrPair": "8cf932ce003299e2",
+        f"{_VIZRANK}:VizRankDialogNAttrs": "eab6ff0ba9dca3db",
+        f"{_MOSAIC}:MosaicVizRank": "00639dcd57f25322",
+        f"{_SIEVE}:SieveRank": "b34b68b905ab0a8f",
+    },
+    "widgets/owcloudmosaicdisplay.py: OWCloudMosaicDisplay, and widgets/mosaic.py": {
+        f"{_MOSAIC}:OWMosaicDisplay": "8846db92dc2c852c",
+        f"{_MOSAIC}:get_conditional_distribution": "76146d3e12620723",
+    },
+    "widgets/owcloudsievediagram.py: OWCloudSieveDiagram": {
+        f"{_SIEVE}:OWSieveDiagram": "ee0e695015ff269f",
     },
     "protocol/recipes/selection.py: Crossing": {
         f"{_LINE_PLOT}:ccw": "1ce13268ac57d468",

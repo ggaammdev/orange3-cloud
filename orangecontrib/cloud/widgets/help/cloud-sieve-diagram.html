@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Sieve Diagram</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Sieve Diagram</h1>
+<p class="summary">The observed and the expected number of rows for each pair of values of two columns of a cloud table, with the χ² test, as in Orange's Sieve Diagram, counted on all rows on the machine. It also finds the pairs of columns that depend on each other the most.</p>
+<p><img src="images/cloud-sieve-diagram.png" alt="Cloud Sieve Diagram of a numeric column in four bins and the target of a million rows, with a selected cell"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+<li><b>Features</b>: a list of columns, for example from Cloud Rank or Select Columns: the widget shows the first two, and you can't choose others meanwhile</li>
+</ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows of the selected cells</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>Choose two columns, categorical or numeric. A <b>numeric column</b> is put into four bins with as many rows in each, as in Orange. The limits come from all rows.</li>
+<li>The width of a cell is the share of its value of the first column, and the height that of the second column. So its area shows the <b>expected</b> number of rows: how many there would be if the columns were independent.</li>
+<li>Color and lines compare this with the <b>observed</b> number: a blue cell with dense lines has more rows than expected, and a red one with few lines has fewer. The stronger the color, the larger the difference. The tooltip has both numbers.</li>
+<li>Below are the number of rows that have both values (N), χ² and its p-value. The tooltip of χ² has the degrees of freedom.</li>
+<li>Click a cell to select it. With <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac), a click adds a cell or removes it. A click beside the cells selects nothing.</li>
+</ul>
+<p>The widget warns when some cells have so few expected rows that the χ² test isn't reliable (Cochran's rule). With very many rows, nearly every pair of columns has a p-value of 0: look at the colors and at the ranking to see how strong the relation is.</p>
+<p>The widget draws at most 20,000 pairs of values (four bins per numeric column count for this limit). With more it says so, and draws nothing: choose other columns, or merge rare values with Cloud Categories.</p>
+<p>The selection is saved with the workflow and comes back when a table with the same columns arrives, except for cells whose numeric bins have other limits in that table.</p>
+<h2>Score Combinations</h2>
+<p>The button opens Orange's list of all pairs of columns, those with the smallest p-value of the χ² test first. Choose a pair in the list to see it. It works as in Orange, with these differences:</p>
+<ul>
+<li>The machine scores the pairs, a few seconds' worth at a time, and the list grows with each part.</li>
+<li><b>Pause</b>, closing the list and new data stop the work on the machine. <b>Continue</b> goes on after the last pairs in the list. If the machine stops or can't be reached, the list pauses and says so.</li>
+<li>On large tables many p-values are too small for a number, and Orange lists these pairs in no particular order, without a bar. Here they are in the right order, with a full bar.</li>
+<li>The list has the best 10,000 pairs. Those with too many cells to draw aren't in it, and the window says how many there are.</li>
+</ul>
+</body>
+</html>

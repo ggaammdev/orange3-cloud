@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Mosaic Display</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Mosaic Display</h1>
+<p class="summary">How many rows of a cloud table have each combination of the values of up to four columns, as in Orange's Mosaic Display, counted on all rows on the machine. It also finds the combinations of columns that tell the most.</p>
+<p><img src="images/cloud-mosaic-display.png" alt="Cloud Mosaic Display of three columns of a million rows, colored by the target, with two selected cells"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows of the selected cells</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>Choose one to four columns. The first one divides the square from left to right, by the number of rows with each value. The second one divides each part from the bottom up, the third one again from left to right, and the fourth one from the bottom up. So the area of a cell shows how many rows have its values. The names of the values are below the square, at its left, above it and at its right, next to the largest part. The tooltip of a cell has all of them, also those without room for their name.</li>
+<li>A <b>numeric column</b> is put into four bins with as many rows in each, as in Orange. The limits come from all rows.</li>
+<li><b>Interior Coloring</b> by a column: each cell shows how the values of this column are distributed among its rows. With <b>Compare with total</b>, a narrow bar at the left of the cell shows the same for all rows. Rows without a value in this column are a gray part of the cell.</li>
+<li><b>Interior Coloring</b> by <i>Pearson residuals</i>: blue cells have more rows than they would have if the columns were independent, red cells have fewer. The legend has the residuals for each shade.</li>
+<li>Click a cell to select it. With <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac), a click adds a cell or removes it. A click beside the cells selects nothing.</li>
+</ul>
+<p>A row without a value in one of the columns counts only for the columns before it. A combination without rows is a thin line.</p>
+<p>The widget draws at most 20,000 combinations of values (for this limit, the values of the coloring column and four bins per numeric column count too). With more it says so, and draws nothing: choose fewer or other columns, or merge rare values with Cloud Categories.</p>
+<p>The selection is saved with the workflow and comes back when a table with the same columns arrives, except for cells whose numeric bins have other limits in that table.</p>
+<h2>Find Informative Mosaics</h2>
+<p>The button opens Orange's list of the mosaics with the best ones first. <b>Score Mosaics with</b> chooses how many columns they have. The scores are those of Orange, from all rows: with a coloring column, how much its distribution in the cells differs from that in all rows, and without one, how far the columns are from independent. Choose a mosaic in the list to see it. It works as in Orange, with these differences:</p>
+<ul>
+<li>The machine scores the mosaics, a few seconds' worth at a time, and the list grows with each part. With a coloring column, it first orders the columns by relevance (ReliefF), which takes 20 seconds for a million rows and ten columns.</li>
+<li><b>Pause</b>, closing the list and new data stop the work on the machine. <b>Continue</b> goes on after the last mosaics in the list. If the machine stops or can't be reached, the list pauses and says so.</li>
+<li>On large tables many scores (p-values) are too small for a number, and Orange lists these mosaics in no particular order. Here they are in the right order, and all have a full bar.</li>
+<li>Mosaics with a column that has only one value can't be scored without a coloring column. They come last, without a bar.</li>
+<li>The list has the best 10,000 mosaics. Those with too many cells to draw aren't in it, and the window says how many there are.</li>
+</ul>
+</body>
+</html>

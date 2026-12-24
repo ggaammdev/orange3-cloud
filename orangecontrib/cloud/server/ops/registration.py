@@ -18,6 +18,7 @@ OPERATION_MODULES = (
     "kmeans",
     "learn",
     "mds",
+    "plot_scores",
     "predict",
     "rank",
     "table_files",

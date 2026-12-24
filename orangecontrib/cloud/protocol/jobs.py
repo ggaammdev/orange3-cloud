@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field, JsonValue
 
@@ -19,6 +20,7 @@ __all__ = [
     "JobState",
     "ObjectInfo",
     "ObjectKind",
+    "PlotScoresParams",
 ]
 
 
@@ -55,6 +57,7 @@ class JobKind(str, Enum):
     HCLUST = "hclust"
     MDS = "mds"
     RANK = "rank"
+    SCORE_PLOTS = "score_plots"  #: which combinations of columns make informative plots
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
@@ -104,6 +107,32 @@ class JobRequest(BaseModel):
     params: dict[str, JsonValue] = Field(default_factory=dict)
     #: Names of the pickle parts sent with the request, e.g. ``["learners"]``.
     parts: list[str] = Field(default_factory=list)
+
+
+class PlotScoresParams(BaseModel):
+    """The ``params`` of a ``score_plots`` job. A job scores the combinations of columns
+    from ``first`` on, for about ``seconds`` and at most ``limit`` of them; the next one
+    goes on after its scores."""
+
+    #: The widget whose scores they are: Orange's Mosaic Display or Sieve Diagram.
+    plot: Literal["mosaic", "sieve"]
+    #: The columns to combine, as in :class:`~.tables.StatsRequest`.
+    columns: list[int] = Field(min_length=1)
+    #: How many combinations earlier jobs have scored.
+    first: int = Field(default=0, ge=0)
+    seconds: float = Field(default=1.0, ge=0)
+    limit: int = Field(default=2000, ge=1)
+    #: Combinations with more combinations of values than this (four for a numeric
+    #: column) can't be drawn, and aren't scored.
+    max_cells: int = Field(default=20_000, ge=1)
+    #: ``mosaic``: the least and the most columns of a mosaic.
+    least: int = Field(default=1, ge=1, le=4)
+    most: int = Field(default=4, ge=1, le=4)
+    #: ``mosaic``: the column that colours it.
+    color: int | None = None
+    #: ``mosaic``: put the columns into Orange's order first. The result has it, for the
+    #: next job.
+    sort: bool = False
 
 
 class JobInfo(BaseModel):

@@ -10,9 +10,12 @@ from enum import Enum
 from pydantic import BaseModel, Field, model_validator
 
 __all__ = [
+    "CONTINGENCY_BINS",
     "DEFAULT_PAGE_ROWS",
     "FORMAT_EXTENSIONS",
     "GZIP_EXTENSIONS",
+    "MAX_CONTINGENCY_CELLS",
+    "MAX_CONTINGENCY_COLUMNS",
     "MAX_FILES",
     "MAX_PAGE_ROWS",
     "STATS_FITS",
@@ -308,6 +311,9 @@ class StatsKind(str, Enum):
     ANOVA = "anova"
     #: Counts on a grid of two numeric columns (a scatter plot's density).
     HISTOGRAM2D = "histogram2d"
+    #: The rows with each combination of the values of several columns (Orange's
+    #: Mosaic Display and Sieve Diagram).
+    CONTINGENCY = "contingency"
     #: Per column, its values and how many rows have each (Cloud Categories,
     #: Cloud Create Class).
     VALUES = "values"
@@ -323,6 +329,16 @@ class StatsKind(str, Enum):
     #: The missing values among the features, the targets and the metas (Cloud Data
     #: Info).
     MISSING = "missing"
+
+
+#: ``contingency`` puts a numeric column into at most this many bins, with about as many
+#: rows in each, as Orange's two widgets do.
+CONTINGENCY_BINS = 4
+#: Most columns of ``contingency``: the four of a mosaic and the one that colours it.
+MAX_CONTINGENCY_COLUMNS = 5
+#: Most counts in the answer to ``contingency`` (8 MB), those of rows with missing
+#: values included.
+MAX_CONTINGENCY_CELLS = 1_000_000
 
 
 #: Curves that ``distribution`` can fit: those of Orange's Distributions
@@ -351,7 +367,9 @@ class StatsRequest(BaseModel):
     kind: StatsKind
     #: Columns as indices into Orange's Domain: attributes and class variables
     #: from 0, metas from -1 down. ``None``: all columns (``basic`` and
-    #: ``distribution``). ``histogram2d`` takes exactly two (x and y).
+    #: ``distribution``). ``histogram2d`` takes exactly two (x and y), and
+    #: ``contingency`` up to :data:`MAX_CONTINGENCY_COLUMNS`, in the order of the
+    #: dimensions of its counts (a column may be there twice).
     columns: list[int] | None = None
     #: A categorical column to split by (``distribution``, ``quantiles``,
     #: ``density``, ``histogram2d``).
