@@ -83,6 +83,33 @@ def test_every_cloud_widget_has_a_help_page():
             assert (page.parent / image).is_file(), (name, image)
 
 
+def test_inputs_show_in_the_status_bar():
+    """A widget that overrides the handler of an input marks its own as the handler too:
+    otherwise Orange shows the input as empty ("-") in the widget's status bar."""
+    import importlib
+    import inspect
+    import pkgutil
+
+    from Orange.widgets.widget import OWWidget
+    from orangewidget.utils.signals import Input
+
+    from orangecontrib.cloud import widgets
+
+    checked, unmarked = 0, []
+    for module in pkgutil.iter_modules(widgets.__path__):
+        found = importlib.import_module(f"{widgets.__name__}.{module.name}")
+        for name, cls in inspect.getmembers(found, inspect.isclass):
+            if cls.__module__ != found.__name__ or not issubclass(cls, OWWidget):
+                continue
+            for _, signal in inspect.getmembers(cls.Inputs, lambda s: isinstance(s, Input)):
+                if signal.auto_summary and signal.handler:
+                    checked += 1
+                    if getattr(cls, signal.handler).__name__ != "summarize_wrapper":
+                        unmarked.append(f"{name}.{signal.handler}")
+    assert checked >= 30
+    assert not unmarked
+
+
 #: What Orange imports of the add-on when it starts (the widgets, through the
 #: ``orange.widgets`` entry point, and the settings), plus the provider list of
 #: the Cloud settings dialog, in a new Python process.

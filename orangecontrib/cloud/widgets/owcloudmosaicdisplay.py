@@ -134,6 +134,7 @@ class OWCloudMosaicDisplay(OWCloudCellViewer, VizRankMixin(CloudMosaicRank)):
     # ------------------------------------------------------------------
     # The columns
 
+    @OWCloudCellViewer.Inputs.data
     def set_data(self, data: Table | None) -> None:
         """Receive the Data input: with the combinations of its columns to score."""
         super().set_data(data)

@@ -132,6 +132,7 @@ class OWCloudSieveDiagram(OWCloudCellViewer, VizRankMixin(CloudSieveRank)):
     # ------------------------------------------------------------------
     # The columns
 
+    @Inputs.data
     def set_data(self, data: Table | None) -> None:
         """Receive the Data input: with the pairs of its columns to score."""
         super().set_data(data)
