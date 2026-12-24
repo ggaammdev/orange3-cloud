@@ -104,6 +104,8 @@ CLOUD_VERSIONS = {
     "Create Instance": "Cloud Create Instance",
     "Save Data": "Cloud Save Data",
     "Violin Plot": "Cloud Violin Plot",
+    "Bar Plot": "Cloud Bar Plot",
+    "Line Plot": "Cloud Line Plot",
 }
 
 
@@ -177,6 +179,7 @@ def test_doc_points_to_cloud_widgets():
     )
     from orangecontrib.cloud.widgets import (
         owcloudaggregatecolumns,
+        owcloudbarplot,
         owcloudcategories,
         owcloudconcatenate,
         owcloudcreateclass,
@@ -187,6 +190,7 @@ def test_doc_points_to_cloud_widgets():
         owclouddownload,
         owcloudgroupby,
         owcloudimpute,
+        owcloudlineplot,
         owcloudmelt,
         owcloudmergedata,
         owcloudpivottable,
@@ -230,6 +234,8 @@ def test_doc_points_to_cloud_widgets():
             owcloudcreateinstance,
             owcloudsavedata,
             owcloudviolinplot,
+            owcloudbarplot,
+            owcloudlineplot,
         )
         for name in module.__all__
         if name.startswith("OW")

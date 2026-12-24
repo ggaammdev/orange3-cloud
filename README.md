@@ -93,7 +93,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 - **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor (Formula in Orange's toolbox), Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
 - **Steps that learn from the data**, such as normalizing, discretizing or PCA, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess. **Cloud Impute** fills in missing values.
 - **Learners** come from Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...). Don't connect data to them; connect their Learner output to a Cloud widget.
-- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot and Scatter Plot.
+- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot, Line Plot, Bar Plot and Scatter Plot.
 
 | Cloud widget | What it does on the machine |
 |---|---|
@@ -110,7 +110,8 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Melt | Makes a row for each value (wide to long), as Orange's Melt. |
 | Cloud Transpose | Turns the rows into columns, as Orange's Transpose, for tables of at most 20,000 rows. |
 | Cloud Create Instance | Makes a row from values that you set, starting from the median or most frequent ones of all rows, and adds it to the table, as Orange's Create Instance. |
-| Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Violin Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
+| Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Violin Plot, Cloud Line Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
+| Cloud Bar Plot | Draws a bar for each row of a table with at most 20,000, for example of Cloud Group By's groups, as Orange's Bar Plot. |
 | Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
 | Cloud Impute | Fills in missing values with a method for each column (average, model, random values, ...), as Orange's Impute, learned from all rows. |
 | Cloud Rank | Scores the features with Orange's Rank methods on all rows, and keeps the best. |

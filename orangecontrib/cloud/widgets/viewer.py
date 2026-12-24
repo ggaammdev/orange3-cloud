@@ -56,7 +56,7 @@ from Orange.data import DiscreteVariable, Domain, Table, Variable
 from Orange.widgets import gui
 from Orange.widgets.settings import DomainContextHandler
 from Orange.widgets.utils.itemmodels import DomainModel
-from Orange.widgets.widget import Input
+from Orange.widgets.widget import Input, Msg
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, StatsRequest, TableInfo
@@ -103,6 +103,12 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
 
     class Inputs:
         data = Input("Data", Table, doc="A cloud table (from Cloud File).")
+
+    class Error(OWCloudBaseWidget.Error):
+        too_many_groups = Msg(
+            "'{}' has {:,} values, and at most {:,} groups can be drawn. "
+            "Choose another column, or merge its rare values with Cloud Categories."
+        )
 
     settingsHandler = DomainContextHandler()
 
@@ -184,6 +190,7 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         data it shows an error."""
         self.cancel()
         self._clear_cloud_messages()
+        self.Error.too_many_groups.clear()
         self._set_cloud_status("")
         self.result, self.up_to_date = None, False
         self.data = data if is_cloud_table(data) else None
@@ -210,6 +217,24 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         for other choices, is on its way."""
         if self.up_to_date:
             self.replot()
+
+    def show_nothing(self) -> None:
+        """Clear the view and the outputs: what is chosen can't be shown."""
+        self.cancel()
+        self.result, self.up_to_date = None, False
+        self._set_cloud_status("")
+        self.replot()
+        self.send_results()
+
+    def refuse_groups(self, var: Variable | None, most: int) -> bool:
+        """Whether the column ``var`` has more than ``most`` values, too many for a
+        plot with something for each of them. It then shows an error, and nothing else."""
+        n_groups = 0 if var is None else len(var.values)
+        refused = n_groups > most
+        self.Error.too_many_groups(var, n_groups, most, shown=refused)
+        if refused:
+            self.show_nothing()
+        return refused
 
     def send_results(self) -> None:
         """Send the outputs made from the last result, or clear them without

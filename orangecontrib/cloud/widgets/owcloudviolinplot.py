@@ -31,6 +31,7 @@ from Orange.widgets.widget import Msg
 from orangecontrib.cloud.protocol.recipes.selection import Mark
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest
 from orangecontrib.cloud.widgets.plots import (
+    MAX_GROUPS,
     MAX_POINTS,
     MousePlot,
     cosmetic_pen,
@@ -62,9 +63,6 @@ SELECTION_PEN = QColor(255, 255, 100)
 SELECTION_BRUSH = QColor(255, 255, 0, 100)
 #: The place of the widest violin, and of a selection on it, in widths of that one.
 PLACE_WIDTH, SELECTION_WIDTH = 1.25, 1.2
-#: Orange draws a violin for any number of values; more than this take seconds, and
-#: can't be told apart.
-MAX_GROUPS = 1000
 #: Pixels that the mouse has to move with its button down to select a range.
 DRAG_PIXELS = 3
 
@@ -142,10 +140,6 @@ class OWCloudViolinPlot(OWCloudSelectionViewer):
     class Error(OWCloudSelectionViewer.Error):
         no_cont_features = Msg("Plotting requires a numeric feature.")
         not_enough_instances = Msg("Plotting requires at least two instances.")
-        too_many_subgroups = Msg(
-            f"'{{}}' has {{:,}} values, and at most {MAX_GROUPS:,} subgroups can be drawn. "
-            "Choose another column, or merge its rare values with Cloud Categories."
-        )
 
     # Orange's Violin Plot's settings, except for the selection.
     value_var = ContextSetting(None)
@@ -246,7 +240,6 @@ class OWCloudViolinPlot(OWCloudSelectionViewer):
         super().clear_view()
         self.Error.no_cont_features.clear()
         self.Error.not_enough_instances.clear()
-        self.Error.too_many_subgroups.clear()
         self.selection, self.n_selected, self._drag = (), 0, None
         for name, order in self._orders.items():
             self._column_models[name].order = order
@@ -284,7 +277,9 @@ class OWCloudViolinPlot(OWCloudSelectionViewer):
 
     def refresh(self) -> None:
         self._update_controls()
-        if self.data is None or self.value_var is None or self._refuse_subgroups():
+        if self.data is None or self.value_var is None:
+            return
+        if self.refuse_groups(self.group_var, MAX_GROUPS):
             return
         domain = self.data.domain
         value, group = domain.index(self.value_var), column_index(domain, self.group_var)
@@ -309,18 +304,6 @@ class OWCloudViolinPlot(OWCloudSelectionViewer):
         if regions := self._regions():
             requests["selection"] = StatsRequest(kind=StatsKind.REGIONS, regions=regions)
         self.fetch_stats(requests, self._show)
-
-    def _refuse_subgroups(self) -> bool:
-        """Show an error, and nothing else, for a column with too many values."""
-        n_groups = 0 if self.group_var is None else len(self.group_var.values)
-        refused = n_groups > MAX_GROUPS
-        self.Error.too_many_subgroups(self.group_var, n_groups, shown=refused)
-        if refused:
-            self.cancel()
-            self.result, self.up_to_date = None, False
-            self.replot()
-            self.send_results()
-        return refused
 
     def _show(self, result: ViewerResult) -> None:
         """Show the machine's answers."""

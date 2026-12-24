@@ -1,7 +1,7 @@
 """Cloud viewers: Feature Statistics, Distributions, Box Plot and Scatter
 Plot on a cloud table show the numbers that Orange's own widgets show on
-the same table on this computer; the 1M-row class (slow) checks that they
-and Cloud Violin Plot work on a big table.
+the same table on this computer; the 1M-row class (slow) checks that they,
+Cloud Violin Plot and Cloud Line Plot work on a big table.
 """
 
 import time
@@ -25,6 +25,7 @@ from orangecontrib.cloud.widgets.owcloudfeaturestatistics import (
     OWCloudFeatureStatistics,
     histogram_scene,
 )
+from orangecontrib.cloud.widgets.owcloudlineplot import OWCloudLinePlot
 from orangecontrib.cloud.widgets.owcloudscatterplot import OWCloudScatterPlot
 from orangecontrib.cloud.widgets.owcloudviolinplot import OWCloudViolinPlot
 
@@ -188,6 +189,7 @@ class TestViewersMillionRows(ViewerTest):
             (OWCloudDistributions, {}),
             (OWCloudBoxPlot, {}),
             (OWCloudViolinPlot, {}),
+            (OWCloudLinePlot, {}),
             (OWCloudScatterPlot, {}),
         ):
             started = time.monotonic()

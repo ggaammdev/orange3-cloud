@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Line Plot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Line Plot</h1>
+<p class="summary">The numeric features of a cloud table next to each other, with the mean, the range and the standard deviation of each group of rows, as in Orange's Line Plot, computed from all rows on the machine. For small tables also a line for each row.</p>
+<p><img src="images/cloud-line-plot.png" alt="Cloud Line Plot of eight numeric features of a million rows in two groups, with means, ranges and error bars, and the darker ranges of the selected rows"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File, with at least one numeric feature</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows, in the table's order</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>The plot shows the numeric and time columns among the features (not the target or the metas), in the table's order, and at most the first 200.</li>
+<li><b>Lines</b>: a line for each row through its values. They need a table of at most 20,000 rows, because every row is drawn, never a sample. For a larger table they are off, and the widget says so. Where a value is missing, the line has a gap, which a dashed line crosses.</li>
+<li><b>Range</b>: the area from the lowest to the highest value of each group.</li>
+<li><b>Mean</b>: a line through the means of each group.</li>
+<li><b>Error bars</b>: the standard deviation of each group, up and down from the mean. It is the one of all rows (divided by their number). Cloud Group By's "Standard deviation" is divided by one less, so it is a little larger.</li>
+<li><b>Group by</b>: a categorical column (with at most 1,000 values), or <i>None</i> for all rows together. Rows without a value aren't drawn, nor are groups without rows.</li>
+<li>Draw a line over the plot with the mouse to select rows (see below). <kbd>Shift</kbd> adds rows to the selection, <kbd>Alt</kbd> removes them, and <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds those that aren't selected and removes the others. A click selects nothing.</li>
+<li>The buttons under <b>Zoom/Select</b> choose whether dragging selects, moves the plot or zooms in, and show everything again. The mouse wheel zooms, too.</li>
+</ul>
+<p>Means, ranges and deviations leave out missing values, for each feature on its own.</p>
+<h2>What a line selects</h2>
+<p>The line that you draw selects <b>the rows whose own lines it crosses</b>, as in Orange. That also works when the rows' lines aren't drawn, as long as the range is: the machine looks for them among all rows, however many there are. So a short vertical line between two features selects the rows that pass there, and one across the whole range selects all rows that have both values. It never selects a whole group as such.</p>
+<ul>
+<li>The plot then shows the range of the selected rows in each group, in a darker color, and their lines if lines are drawn. Below the buttons is the number of selected rows.</li>
+<li>Only the parts of a row's line between two neighboring features with a value count, not the dashed ones.</li>
+<li>Rows without a group aren't drawn, but they are selected too if their lines cross yours, as in Orange. The selection doesn't depend on the groups, and stays the same when you choose others.</li>
+</ul>
+<p>The selection is saved with the workflow and comes back when a table with the same numeric features arrives: it then has the rows of that table that your lines cross.</p>
+</body>
+</html>

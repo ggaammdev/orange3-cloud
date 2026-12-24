@@ -11,8 +11,11 @@ statistics). Neither ever draws a sample of the rows.
 :class:`MousePlot` reports clicks and drags in the plot's coordinates, for
 plots of bars and boxes. :class:`SelectionGraph` is a plot in which the mouse
 selects a rectangle, pans or zooms, with Orange's own view box and buttons
-(those of its Scatter Plot). :mod:`.selection` says what a click or a rectangle
-does to a selection.
+(those of its Scatter Plot). :class:`BarGraph` also reports where a click was,
+and in a :class:`LineGraph` the mouse draws a line instead of a rectangle.
+:mod:`.selection` says what a click or a rectangle does to a selection.
+
+:class:`LabelAxis` is an axis with texts, such as the names of many bars or columns.
 """
 
 from __future__ import annotations
@@ -24,17 +27,27 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import pyqtgraph as pg
-from AnyQt.QtCore import QRectF, Qt, Signal
+from AnyQt.QtCore import QLineF, QPointF, QRectF, Qt, Signal
 from AnyQt.QtGui import QColor, QFontMetrics, QPen
-from AnyQt.QtWidgets import QGraphicsRectItem, QGraphicsTextItem, QWidget
+from AnyQt.QtWidgets import (
+    QApplication,
+    QGraphicsLineItem,
+    QGraphicsRectItem,
+    QGraphicsTextItem,
+    QWidget,
+)
 from Orange.data import DiscreteVariable, Table, Variable
 from Orange.widgets.utils.colorpalettes import LimitedDiscretePalette
 from Orange.widgets.utils.plot import SELECT, OWPlotGUI
-from Orange.widgets.visualize.utils.plotutils import InteractiveViewBox
+from Orange.widgets.visualize.utils.plotutils import AxisItem, InteractiveViewBox
 
 __all__ = [
+    "MAX_GROUPS",
     "MAX_POINTS",
     "MISSING_COLOR",
+    "BarGraph",
+    "LabelAxis",
+    "LineGraph",
     "MousePlot",
     "Points",
     "SelectionGraph",
@@ -51,6 +64,9 @@ __all__ = [
 
 #: Tables with at most this many rows are drawn as points.
 MAX_POINTS = 20_000
+#: Orange draws a violin or a line for each value of a column, however many it has.
+#: More than this take seconds, and can't be told apart.
+MAX_GROUPS = 1000
 #: Points and cells without a colour column.
 ROWS_COLOR = QColor(0, 80, 200)
 #: Rows whose value is missing: points in the colour column, a bar's part.
@@ -59,6 +75,10 @@ MISSING_COLOR = QColor(128, 128, 128)
 SELECTED_COLOR = QColor(255, 190, 0)
 #: Space around all points, as a share of the plot.
 PADDING = 0.03
+#: Longer labels of a :class:`LabelAxis` are cut off.
+LABEL_LENGTH = 40
+#: Pixels to the right of a plot, for the last label's end.
+LABEL_MARGIN = 30
 
 
 class MousePlot(pg.PlotWidget):
@@ -105,29 +125,43 @@ class SelectionGraph:
 
     #: What dragging the mouse does; Orange's buttons set it.
     state = SELECT
+    view_box_class: type[InteractiveViewBox] = InteractiveViewBox
+    #: What the modifier keys do, shown while dragging.
+    keys = "{ctrl}: Append to group, Shift: Add group, Alt: Remove"
 
     def __init__(self, on_rectangle: Callable[[QRectF], None], on_clear: Callable[[], None]):
         self._on_rectangle, self._on_clear = on_rectangle, on_clear
-        self.view_box = InteractiveViewBox(self)
+        #: What :meth:`show_range` showed last: x and y, and the view's range then.
+        self._whole: tuple[tuple[float, float], tuple[float, float]] | None = None
+        self._shown: Any = None
+        self.view_box = self.view_box_class(self)
         self.plot = pg.PlotWidget(background=None, viewBox=self.view_box)
         self.plot.hideButtons()
-        self.view_box.setDragTooltip(self._tooltip())
-
-    @staticmethod
-    def _tooltip() -> QGraphicsTextItem:
-        """What the modifier keys do, shown while dragging."""
         tip = QGraphicsTextItem()
-        ctrl = "Cmd" if sys.platform == "darwin" else "Ctrl"
-        tip.setHtml(f"{ctrl}: Append to group, Shift: Add group, Alt: Remove")
-        return tip
+        tip.setHtml(self.keys.format(ctrl="Cmd" if sys.platform == "darwin" else "Ctrl"))
+        self.view_box.setDragTooltip(tip)
 
     def add_buttons(self, box: QWidget) -> None:
         """Add Orange's buttons Select, Pan, Zoom and Reset zoom to ``box``."""
         OWPlotGUI(SimpleNamespace(graph=self)).box_zoom_select(box)
 
+    def show_range(self, x: tuple[float, float], y: tuple[float, float], new: bool) -> None:
+        """Show this range, which is also what "Reset zoom" shows from now on. Unless
+        the plot is ``new``, the part that the user has zoomed into stays."""
+        zoomed = self._whole is not None and self.view_box.viewRange() != self._shown
+        self._whole = x, y
+        if new or not zoomed:
+            self.show_all()
+
     def show_all(self) -> None:
         """Zoom out to everything that is drawn."""
-        self.view_box.autoRange(padding=PADDING)
+        if self._whole is None:
+            self.view_box.autoRange(padding=PADDING)
+            return
+        x, y = self._whole
+        self.view_box.setRange(xRange=x, yRange=y, padding=PADDING)
+        self.view_box.tag_history()  # so that a right click comes back here
+        self._shown = self.view_box.viewRange()
 
     # Called by Orange's view box
 
@@ -156,6 +190,117 @@ class SelectionGraph:
     def reset_button_clicked(self) -> None:
         """Show everything again."""
         self.show_all()
+
+
+class _ClickViewBox(InteractiveViewBox):
+    """Orange's view box, which also says where a click was."""
+
+    def mouseClickEvent(self, event: Any) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            self.graph.clicked(self.mapSceneToView(event.scenePos()))
+        else:
+            super().mouseClickEvent(event)
+
+
+class BarGraph(SelectionGraph):
+    """A plot in which a click selects what is there, and dragging what is in a
+    rectangle, without groups (:func:`~.selection.set_change`)."""
+
+    view_box_class = _ClickViewBox
+    keys = "{ctrl}: Add or remove, Shift: Add, Alt: Remove"
+
+    def __init__(self, on_rectangle: Callable[[QRectF], None], on_click: Callable[[QPointF], None]):
+        super().__init__(on_rectangle, lambda: None)
+        self.clicked = on_click
+        self.plot.getPlotItem().setContentsMargins(10, 10, LABEL_MARGIN, 10)
+
+
+class _LineViewBox(_ClickViewBox):
+    """Draws a line where the mouse is dragged to select."""
+
+    def __init__(self, graph: LineGraph):
+        super().__init__(graph)
+        self.stroke = QGraphicsLineItem()
+        self.stroke.setPen(cosmetic_pen(QApplication.palette().text().color(), 2))
+        self.stroke.setZValue(1e9)
+        self.stroke.hide()
+        self.addItem(self.stroke, ignoreBounds=True)
+
+    def mouseDragEvent(self, event: Any, axis: int | None = None) -> None:
+        left = event.button() == Qt.MouseButton.LeftButton
+        if self.graph.state != SELECT or axis is not None or not left:
+            super().mouseDragEvent(event, axis)
+            return
+        event.accept()
+        if not self.graph.can_select:
+            return
+        ends = self.mapToView(event.buttonDownPos()), self.mapToView(event.pos())
+        self.stroke.setLine(QLineF(*ends))
+        self.stroke.setVisible(not event.isFinish())
+        self.scene().drag_tooltip.setVisible(not event.isFinish())
+        if event.isFinish():
+            self.graph.line_drawn(*ends)
+
+
+class LineGraph(BarGraph):
+    """A plot in which the mouse draws a line, to select what it crosses."""
+
+    view_box_class = _LineViewBox
+
+    def __init__(
+        self, on_line: Callable[[QPointF, QPointF], None], on_click: Callable[[QPointF], None]
+    ):
+        super().__init__(lambda _: None, on_click)
+        self.line_drawn = on_line
+        #: Whether there is something to select.
+        self.can_select = True
+
+
+class LabelAxis(AxisItem):
+    """A bottom axis with texts at given places, such as the names of the bars. It
+    leaves out those that would overlap; zooming in shows them."""
+
+    def __init__(self, rotate_ticks: bool = False):
+        super().__init__("bottom", rotate_ticks=rotate_ticks)
+        self.enableAutoSIPrefix(False)
+        # How far labels may stick out: pyqtgraph measures rotated ones as if they weren't.
+        self.setStyle(hideOverlappingLabels=1000 if rotate_ticks else LABEL_MARGIN)
+        self._places, self._texts = np.empty(0), []
+
+    def set_labels(self, places: Any, texts: list[str]) -> None:
+        """Show ``texts`` at ``places``, in ascending order."""
+        self._places = np.asarray(places, dtype=float)
+        self._texts = [
+            text if len(text) <= LABEL_LENGTH else f"{text[: LABEL_LENGTH - 1]}…" for text in texts
+        ]
+        self.picture = None
+        self.update()
+
+    def labels(self) -> list[tuple[float, str]]:
+        """All the places and texts."""
+        return list(zip(self._places.tolist(), self._texts, strict=True))
+
+    def tickValues(self, low: float, high: float, size: float) -> list[tuple[float, list[float]]]:
+        """The places of the labels that have room."""
+        metrics = QFontMetrics(self.style["tickFont"] or self.font())
+        pixels = size / ((high - low) or 1)
+        shown: list[float] = []
+        free = -LABEL_MARGIN  # where the last label ends
+        for i in range(*np.searchsorted(self._places, (low, high + 1e-9))):
+            middle = (self._places[i] - low) * pixels
+            if self.style["rotateTicks"]:
+                half = metrics.height() / 2
+            else:
+                half = metrics.horizontalAdvance(self._texts[i]) / 2 + 4
+            if middle - half >= free and middle + half <= size + LABEL_MARGIN:
+                shown.append(float(self._places[i]))
+                free = middle + half
+        return [(1, shown)]
+
+    def tickStrings(self, values: list[float], _: float, __: float) -> list[str]:
+        """The texts at the places ``values``."""
+        return [self._texts[i] for i in np.searchsorted(self._places, values)]
 
 
 def cosmetic_pen(

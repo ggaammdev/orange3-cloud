@@ -46,6 +46,8 @@ _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
 _VIOLIN_PLOT = "Orange.widgets.visualize.owviolinplot"
+_BAR_PLOT = "Orange.widgets.visualize.owbarplot"
+_LINE_PLOT = "Orange.widgets.visualize.owlineplot"
 _SCATTER_GRAPH = "Orange.widgets.visualize.owscatterplotgraph"
 _PROJECTION = "Orange.widgets.visualize.utils.widget"
 
@@ -302,6 +304,26 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_VIOLIN_PLOT}:StripItem": "48e5330aa79c84d2",
         f"{_VIOLIN_PLOT}:ViolinPlot": "900a90a372304c71",
         f"{_VIOLIN_PLOT}:OWViolinPlot": "e27c8ddf9bef33a0",
+    },
+    "widgets/owcloudbarplot.py: OWCloudBarPlot": {
+        f"{_BAR_PLOT}:BarPlotGraph": "e406ca88e8a80d7b",
+        f"{_BAR_PLOT}:OWBarPlot": "31dfe3b4857d0247",
+    },
+    "widgets/owcloudlineplot.py: OWCloudLinePlot": {
+        f"{_LINE_PLOT}:LinePlotStyle": "8a6e6ff3e8ccb884",
+        f"{_LINE_PLOT}:LinePlotViewBox": "0934fee715194653",
+        f"{_LINE_PLOT}:ProfileGroup": "3d6aab810d3e830d",
+        f"{_LINE_PLOT}:OWLinePlot": "9f781a2173a3c49a",
+    },
+    "protocol/recipes/selection.py: Crossing": {
+        f"{_LINE_PLOT}:ccw": "1ce13268ac57d468",
+        f"{_LINE_PLOT}:intersects": "28c3ff0f0f4a7738",
+        f"{_LINE_PLOT}:line_intersects_profiles": "a74aa44b2da94923",
+        f"{_LINE_PLOT}:LinePlotViewBox": "0934fee715194653",
+    },
+    "widgets/selection.py: set_change": {
+        f"{_BAR_PLOT}:BarPlotGraph.select_by_indices": "f8342753de0a8c52",
+        f"{_LINE_PLOT}:LinePlotGraph.select": "408ff4c8e9c8466e",
     },
     "server/ops/stats/density.py: density_stats and its functions": {
         f"{_VIOLIN_PLOT}:fit_kernel": "ac50371d39e4eec7",

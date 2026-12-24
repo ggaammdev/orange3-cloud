@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Bar Plot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Bar Plot</h1>
+<p class="summary">A bar for each row of a small cloud table, as in Orange's Bar Plot, for example for the groups that Cloud Group By makes of a large one.</p>
+<p><img src="images/cloud-bar-plot.png" alt="Cloud Bar Plot of the means of eight groups of a million rows, grouped, annotated and colored by categorical columns, with two bars selected"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table with at most 20,000 rows</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows of the selected bars, in the table's order</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>With more than 20,000 rows, it draws nothing and says so. It never draws only some of the rows, or their means, by itself. Connect <a href="cloud-group-by.html">Cloud Group By</a> first and choose there how to aggregate the rows, for example the mean of a column in each group.</li>
+<li><b>Values</b>: the numeric column that gives the bars' heights. A row with a missing value keeps its place, without a bar.</li>
+<li><b>Group by</b>: puts the rows with the same value of a categorical column next to each other, in the order of its values, with a line between the groups and their names below. Rows without a value come last, as <i>?</i>.</li>
+<li><b>Annotations</b>: a name below each bar, from a categorical or text column, or the row's number (<i>Enumeration</i>). Names that would overlap are left out: zoom in to see them. Names of more than 40 characters are cut off.</li>
+<li><b>Color</b>: the color of the bars, by a categorical column. Rows without a value are gray. <b>Show legend</b> says which color is which.</li>
+<li>Hold the mouse over a bar to see the values of its row.</li>
+<li>Click a bar or drag a rectangle to select bars. <kbd>Shift</kbd> adds bars to the selection, <kbd>Alt</kbd> removes them, and <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds those that aren't selected and removes the others. A click beside the bars selects nothing.</li>
+<li>The buttons under <b>Zoom/Select</b> choose whether dragging selects, moves the plot or zooms in, and show all bars again. The mouse wheel zooms, too.</li>
+</ul>
+<p>All rows are fetched from the machine, so the options change the plot at once. When the bars are narrower than a few pixels, they lie on top of each other, the later rows in front, and the highest ones still show.</p>
+<p>The selected rows stay selected when you choose other columns. The selection is saved with the workflow and comes back when the first table that arrives has the same number of rows.</p>
+</body>
+</html>

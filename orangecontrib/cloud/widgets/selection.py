@@ -32,9 +32,9 @@ the last result::
 A change of the selection redraws it and calls ``self.commit.deferred()``.
 :func:`clicked` changes a selection of things that are clicked one by one
 (boxes), :class:`BarSelection` one of bars in a row, :func:`group_change` one
-of points or rectangles in groups, and :class:`RowSelection` one of rows in a
-table shown page by page. The classes and functions follow Orange's widgets
-(``tests/test_orange_copies.py`` names them).
+of points or rectangles in groups, :func:`set_change` one of rows without groups,
+and :class:`RowSelection` one of rows in a table shown page by page. The classes
+and functions follow Orange's widgets (``tests/test_orange_copies.py`` names them).
 """
 
 from __future__ import annotations
@@ -88,6 +88,7 @@ __all__ = [
     "group_names",
     "n_positions",
     "selected_rows",
+    "set_change",
     "to_ranges",
 ]
 
@@ -386,6 +387,17 @@ def group_change(modifiers: Qt.KeyboardModifier, n_groups: int) -> tuple[int, bo
     if modifiers & ALT:
         return 0, True
     return 1, False
+
+
+def set_change(modifiers: Qt.KeyboardModifier) -> str:
+    """What picking rows does to a selection without groups, as in Orange's Bar Plot
+    and Line Plot, by its name in the recipes' ``CHANGES``: Ctrl (Cmd on a Mac) adds
+    those that aren't selected and removes the others, Alt removes them, Shift adds
+    them, and without a key only they are selected."""
+    for key, change in ((CTRL, "toggle"), (ALT, "remove"), (SHIFT, "add")):
+        if modifiers & key:
+            return change
+    return "replace"
 
 
 def compressed(marks: Sequence[tuple], counts: Sequence[float]) -> list[tuple]:

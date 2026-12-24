@@ -2,8 +2,8 @@
 module per kind.
 
 The Cloud viewers (Feature Statistics, Distributions, Box Plot, Violin Plot,
-Scatter Plot) show these numbers instead of computing anything from the
-placeholder row.
+Line Plot, Scatter Plot) show these numbers instead of computing anything from
+the placeholder row.
 Each kind computes what Orange's own widget computes, the same way, on all
 rows of the table on the machine:
 
@@ -14,7 +14,8 @@ rows of the table on the machine:
   (numeric), optionally per value of a categorical ``group_by`` column. The
   bins are one of the binnings Orange's Distributions widget offers
   (``binning``), or 10 of equal width. Optionally a fitted curve per group;
-* :mod:`.quantiles`: per column and group, Orange's Box Plot numbers;
+* :mod:`.quantiles`: per column and group, the numbers of Orange's Box Plot and
+  Line Plot;
 * :mod:`.density`: per column and group, the density curve and the box of Orange's
   Violin Plot, and the values of a small table;
 * :mod:`.anova`: the p-values by which Orange's Violin Plot orders its columns;

@@ -38,6 +38,8 @@ These steps learn their settings (means, cut points, components) from the data. 
 - **Distributions**: "does not have any defined values". Use Cloud Distributions, whose selected bars give Selected Data and Data as in Orange.
 - **Box Plot**: empty. Use Cloud Box Plot, whose selected boxes give Selected Data and Data as in Orange.
 - **Violin Plot**: "Plotting requires at least two instances." Use Cloud Violin Plot, whose selected ranges give Selected Data and Data as in Orange.
+- **Line Plot**: an empty plot, without a message. Use Cloud Line Plot, which computes means, ranges and error bars from all rows and draws a line for each row of a table with at most 20,000. A line that you draw selects the rows that Orange's selects.
+- **Bar Plot**: an empty plot, without a message. Use Cloud Bar Plot for a table with at most 20,000 rows, for example Cloud Group By's result.
 - **Scatter Plot**: "missing for all data points". Use Cloud Scatter Plot, which selects points or rectangles, in groups, as in Orange.
 - **Logistic Regression, Tree, Random Forest, kNN, Naive Bayes, SVM, Gradient Boosting, Neural Network, Constant, AdaBoost, Calibrated Learner, Stacking, Stochastic Gradient Descent, Linear Regression, PLS, Scoring Sheet**: with cloud data as input they show "Data contains a single target value." (Scoring Sheet: "Fitting failed."). Don't connect the data: connect their Learner output to Cloud Learner or Cloud Test & Score.
 - **Curve Fit**: connect the cloud table to it as well, because it needs the columns for its expression, and its Learner output to Cloud Learner or Cloud Test & Score. It shows "Data contains a single target value.", but its Learner works.
@@ -96,7 +98,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or put Cloud Download before it: the script then gets all rows as an ordinary table, which has to fit in your computer's memory. Cloud Upload sends its result to the machine.
 - **Correlations, Outliers, Neighbors**: compute on the empty row and show an error.
 - **Save Data**: saves only the empty placeholder row. Use Cloud Save Data, which writes all rows on the machine as `.tab`, CSV or Parquet, to your cloud's storage or your computer. For Orange's other formats (Excel, Pickle), put Cloud Download before Save Data.
-- **Line Plot, Bar Plot, Heat Map, Mosaic Display, Sieve Diagram, Linear Projection, FreeViz, Radviz, Venn Diagram, Silhouette Plot**: show nothing or an error.
+- **Heat Map, Mosaic Display, Sieve Diagram, Linear Projection, FreeViz, Radviz, Venn Diagram, Silhouette Plot**: show nothing or an error.
 - **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis, Self-Organizing Map**: compute on the empty row: an error, or nothing useful.
 - **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering and Cloud MDS take Cloud Distances' output.
 - **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.

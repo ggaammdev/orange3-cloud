@@ -13,7 +13,8 @@ them:
 * :mod:`.categories`: ``ColumnCategories`` (Cloud Categories);
 * :mod:`.create_class`: ``CreateClass`` (Cloud Create Class);
 * :mod:`.selection`: ``SelectedRows`` and ``AnnotatedRows``, the outputs of a
-  selection in a Cloud viewer, with ``RowsAt``, a filter of rows by position;
+  selection in a Cloud viewer, with ``RowsAt``, a filter of rows by position, and
+  ``Crossing``, one of rows whose lines in a line plot cross those of the user;
 * :mod:`.concatenate`: ``Concatenate``, the rows of several tables (Cloud
   Concatenate);
 * :mod:`.impute`: ``ImputeColumns``, a method for each column's missing values

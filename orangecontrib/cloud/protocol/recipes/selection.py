@@ -9,7 +9,9 @@ rows of the table that the viewer showed: each mark puts its rows into a group
 * one of Orange's own (``Orange.data.filter.Values``) for what a plot shows as
   a region: a bar, a box, or a rectangle (:func:`within`);
 * :class:`RowsAt` for rows picked by their position, in the table's order or
-  sorted by a column, as ranges, so that a million rows are one range.
+  sorted by a column, as ranges, so that a million rows are one range;
+* :class:`Crossing` for rows whose lines in a line plot cross the lines that the
+  user drew over them.
 
 :class:`SelectedRows` keeps the rows of the marks and :class:`AnnotatedRows`
 keeps every row and adds columns made from marks (:class:`MarkColumn`), as
@@ -22,7 +24,7 @@ data, so a viewer sends its outputs without waiting for the machine.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -33,11 +35,14 @@ from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
 __all__ = [
+    "CHANGES",
     "AnnotatedRows",
+    "Crossing",
     "Mark",
     "MarkColumn",
     "RowsAt",
     "SelectedRows",
+    "Stroke",
     "as_slice",
     "filled",
     "row_groups",
@@ -48,6 +53,17 @@ __all__ = [
 
 #: A group (0: not selected) and the rows to put into it.
 Mark = tuple[int, Filter]
+#: What picking more rows does to the selected ones, both as an array of booleans:
+#: the modifier keys choose it, as in Orange's Bar Plot and Line Plot.
+CHANGES: dict[str, Callable[[np.ndarray, np.ndarray], np.ndarray]] = {
+    "replace": lambda selected, picked: picked,
+    "add": lambda selected, picked: selected | picked,
+    "remove": lambda selected, picked: selected & ~picked,
+    "toggle": lambda selected, picked: selected ^ picked,
+}
+#: A line that the user drew over a line plot: the name of what it does
+#: (:data:`CHANGES`), and x and y of its ends.
+Stroke = tuple[str, float, float, float, float]
 
 
 def _text(value: Any) -> str:
@@ -109,6 +125,53 @@ class RowsAt(Filter):
         return data[self.indices(data)]
 
 
+class Crossing(Filter):
+    """The rows whose lines cross ``strokes``, applied in order, as Orange's Line Plot
+    finds them. The line of a row goes through its values of ``columns`` (their
+    names), the first one at x = 1 and each other one 1 further. It has a gap where
+    a value is missing."""
+
+    def __init__(self, columns: Iterable[str], strokes: Iterable[Stroke]):
+        super().__init__()
+        self.columns = tuple(columns)
+        self.strokes = tuple((change, *(float(end) for end in ends)) for change, *ends in strokes)
+
+    def indices(self, data: Table) -> np.ndarray:
+        """The rows' indices in ``data``."""
+        selected = np.zeros(len(data), dtype=bool)
+        for change, *ends in self.strokes:
+            selected = CHANGES[change](selected, self._crossed(data, *ends))
+        return np.flatnonzero(selected)
+
+    def _crossed(self, data: Table, x0: float, y0: float, x1: float, y1: float) -> np.ndarray:
+        """Whether a stroke crosses each row's line."""
+        crossed = np.zeros(len(data), dtype=bool)
+        # The columns between which the stroke is.
+        first = max(1, int(np.ceil(min(x0, x1))) - 1)
+        last = min(len(self.columns), int(np.floor(max(x0, x1))) + 1)
+        left = None
+        for x in range(first, last + 1):
+            right = data.get_column(self.columns[x - 1])
+            if left is not None:
+                # The ends of a row's segment are on different sides of the stroke, and
+                # the stroke's ends on different sides of the segment.
+                sides = (
+                    (y - y0) * (x1 - x0) > (y1 - y0) * (at - x0)
+                    for at, y in ((x - 1, left), (x, right))
+                )
+                ends = (
+                    (right - at_y) * (x - 1 - at) > (left - at_y) * (x - at)
+                    for at, at_y in ((x0, y0), (x1, y1))
+                )
+                crossed |= np.not_equal(*sides) & np.not_equal(*ends)
+            left = right
+        return crossed
+
+    def __call__(self, data: Table) -> Table:
+        """The rows of ``data``, in the table's order."""
+        return data[self.indices(data)]
+
+
 def within(bounds: Iterable[tuple[Variable, float, float]]) -> Values:
     """The rows whose values are in all ``bounds`` ``(column, low, high)``, ends
     included. Rows with a missing value in one of the columns aren't."""
@@ -120,7 +183,7 @@ def row_groups(data: Table, marks: Iterable[Mark]) -> np.ndarray:
     """The group of each row of ``data`` after the ``marks``; 0 for none."""
     groups = np.zeros(len(data), dtype=np.int32)
     for group, rows in marks:
-        if isinstance(rows, RowsAt):
+        if isinstance(rows, (RowsAt, Crossing)):
             groups[rows.indices(data)] = group
         else:
             groups[data._values_filter_to_indicator(rows)] = group

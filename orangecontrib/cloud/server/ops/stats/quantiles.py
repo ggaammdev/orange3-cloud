@@ -1,4 +1,5 @@
-"""``quantiles`` statistics: Orange's Box Plot."""
+"""``quantiles`` statistics: Orange's Box Plot, and the means and ranges of its Line
+Plot."""
 
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ from orangecontrib.cloud.server.ops.stats.columns import (
     column_indices,
     column_values,
     group_column,
+    group_rows,
     require_numeric,
+    values_by_group,
     variable,
 )
 from orangecontrib.cloud.server.ops.stats.registration import statistics
@@ -41,15 +44,13 @@ def _box(values: np.ndarray) -> dict[str, float | int]:
 @statistics(StatsKind.QUANTILES)
 def quantile_stats(table: Any, request: StatsRequest) -> dict[str, Any]:
     """Box Plot's numbers of each numeric column, per group."""
-    group_var, groups = group_column(table, request.group_by)
+    group_var, codes = group_column(table, request.group_by)
+    groups = None if codes is None else group_rows(codes, len(group_var.values))
     columns = {}
     for index in column_indices(table, request.columns):
         var = variable(table, index)
         require_numeric(var)
         values = column_values(table, var)
-        if group_var is None:
-            columns[index] = {"groups": [_box(values)]}
-        else:
-            parts = [values[groups == i] for i in range(len(group_var.values))]
-            columns[index] = {"groups": [_box(part) for part in parts]}
+        parts = [values] if groups is None else values_by_group(values, groups)
+        columns[index] = {"groups": [_box(part) for part in parts]}
     return {"n_rows": len(table), "columns": columns}
