@@ -103,6 +103,7 @@ CLOUD_VERSIONS = {
     "Data Info": "Cloud Data Info",
     "Create Instance": "Cloud Create Instance",
     "Save Data": "Cloud Save Data",
+    "Violin Plot": "Cloud Violin Plot",
 }
 
 
@@ -198,6 +199,7 @@ def test_doc_points_to_cloud_widgets():
         owcloudtranspose,
         owcloudunique,
         owcloudupload,
+        owcloudviolinplot,
     )
 
     entries = doc_lines()
@@ -227,6 +229,7 @@ def test_doc_points_to_cloud_widgets():
             owclouddatainfo,
             owcloudcreateinstance,
             owcloudsavedata,
+            owcloudviolinplot,
         )
         for name in module.__all__
         if name.startswith("OW")

@@ -157,6 +157,9 @@ EXAMPLES: list[BaseModel] = [
     RowsParams(start=1000, stop=2000, sort="age", descending=True),
     DeriveRequest(name="filtered", steps_key="0123abcd"),
     StatsRequest(kind=StatsKind.DISTRIBUTION, columns=[0, -1], group_by=4, binning=2, fit="norm"),
+    StatsRequest(
+        kind=StatsKind.DENSITY, columns=[2], group_by=4, kernel="linear", values_up_to=20_000
+    ),
     REGION,
     StatsRequest(kind=StatsKind.REGIONS, regions=[REGION]),
     StatsRequest(

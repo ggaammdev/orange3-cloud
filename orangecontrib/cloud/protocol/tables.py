@@ -16,6 +16,7 @@ __all__ = [
     "MAX_FILES",
     "MAX_PAGE_ROWS",
     "STATS_FITS",
+    "STATS_KERNELS",
     "ColumnRole",
     "ColumnSpec",
     "ColumnType",
@@ -300,13 +301,18 @@ class StatsKind(str, Enum):
     DISTRIBUTION = "distribution"
     #: Per column and group, the numbers of Orange's Box Plot.
     QUANTILES = "quantiles"
+    #: Per column and group, the density curve and the box of Orange's Violin Plot.
+    DENSITY = "density"
+    #: How much numeric columns differ between the values of categorical ones (the
+    #: order of the columns in Orange's Violin Plot).
+    ANOVA = "anova"
     #: Counts on a grid of two numeric columns (a scatter plot's density).
     HISTOGRAM2D = "histogram2d"
     #: Per column, its values and how many rows have each (Cloud Categories,
     #: Cloud Create Class).
     VALUES = "values"
-    #: The rows in regions of numeric columns (rectangles selected on a
-    #: scatter plot's density), per group.
+    #: The rows in regions selected on a plot (rectangles on a scatter plot's
+    #: density, ranges of values of violins), per group.
     REGIONS = "regions"
     #: How many different values text columns of two tables have in common
     #: (Cloud Merge Data's first choice of columns).
@@ -324,12 +330,17 @@ class StatsKind(str, Enum):
 STATS_FITS = ("norm", "beta", "gamma", "rayleigh", "pareto", "expon", "kde")
 
 
+#: Kernels of ``density``: those of Orange's Violin Plot, by scikit-learn's names.
+STATS_KERNELS = ("gaussian", "epanechnikov", "linear")
+
+
 class Region(BaseModel):
     """The rows whose values are within bounds, ends included."""
 
     #: The group these rows go into (a later region wins); 0: into none.
     group: int = Field(ge=0, le=10_000)
-    #: ``(column, low, high)``, columns as in :class:`StatsRequest`.
+    #: ``(column, low, high)``, columns as in :class:`StatsRequest`; of a
+    #: categorical one, the values' indices.
     bounds: list[tuple[int, float, float]] = Field(min_length=1)
 
 
@@ -343,7 +354,7 @@ class StatsRequest(BaseModel):
     #: ``distribution``). ``histogram2d`` takes exactly two (x and y).
     columns: list[int] | None = None
     #: A categorical column to split by (``distribution``, ``quantiles``,
-    #: ``histogram2d``).
+    #: ``density``, ``histogram2d``).
     group_by: int | None = None
     #: ``distribution`` of numeric columns: which of the binnings that
     #: Orange's Distributions widget offers (0 is the finest). ``None``: 10
@@ -354,16 +365,24 @@ class StatsRequest(BaseModel):
     fit: str | None = None
     #: Smoothing of the ``kde`` curve, as in Orange's Distributions (1–20).
     smoothing: int = Field(default=10, ge=1, le=20)
+    #: ``density``: one of :data:`STATS_KERNELS`.
+    kernel: str = "gaussian"
+    #: ``density``: a table with at most this many rows is small enough to draw them
+    #: all. Its curves are computed from every row, and its values come with them.
+    values_up_to: int = Field(default=0, ge=0)
     #: ``histogram2d``: bins on each axis.
     grid: int = Field(default=100, ge=2, le=1000)
     #: ``regions``: applied in order.
     regions: list[Region] = Field(default_factory=list)
-    #: ``shared_values``: the other table's ID and its columns.
+    #: ``shared_values``: the other table's ID and its columns. ``anova``: the
+    #: categorical columns of this table.
     other_table: str | None = None
     other_columns: list[int] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _known_fit(self) -> StatsRequest:
+    def _known_names(self) -> StatsRequest:
         if self.fit is not None and self.fit not in STATS_FITS:
             raise ValueError(f"'fit' must be one of {', '.join(STATS_FITS)}")
+        if self.kernel not in STATS_KERNELS:
+            raise ValueError(f"'kernel' must be one of {', '.join(STATS_KERNELS)}")
         return self

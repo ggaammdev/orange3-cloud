@@ -45,6 +45,7 @@ _WRITER = "Orange.data.io_base:_FileWriter"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
+_VIOLIN_PLOT = "Orange.widgets.visualize.owviolinplot"
 _SCATTER_GRAPH = "Orange.widgets.visualize.owscatterplotgraph"
 _PROJECTION = "Orange.widgets.visualize.utils.widget"
 
@@ -294,6 +295,22 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_BOX_PLOT}:OWBoxPlot.on_selection_changed": "b651076926db61ee",
         f"{_BOX_PLOT}:OWBoxPlot.commit": "2223c8cc40474af7",
         f"{_BOX_PLOT}:OWBoxPlot._gather_conditions": "61e488e2b5ce72d8",
+    },
+    "widgets/owcloudviolinplot.py: OWCloudViolinPlot": {
+        f"{_VIOLIN_PLOT}:scale_density": "f02fd38f2178cae1",
+        f"{_VIOLIN_PLOT}:ViolinItem": "4663445465c39453",
+        f"{_VIOLIN_PLOT}:StripItem": "48e5330aa79c84d2",
+        f"{_VIOLIN_PLOT}:ViolinPlot": "900a90a372304c71",
+        f"{_VIOLIN_PLOT}:OWViolinPlot": "e27c8ddf9bef33a0",
+    },
+    "server/ops/stats/density.py: density_stats and its functions": {
+        f"{_VIOLIN_PLOT}:fit_kernel": "ac50371d39e4eec7",
+        f"{_VIOLIN_PLOT}:ViolinItem": "4663445465c39453",
+        f"{_VIOLIN_PLOT}:BoxItem": "415bda25387d6c60",
+    },
+    "server/ops/stats/anova.py: anova_stats": {
+        f"{_VIOLIN_PLOT}:OWViolinPlot.apply_value_var_sorting": "86580f1b1f1250a0",
+        f"{_VIOLIN_PLOT}:OWViolinPlot.apply_group_var_sorting": "59776707309997a5",
     },
     "widgets/owcloudscatterplot.py: OWCloudScatterPlot's selection": {
         f"{_PROJECTION}:OWDataProjectionWidget.send_data": "6b30b198e0bb8be4",

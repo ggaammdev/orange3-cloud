@@ -1,8 +1,9 @@
 """Statistics on all rows of a table (``POST /v1/tables/{id}/stats``), a
 module per kind.
 
-The Cloud viewers (Feature Statistics, Distributions, Box Plot, Scatter Plot)
-show these numbers instead of computing anything from the placeholder row.
+The Cloud viewers (Feature Statistics, Distributions, Box Plot, Violin Plot,
+Scatter Plot) show these numbers instead of computing anything from the
+placeholder row.
 Each kind computes what Orange's own widget computes, the same way, on all
 rows of the table on the machine:
 
@@ -14,14 +15,17 @@ rows of the table on the machine:
   bins are one of the binnings Orange's Distributions widget offers
   (``binning``), or 10 of equal width. Optionally a fitted curve per group;
 * :mod:`.quantiles`: per column and group, Orange's Box Plot numbers;
+* :mod:`.density`: per column and group, the density curve and the box of Orange's
+  Violin Plot, and the values of a small table;
+* :mod:`.anova`: the p-values by which Orange's Violin Plot orders its columns;
 * :mod:`.histogram2d`: counts on a grid of two numeric columns, optionally
   per group (a scatter plot's density);
 * :mod:`.values`: per column, its values and how many rows have each, as Edit
   Domain and Create Class count them (Cloud Categories, Cloud Create Class):
   a categorical column's values, or the distinct values of a numeric or text
   column (at most :data:`~.values.MAX_VALUES`);
-* :mod:`.regions`: the rows in regions of numeric columns that the user
-  selected on a plot of all rows, per group of the selection;
+* :mod:`.regions`: the rows in regions that the user selected on a plot of all
+  rows (a rectangle, a range of a violin's values), per group of the selection;
 * :mod:`.shared_values`: how many values text columns of two tables have in
   common, as Merge Data counts them (Cloud Merge Data);
 * :mod:`.unique`: which columns have a different value in each row, as Melt

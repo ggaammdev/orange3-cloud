@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 
+from orangecontrib.cloud.protocol.recipes.groups import Groups
+
 __all__ = [
     "MissingTableError",
     "StatsError",
@@ -13,7 +15,9 @@ __all__ = [
     "column_values",
     "equal_bins",
     "group_column",
+    "group_rows",
     "require_numeric",
+    "values_by_group",
     "variable",
 ]
 
@@ -62,6 +66,19 @@ def group_column(table: Any, index: int | None) -> tuple[Any, np.ndarray] | tupl
     if not var.is_discrete:
         raise StatsError(f"'{var.name}' isn't categorical, so it can't split the data.")
     return var, column_values(table, var)
+
+
+def group_rows(codes: np.ndarray, n_groups: int) -> Groups:
+    """The rows of each group of a :func:`group_column`, for :func:`values_by_group`:
+    to split several columns by many groups, without looking for each group in all rows."""
+    # NumPy sorts small integers in a tenth of the time.
+    dtype = np.min_scalar_type(-max(1, n_groups))
+    return Groups.of(np.where(np.isnan(codes), -1, codes).astype(dtype), n_groups)
+
+
+def values_by_group(values: np.ndarray, groups: Groups) -> list[np.ndarray]:
+    """The ``values`` (one per row of the table) of each group, in the rows' order."""
+    return np.split(values[groups.rows], groups.starts[1:])
 
 
 def equal_bins(values: np.ndarray, n: int) -> np.ndarray:

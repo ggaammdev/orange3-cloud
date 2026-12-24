@@ -16,7 +16,9 @@ Statistics = Callable[[Any, StatsRequest], dict[str, Any]]
 
 #: The modules of this package whose ``@statistics`` functions are the kinds.
 KIND_MODULES = (
+    "anova",
     "basic",
+    "density",
     "distribution",
     "histogram2d",
     "missing",

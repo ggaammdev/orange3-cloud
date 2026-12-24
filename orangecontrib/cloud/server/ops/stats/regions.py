@@ -8,7 +8,7 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.recipes.selection import row_groups, within
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest
-from orangecontrib.cloud.server.ops.stats.columns import require_numeric, variable
+from orangecontrib.cloud.server.ops.stats.columns import StatsError, variable
 from orangecontrib.cloud.server.ops.stats.registration import statistics
 
 __all__ = ["region_stats"]
@@ -18,7 +18,8 @@ def _mark(table: Any, region: Region) -> tuple[int, Any]:
     """The region as a mark of the selection's recipes."""
     bounds = [(variable(table, column), low, high) for column, low, high in region.bounds]
     for var, _, _ in bounds:
-        require_numeric(var)
+        if not var.is_primitive():
+            raise StatsError(f"'{var.name}' is a text column.")
     return region.group, within(bounds)
 
 

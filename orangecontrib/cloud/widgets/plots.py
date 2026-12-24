@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import pyqtgraph as pg
 from AnyQt.QtCore import QRectF, Qt, Signal
-from AnyQt.QtGui import QColor, QPen
+from AnyQt.QtGui import QColor, QFontMetrics, QPen
 from AnyQt.QtWidgets import QGraphicsRectItem, QGraphicsTextItem, QWidget
 from Orange.data import DiscreteVariable, Table, Variable
 from Orange.widgets.utils.colorpalettes import LimitedDiscretePalette
@@ -45,6 +45,7 @@ __all__ = [
     "draw_points",
     "draw_rectangle",
     "group_colors",
+    "set_labels",
     "value_colors",
 ]
 
@@ -174,12 +175,30 @@ def group_colors(n_groups: int) -> list[QColor]:
     return [palette[i] for i in range(n_groups)]
 
 
-def draw_rectangle(plot: pg.PlotWidget, rectangle: QRectF, pen: QPen) -> None:
-    """Draw a rectangle's outline on the plot, which it doesn't rescale."""
+def draw_rectangle(
+    plot: pg.PlotWidget, rectangle: QRectF, pen: QPen, color: QColor | None = None
+) -> QGraphicsRectItem:
+    """Draw a rectangle on the plot, which it doesn't rescale: its outline, filled
+    with ``color`` if given."""
     item = QGraphicsRectItem(rectangle)
     item.setPen(pen)
+    if color is not None:
+        item.setBrush(color)
     item.setZValue(20)
     plot.addItem(item, ignoreBounds=True)
+    return item
+
+
+def set_labels(plot: pg.PlotWidget, side: str, labels: list[tuple[float, str]]) -> None:
+    """Show ``labels`` (each with its place) on the plot's axis at ``side``, "left" or
+    "bottom", such as the names of the groups."""
+    axis = plot.getAxis(side)
+    axis.setTicks([labels])
+    if side == "left":
+        # Wide enough for the longest label (pyqtgraph hides labels that don't fit).
+        metrics = QFontMetrics(axis.style["tickFont"] or plot.font())
+        width = max([metrics.horizontalAdvance(text) for _, text in labels], default=0)
+        axis.setWidth(width + 20)
 
 
 def value_colors(var: DiscreteVariable | None) -> list[QColor]:

@@ -19,7 +19,7 @@ import numpy as np
 import pyqtgraph as pg
 import scipy.special
 from AnyQt.QtCore import QRectF, Qt
-from AnyQt.QtGui import QColor, QFontMetrics
+from AnyQt.QtGui import QColor
 from AnyQt.QtWidgets import QLabel
 from Orange.data import Domain, Table
 from Orange.data.filter import FilterContinuous, FilterDiscrete, IsDefined, Values
@@ -35,6 +35,7 @@ from orangecontrib.cloud.widgets.plots import (
     MousePlot,
     cosmetic_pen,
     draw_rectangle,
+    set_labels,
     value_colors,
 )
 from orangecontrib.cloud.widgets.selection import (
@@ -251,11 +252,7 @@ class OWCloudBoxPlot(OWCloudSelectionViewer):
         labels = [box.label for box in self.boxes] or [
             self._row_label(group, int(counts.sum())) for group, counts in self.rows
         ]
-        axis = self.plot.getAxis("left")
-        axis.setTicks([[(top - i, text) for i, text in enumerate(labels)]])
-        # Wide enough for the longest label (pyqtgraph hides labels that don't fit).
-        metrics = QFontMetrics(axis.style["tickFont"] or self.font())
-        axis.setWidth(max([metrics.horizontalAdvance(text) for text in labels], default=0) + 20)
+        set_labels(self.plot, "left", [(top - i, text) for i, text in enumerate(labels)])
         self.plot.getAxis("bottom").setLabel(self.attribute.name if self.attribute else "")
 
     def _row_label(self, group: str | None, n_rows: int) -> str:

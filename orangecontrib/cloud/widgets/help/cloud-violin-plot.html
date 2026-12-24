@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Violin Plot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Violin Plot</h1>
+<p class="summary">The distribution of a numeric column of a cloud table in each group of rows, as in Orange's Violin Plot, computed from all rows on the machine.</p>
+<p><img src="images/cloud-violin-plot.png" alt="Cloud Violin Plot of a numeric column of a million rows by the target, with a range of values selected in one violin"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows in the selected ranges</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Variable</b>: the numeric column. <b>Order by relevance to subgroups</b> lists the columns that differ most between the subgroups first (by ANOVA).</li>
+<li><b>Subgroups</b>: a categorical column, for a violin for each of its values (at most 1,000), or <i>None</i>. <b>Order by relevance to variable</b> lists the columns in whose groups the variable differs most first.</li>
+<li><b>Box plot</b>: the median (the white dot), the middle half of the values (the thick line), and the values up to 1.5 times its length away from it (the thin line).</li>
+<li><b>Density dots</b> and <b>Density lines</b>: a dot or a line for each row. They need a table of at most 20,000 rows, because every row is drawn, never a sample. For a larger table they are off, and the widget says so.</li>
+<li><b>Order subgroups</b>: by their medians. <b>Show grid</b> and <b>Orientation</b>: as in Orange.</li>
+<li><b>Kernel</b>: what the curve adds up for each row: a normal, an Epanechnikov or a linear (triangular) one.</li>
+<li><b>Scale</b>: whether all violins have the same area, a width that grows with their number of rows, or the same width.</li>
+<li>Drag along a violin to select the rows of its group with these values, ends included. With <kbd>Shift</kbd>, the ranges of the other violins stay selected. A click selects nothing.</li>
+</ul>
+<p>The curves have Orange's bandwidth (Scott's rule) and are Orange's curves for a table of up to 20,000 rows. For a larger table, the machine puts the values of each group with more than 5,000 rows into narrow bins first. The curves then follow Orange's to within 0.01% of their height: in every comparison, with skewed values, heavy tails, a few values that repeat, small groups next to large ones and each kernel, the difference was smaller. The medians, the lines of the box plot and the selected rows are always exact.</p>
+<p>Rows without a value or without a subgroup aren't drawn. A subgroup without rows keeps its place, and one whose values are all the same has only its median: Orange's Violin Plot also makes room for them at the value 0, which can leave little to see of the others.</p>
+<p>The selection is saved with the workflow and comes back when a table with the same columns arrives.</p>
+</body>
+</html>
