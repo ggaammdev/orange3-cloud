@@ -112,6 +112,7 @@ CLOUD_VERSIONS = {
     "Linear Projection": "Cloud Linear Projection",
     "Radviz": "Cloud Radviz",
     "FreeViz": "Cloud FreeViz",
+    "Silhouette Plot": "Cloud Silhouette Plot",
 }
 
 
@@ -211,6 +212,7 @@ def test_doc_points_to_cloud_widgets():
         owcloudsavedata,
         owcloudselectbydataindex,
         owcloudsievediagram,
+        owcloudsilhouetteplot,
         owcloudsplit,
         owcloudtranspose,
         owcloudunique,
@@ -254,6 +256,7 @@ def test_doc_points_to_cloud_widgets():
             owcloudlinearprojection,
             owcloudradviz,
             owcloudfreeviz,
+            owcloudsilhouetteplot,
         )
         for name in module.__all__
         if name.startswith("OW")

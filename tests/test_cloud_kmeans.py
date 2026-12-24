@@ -15,7 +15,7 @@ from sklearn.metrics import silhouette_samples
 from test_derive import CloudTableTest
 
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
-from orangecontrib.cloud.server.ops.kmeans import exact_silhouettes
+from orangecontrib.cloud.protocol.silhouettes import EuclideanDistances, exact_silhouettes
 from orangecontrib.cloud.widgets.owcloudkmeans import OWCloudKMeans
 
 
@@ -25,7 +25,7 @@ def test_exact_silhouettes_equal_scikit_learn():
     rng = np.random.default_rng(1)
     X = rng.normal(size=(500, 4))
     labelings = [rng.integers(0, k, 500) for k in (2, 3, 7)] + [np.zeros(500, dtype=int)]
-    results = exact_silhouettes(X, labelings)
+    results = exact_silhouettes(EuclideanDistances(X), labelings)
     for labels, result in zip(labelings[:3], results[:3], strict=True):
         np.testing.assert_allclose(result, silhouette_samples(X, labels), rtol=1e-12, atol=1e-14)
     assert results[3].startswith("Number of labels is 1.")

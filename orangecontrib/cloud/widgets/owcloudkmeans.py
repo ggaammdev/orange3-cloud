@@ -31,6 +31,7 @@ from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 
 __all__ = ["OWCloudKMeans"]
@@ -146,7 +147,7 @@ class OWCloudKMeans(OWCloudBaseWidget):
     auto_commit: bool = Setting(True)
     normalize: bool = Setting(True)
     #: Exact silhouette up to this many rows, the simplified one above.
-    silhouette_rows: int = Setting(100_000)
+    silhouette_rows: int = Setting(EXACT_ROWS)
 
     def __init__(self):
         super().__init__()

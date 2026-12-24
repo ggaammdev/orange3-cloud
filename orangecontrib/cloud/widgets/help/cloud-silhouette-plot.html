@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Silhouette Plot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Silhouette Plot</h1>
+<p class="summary">How well each row fits into its cluster, as in Orange's Silhouette Plot. The machine computes the silhouette of every row from all rows, never from a sample.</p>
+<p><img src="images/cloud-silhouette-plot.png" alt="Cloud Silhouette Plot of a million rows in four clusters of Cloud k-Means, with a range of silhouettes in the second cluster selected"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table with a categorical column that says which cluster each row is in, for example from <a href="cloud-k-means.html">Cloud k-Means</a>, or the distances between the rows of such a table, from <a href="cloud-distances.html">Cloud Distances</a></li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows and their silhouettes, in the table's order</li>
+<li><b>Data</b>: a cloud table with all rows, their silhouettes and a column <i>Selected</i> (Yes or No)</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>The silhouette</h2>
+<p>The silhouette of a row compares <i>a</i>, its mean distance to the other rows of its cluster, with <i>b</i>, the mean distance to the rows of the nearest other cluster: (<i>b</i> - <i>a</i>) / max(<i>a</i>, <i>b</i>). Near 1, the row fits well into its cluster. Near 0, it is between two clusters, and below 0 it is closer to another one. The numbers are those of Orange's widget.</p>
+<p>With <b>Euclidean</b> distances, this needs the distance between each two rows, so ten times as many rows take a hundred times as long: 100,000 rows with nine columns take about 15 seconds on 8 CPUs, and a million would take about 25 minutes. So up to the number of rows in <b>Exact silhouettes up to</b> (100,000 by default) the silhouettes are exact, and above it the machine computes <b>simplified silhouettes</b>, also from all rows:</p>
+<ul>
+<li><i>a</i> is the distance to the center of the row's cluster, and <i>b</i> that to the nearest other center. The center is the mean of the cluster's rows: the average of each numeric column, and the share of each value of a categorical one.</li>
+<li>They are other numbers, often higher ones. So the plot, the average and the new column are called <i>Simplified silhouette</i>, and a message says so. Compare them only with other simplified silhouettes.</li>
+<li><a href="cloud-k-means.html">Cloud k-Means</a> uses the same two kinds under the same names.</li>
+</ul>
+<p>The silhouettes with <b>Manhattan</b> and <b>Cosine</b> distances are exact for any number of rows. With these, the mean distance to a cluster can be computed without the distance to each of its rows: a million rows in four clusters take a few seconds.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Distance</b>: from all features. As in Orange, the columns aren't normalized, so a column with large values counts more. Cloud k-Means normalizes them, so its silhouettes are other ones. For distances with normalized columns, put <a href="cloud-preprocess.html">Cloud Preprocess</a> before this widget, or connect Cloud Distances with <i>Euclidean (normalized)</i>.</li>
+<li><b>Grouping</b>: the categorical column with the clusters. <b>Show in groups</b> draws each cluster by itself, with its name and its mean silhouette. Without it, all rows are in one plot.</li>
+<li><b>Bar width</b> and <b>Annotations</b>: a name next to each bar, from a categorical or text column. It shows when the bars are wide enough, from 5 on, and only for up to 20,000 rows.</li>
+<li>Click a bar or drag over several to select rows. <kbd>Shift</kbd> adds them to the selection, <kbd>Alt</kbd> removes them, and <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) adds those that aren't selected and removes the others. The up and down arrow keys move the selection by a bar.</li>
+</ul>
+<h2>More than 20,000 rows</h2>
+<p>A table with at most 20,000 rows gets a bar for each row, the highest silhouettes of each cluster on top. With more rows, the bars would be thinner than a pixel, so the widget draws their outline instead. The machine counts all rows whose silhouettes are in steps of 0.005, and the outline is exact at each step. The height of a cluster shows its share of the rows, and the number is next to it. Hold the mouse over the outline to see how many rows are there.</p>
+<p>What you select there is a range of silhouettes within a cluster, in the same steps. The selected rows are all rows of this cluster whose silhouettes are in the range, exactly as many as the widget says. The arrow keys don't change this selection.</p>
+<h2>Rows that are left out</h2>
+<ul>
+<li>Rows without a cluster have no silhouette and don't count for the others. A message says how many they are.</li>
+<li>With Cosine, the same holds for rows whose features are all 0, because they have no direction. Categorical features are ignored.</li>
+<li>Missing values count as in Orange's distances: as what is expected of a random row's value, or for Cosine as the column's mean.</li>
+<li>In a cluster with a single row, the silhouette is 0. Categories without rows are empty groups.</li>
+<li>With fewer than two clusters that have rows, or with a cluster for each row, there are no silhouettes, and the new column is empty.</li>
+<li>Infinite values give no distances. The message names their columns: leave these out with Select Columns, or the rows with Select Rows.</li>
+</ul>
+<p>With distances from Cloud Distances, the silhouettes are exact for any number of rows that the matrix can have. The <b>Distance</b> box is then off. Distances between columns don't work, as in Orange.</p>
+<p>The selection is saved with the workflow and comes back when the first table that arrives has the same number of rows. As in Orange, another distance or another grouping clears it. A grouping column with more than 1,000 values is refused.</p>
+</body>
+</html>

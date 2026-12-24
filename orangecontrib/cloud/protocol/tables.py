@@ -6,8 +6,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+from itertools import pairwise
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from orangecontrib.cloud.protocol.projections import Projection
 
@@ -386,6 +387,9 @@ class StatsRequest(BaseModel):
     #: Orange's Distributions widget offers (0 is the finest). ``None``: 10
     #: bins of equal width.
     binning: int | None = Field(default=None, ge=0)
+    #: ``distribution`` of numeric columns: the ascending edges of the bins, instead of a
+    #: ``binning``. A bin has its lower edge, and only the last one its upper edge too.
+    thresholds: list[float] | None = Field(default=None, min_length=2)
     #: ``distribution``: a curve to fit to the values of each group, one of
     #: :data:`STATS_FITS`.
     fit: str | None = None
@@ -417,3 +421,10 @@ class StatsRequest(BaseModel):
         if self.kernel not in STATS_KERNELS:
             raise ValueError(f"'kernel' must be one of {', '.join(STATS_KERNELS)}")
         return self
+
+    @field_validator("thresholds")
+    @classmethod
+    def _ascending(cls, thresholds: list[float] | None) -> list[float] | None:
+        if thresholds is not None and any(a >= b for a, b in pairwise(thresholds)):
+            raise ValueError("'thresholds' must ascend")
+        return thresholds

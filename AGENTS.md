@@ -23,7 +23,7 @@ How they fit together:
 orangecontrib/cloud/
     protocol/       API v1, shared by both sides: wire.py (version, headers), errors.py, machine.py, tables.py, jobs.py,
                     memory.py (estimates), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load),
-                    the χ² numbers of a table of counts (contingency.py), what a heat map draws (heat_map.py), a projection's numbers (projections.py), whole tables on their way between the sides (table_file.py: their values as a file,
+                    the χ² numbers of a table of counts (contingency.py), what a heat map draws (heat_map.py), a projection's numbers (projections.py), silhouettes (silhouettes.py), whole tables on their way between the sides (table_file.py: their values as a file,
                     local_columns.py: their columns), tables saved as files (exports.py) and the add-on's own recipes (recipes/: a module per family)
     env.py          the user's Python and package versions (EnvironmentSpec)
     settings.py     the add-on's settings, in Orange's settings store, with each provider's own (ProviderSettings)
@@ -44,7 +44,7 @@ orangecontrib/cloud/
                     Orange quits with a cloud machine running)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
     widgets/        Cloud widgets; base.py is their base class, step.py that of the widgets that change a table with one
-                    step, uploads.py the base of those that use the cloud's storage, save_targets.py where Cloud Save Data saves, viewer.py the viewers', plots.py what the viewers' plots share, cells.py and mosaic.py what the viewers with cells of value combinations share and where a mosaic's cells are, heat_map.py the view of Cloud Heat Map, projections.py the base of the projections (with projection_graph.py, their plots), vizrank.py the dialogs that rank a viewer's plots with jobs, selection.py what their selections share and point_selection.py those of points, help/ their help pages, dev/ holds
+                    step, uploads.py the base of those that use the cloud's storage, save_targets.py where Cloud Save Data saves, viewer.py the viewers', plots.py what the viewers' plots share, cells.py and mosaic.py what the viewers with cells of value combinations share and where a mosaic's cells are, heat_map.py the view of Cloud Heat Map, projections.py the base of the projections (with projection_graph.py, their plots), silhouette.py the view of Cloud Silhouette Plot, vizrank.py the dialogs that rank a viewer's plots with jobs, selection.py what their selections share and point_selection.py those of points, help/ their help pages, dev/ holds
                     test widgets
     server/         the API server on the machine: app, jobs (worker.py: the operations' side, with the table store; room.py: which derived tables go when memory runs out), file loader (loader.py, with csv_file.py and parquet_file.py) and sources, table_writer.py (tables saved as files), links.py (sends them to storage), object downloads and downloads.py (files that jobs wrote), ops/ (a module per job kind, listed in registration.py; stats/: a module per kind of statistics, listed in its registration.py)
 docker/             the machine image (Dockerfile), bootstrap.py and boot_platforms.py (a small Platform class per

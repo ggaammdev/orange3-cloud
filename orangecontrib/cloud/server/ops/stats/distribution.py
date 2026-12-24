@@ -73,7 +73,9 @@ def _numeric_distribution(
 ) -> dict[str, Any]:
     defined = ~np.isnan(values)
     result: dict[str, Any] = {}
-    if request.binning is None:
+    if request.thresholds is not None:
+        thresholds = np.asarray(request.thresholds, dtype=float)
+    elif request.binning is None:
         thresholds = equal_bins(values[defined], EQUAL_BINS)
     else:
         binnings = _binnings(var, values)

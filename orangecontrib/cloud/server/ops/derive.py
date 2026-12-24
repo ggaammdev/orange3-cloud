@@ -657,9 +657,10 @@ def _remember(
     return info
 
 
-def _with_tables(ctx: JobContext, steps: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+def _with_inputs(ctx: JobContext, steps: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
     """The steps with this worker's tables in the recipes that use other ones,
-    which the request names by their keys (``params["tables"]``)."""
+    which the request names by their keys (``params["tables"]``), and with its objects
+    in those that name one by its ID."""
     keys = ctx.params.get("tables") or []
     tables = dict(zip(keys, ctx.table("tables"), strict=True)) if keys else {}
 
@@ -669,10 +670,12 @@ def _with_tables(ctx: JobContext, steps: list[tuple[str, Any]]) -> list[tuple[st
             raise OperationError(ErrorCode.BAD_REQUEST, message)
         return tables[other.table]
 
-    return [
-        (kind, step.with_tables(table_for) if isinstance(step, TablesRecipe) else step)
-        for kind, step in steps
-    ]
+    def with_inputs(step: Any) -> Any:
+        if isinstance(step, TablesRecipe):
+            return step.with_tables(table_for)
+        return step.with_objects(ctx.store.objects) if hasattr(step, "with_objects") else step
+
+    return [(kind, with_inputs(step)) for kind, step in steps]
 
 
 @operation(JobKind.DERIVE, public=False)
@@ -682,7 +685,7 @@ def derive_operation(ctx: JobContext) -> dict[str, Any]:
     ``prefix_keys``, ``tables`` (the keys of the other tables). Result: table
     ``table`` (and tables after some steps that waiting jobs start with) and
     values ``rows`` and ``replayed_steps``."""
-    steps = _with_tables(ctx, _validate(ctx.parts.get("steps")))
+    steps = _with_inputs(ctx, _validate(ctx.parts.get("steps")))
     parent_id = str(ctx.inputs["data"])
     prefix_keys = list(ctx.params.get("prefix_keys") or [])[: len(steps) - 1]
     keys = prefix_keys + [""] * (len(steps) - 1 - len(prefix_keys))

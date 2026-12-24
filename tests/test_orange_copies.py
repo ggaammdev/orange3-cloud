@@ -59,6 +59,8 @@ _LINEAR_PROJECTION = "Orange.widgets.visualize.owlinearprojection"
 _RADVIZ = "Orange.widgets.visualize.owradviz"
 _FREEVIZ = "Orange.widgets.visualize.owfreeviz"
 _FREEVIZ_FORCES = "Orange.projection.freeviz:FreeViz"
+_SILHOUETTE = "Orange.widgets.visualize.owsilhouetteplot"
+_DISTANCE = "Orange.distance.distance"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -463,6 +465,40 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CREATE_CLASS}:_EqHashMixin": "f443f59cbbdd8018",
         f"{_CREATE_CLASS}:ValueFromStringSubstring": "aa0f273b7c439665",
         f"{_CREATE_CLASS}:ValueFromDiscreteSubstring": "a9ba82e499692224",
+    },
+    "protocol/silhouettes.py: the distances with categories and missing values": {
+        "Orange.distance.base:FittedDistance.get_discrete_stats": "5e343b8705b10831",
+        "Orange.distance.base:FittedDistance.fit_rows": "521767bd5d5528fe",
+        f"{_DISTANCE}:EuclideanRowsModel": "88959840568417fc",
+        f"{_DISTANCE}:Euclidean.get_continuous_stats": "6b93900ea3bb2107",
+        f"{_DISTANCE}:ManhattanRowsModel": "eaebf04cc286923a",
+        f"{_DISTANCE}:Manhattan.get_continuous_stats": "ab17a836b3dd4cf0",
+        f"{_DISTANCE}:Cosine": "641497e3e42873d1",
+    },
+    "protocol/recipes/silhouette.py: SilhouetteColumn": {
+        f"{_SILHOUETTE}:OWSilhouettePlot._ensure_matrix": "ef551f44c0f47015",
+        f"{_SILHOUETTE}:OWSilhouettePlot._update": "63b4ffff4c4255b3",
+        f"{_SILHOUETTE}:OWSilhouettePlot.commit": "13633824e52fa0a8",
+    },
+    "widgets/owcloudsilhouetteplot.py: the choices and what they do": {
+        f"{_SILHOUETTE}:OWSilhouettePlot.__init__": "9959aaa6291aac30",
+        f"{_SILHOUETTE}:OWSilhouettePlot._set_distances": "5482fa4a7a53ca1d",
+        f"{_SILHOUETTE}:OWSilhouettePlot._setup_control_models": "98ab41919fcb0295",
+        f"{_SILHOUETTE}:OWSilhouettePlot._replot": "5b9eb82f4d44d9d3",
+        f"{_SILHOUETTE}:OWSilhouettePlot._update_annotations": "2bf417ce4b6bf9b5",
+        f"{_SILHOUETTE}:OWSilhouettePlot.send_report": "8a4a97fac0e392fb",
+    },
+    "widgets/silhouette.py: RowsPlot, ProfilePlot and SilhouetteView": {
+        f"{_SILHOUETTE}:OWSilhouettePlot._update_scene_rect": "69f340c7034359fc",
+        f"{_SILHOUETTE}:SilhouettePlot.setScores": "2dd43bd4587e22cb",
+        f"{_SILHOUETTE}:SilhouettePlot._SilhouettePlot__setup": "51a3a4e8aa1ef40f",
+        f"{_SILHOUETTE}:SilhouettePlot.event": "d7f71f6bade213a6",
+        f"{_SILHOUETTE}:SilhouettePlot.keyPressEvent": "e77cc7d5eba1af62",
+        f"{_SILHOUETTE}:SilhouettePlot.mousePressEvent": "60b88be493d48ad4",
+        f"{_SILHOUETTE}:SilhouettePlot.mouseMoveEvent": "9fc3c69b0f4ec38a",
+        f"{_SILHOUETTE}:SilhouettePlot.mouseReleaseEvent": "723936d6c5abfc9b",
+        f"{_SILHOUETTE}:SilhouettePlot._SilhouettePlot__selectionIndices": "12b57fd9de16f4f4",
+        f"{_SILHOUETTE}:BarPlotItem": "97317be3a6caa7cc",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

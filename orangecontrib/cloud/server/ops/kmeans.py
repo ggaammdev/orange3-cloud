@@ -5,17 +5,16 @@ clusters (``params["ks"]``) the way Orange's k-Means widget does: the data
 is normalized (``normalize``), continuized and imputed as the widget does,
 and ``Orange.clustering.KMeans`` runs with the widget's seed.
 
-**Silhouettes**, always on all rows:
+**Silhouettes** (:mod:`orangecontrib.cloud.protocol.silhouettes`), always on all
+rows:
 
-* up to ``silhouette_rows`` rows (default :data:`SILHOUETTE_ROWS`): the
-  exact silhouette, the numbers of scikit-learn's ``silhouette_samples``
-  that Orange's widget uses. The distances between rows don't depend on k,
-  so they are computed once, in chunks, for all k (:func:`exact_silhouettes`),
-  which equals ``silhouette_samples`` for each k;
-* above it: the **simplified silhouette** (:func:`simplified_silhouette`):
-  each row's distance to its own cluster's centre against the nearest other
-  centre. Its numbers differ from the exact silhouette, so its column is
-  named "Simplified silhouette".
+* up to ``silhouette_rows`` rows (default :data:`~orangecontrib.cloud.protocol.
+  silhouettes.EXACT_ROWS`): the exact silhouette, the numbers of scikit-learn's
+  ``silhouette_samples`` that Orange's widget uses. The distances between rows
+  don't depend on k, so they are computed once, part by part, for all k;
+* above it: the **simplified silhouette**: each row's distance to its own
+  cluster's centre against the nearest other centre. Its numbers differ from
+  the exact silhouette, so its column is named "Simplified silhouette".
 
 **Result.** For each k that didn't fail, a table ``k<k>`` (e.g. ``k3``): the
 data with a cluster column and a silhouette column as meta attributes, like
@@ -38,34 +37,25 @@ import numpy as np
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
 from orangecontrib.cloud.protocol.memory import array_bytes
+from orangecontrib.cloud.protocol.silhouettes import (
+    EXACT,
+    EXACT_ROWS,
+    SILHOUETTE_NAMES,
+    SIMPLIFIED,
+    EuclideanDistances,
+    exact_silhouettes,
+    simplified_silhouette,
+)
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
-__all__ = [
-    "EXACT",
-    "RANDOM_STATE",
-    "SILHOUETTE_ROWS",
-    "SIMPLIFIED",
-    "exact_silhouettes",
-    "kmeans_operation",
-    "simplified_silhouette",
-]
+__all__ = ["RANDOM_STATE", "kmeans_operation"]
 
 #: The seed of Orange's k-Means widget.
 RANDOM_STATE = 0
-#: Default row limit for the exact silhouette.
-SILHOUETTE_ROWS = 100_000
-#: The silhouette's kinds, as the values' ``silhouette`` says.
-EXACT, SIMPLIFIED = "exact", "simplified"
-#: Column names of the silhouette, per kind.
-SILHOUETTE_NAMES = {EXACT: "Silhouette", SIMPLIFIED: "Simplified silhouette"}
 INIT_METHODS = ("k-means++", "random")
 #: Most numbers of clusters in one job.
 MAX_KS = 50
-#: Memory for one chunk of distances in the exact silhouette.
-WORKING_MEMORY_MB = 256
-#: Rows per block in the simplified silhouette.
-BLOCK_ROWS = 65_536
 
 NOT_ENOUGH_DATA = "Too few ({}) unique data instances for {} clusters"
 NO_FEATURES = "Data is missing features."
@@ -80,7 +70,7 @@ class Options:
     n_init: int = 10
     max_iter: int = 300
     normalize: bool = True
-    silhouette_rows: int = SILHOUETTE_ROWS
+    silhouette_rows: int = EXACT_ROWS
 
 
 def _int(params: dict[str, Any], name: str, default: int, low: int) -> int:
@@ -110,7 +100,7 @@ def options(params: dict[str, Any]) -> Options:
         n_init=_int(params, "n_init", 10, 1),
         max_iter=_int(params, "max_iter", 300, 1),
         normalize=bool(params.get("normalize", True)),
-        silhouette_rows=_int(params, "silhouette_rows", SILHOUETTE_ROWS, 0),
+        silhouette_rows=_int(params, "silhouette_rows", EXACT_ROWS, 0),
     )
 
 
@@ -199,126 +189,25 @@ def _cluster(ctx: JobContext, prepared: Any, opts: Options, original_domain: Any
 # Silhouettes
 
 
-def _encoded(labels: np.ndarray, n_rows: int) -> tuple[np.ndarray, int]:
-    """Labels as 0..m-1 (as scikit-learn encodes them) and m; fails, as
-    ``silhouette_samples`` does, unless 2 <= m <= n_rows - 1."""
-    _, codes = np.unique(labels, return_inverse=True)
-    m = int(codes.max()) + 1 if len(codes) else 0
-    if not 2 <= m <= n_rows - 1:
-        raise ValueError(
-            f"Number of labels is {m}. Valid values are 2 to n_samples - 1 (inclusive)"
-        )
-    return codes.reshape(-1), m
-
-
-def _from_cluster_sums(sums: np.ndarray, codes: np.ndarray, m: int) -> np.ndarray:
-    """Silhouettes from each row's summed distances to each cluster, as
-    scikit-learn's ``silhouette_samples`` computes them."""
-    n = len(codes)
-    freqs = np.bincount(codes, minlength=m)
-    rows = np.arange(n)
-    intra = sums[rows, codes].copy()
-    sums[rows, codes] = np.inf
-    sums /= freqs
-    inter = sums.min(axis=1)
-    denom = (freqs - 1).take(codes, mode="clip")
-    with np.errstate(divide="ignore", invalid="ignore"):
-        intra /= denom
-    silhouettes = inter - intra
-    with np.errstate(divide="ignore", invalid="ignore"):
-        silhouettes /= np.maximum(intra, inter)
-    return np.nan_to_num(silhouettes)
-
-
-def exact_silhouettes(
-    X: Any, labelings: list[np.ndarray], on_chunk: Any = None
-) -> list[np.ndarray | str]:
-    """The exact silhouette of each labeling of the rows of ``X`` (Euclidean,
-    the numbers of scikit-learn's ``silhouette_samples``), from one pass over
-    the distances between rows; an error text for a labeling it can't score.
-
-    ``on_chunk(done_rows)`` is called after each chunk of rows (for progress
-    and cancelling)."""
-    from sklearn.metrics import pairwise_distances_chunked
-
-    n = X.shape[0]
-    results: list[np.ndarray | str] = []
-    encoded = []  # (index in results, codes, m, first column)
-    columns = 0
-    for labels in labelings:
-        try:
-            codes, m = _encoded(np.asarray(labels), n)
-        except ValueError as exc:
-            results.append(str(exc))
-            continue
-        encoded.append((len(results), codes, m, columns))
-        results.append("")
-        columns += m
-    if not encoded:
-        return results
-    onehot = np.zeros((n, columns))
-    for _, codes, _, first in encoded:
-        onehot[np.arange(n), first + codes] = 1
-    sums = np.empty((n, columns))
-    start = 0
-    chunks = pairwise_distances_chunked(
-        X,
-        reduce_func=lambda D, _start: D @ onehot,
-        metric="euclidean",
-        working_memory=WORKING_MEMORY_MB,
-    )
-    for chunk in chunks:
-        sums[start : start + len(chunk)] = chunk
-        start += len(chunk)
-        if on_chunk is not None:
-            on_chunk(start)
-    for i, codes, m, first in encoded:
-        results[i] = _from_cluster_sums(sums[:, first : first + m].copy(), codes, m)
-    return results
-
-
-def simplified_silhouette(X: Any, labels: np.ndarray, centers: np.ndarray) -> np.ndarray:
-    """The simplified silhouette of each row: ``(b - a) / max(a, b)``, where
-    ``a`` is the row's distance to its own cluster's centre and ``b`` to the
-    nearest other centre; 0 in clusters of one row, as in the exact one."""
-    from sklearn.metrics.pairwise import euclidean_distances
-
-    labels = np.asarray(labels).reshape(-1)
-    n = X.shape[0]
-    out = np.empty(n)
-    for start in range(0, n, BLOCK_ROWS):
-        own = labels[start : start + BLOCK_ROWS]
-        dist = euclidean_distances(X[start : start + BLOCK_ROWS], centers)
-        rows = np.arange(len(own))
-        a = dist[rows, own].copy()
-        dist[rows, own] = np.inf
-        b = dist.min(axis=1)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            out[start : start + len(own)] = np.nan_to_num((b - a) / np.maximum(a, b))
-    sizes = np.bincount(labels, minlength=len(centers))
-    out[sizes[labels] <= 1] = 0
-    return out
-
-
 def _silhouettes(ctx: JobContext, prepared: Any, clusterings: list, kind: str) -> None:
     """Fill in each fitted clustering's silhouettes (progress 0.7 to 0.9); a
     clustering that can't be scored fails, as in Orange's widget."""
     fitted = [c for c in clusterings if c.failed is None]
-    n = len(prepared)
+    n, distances = len(prepared), EuclideanDistances(prepared.X)
     if kind == EXACT:
 
-        def on_chunk(done: int) -> None:
+        def on_rows(done: int) -> None:
             ctx.check_cancelled()
             ctx.progress(0.7 + 0.2 * done / n, f"Exact silhouette: {done:,} of {n:,} rows")
 
         ctx.progress(0.7, "Exact silhouette")
-        scores = exact_silhouettes(prepared.X, [c.model.labels for c in fitted], on_chunk)
+        scores = exact_silhouettes(distances, [c.model.labels for c in fitted], on_rows)
     else:
         scores = []
         for i, c in enumerate(fitted):
             ctx.check_cancelled()
             ctx.progress(0.7 + 0.2 * i / len(fitted), f"Simplified silhouette, k = {c.k}")
-            scores.append(simplified_silhouette(prepared.X, c.model.labels, c.model.centroids))
+            scores.append(simplified_silhouette(distances, c.model.labels, c.model.centroids))
     for clustering, score in zip(fitted, scores, strict=True):
         if isinstance(score, str):
             clustering.failed = score

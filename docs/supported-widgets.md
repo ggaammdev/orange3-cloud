@@ -104,9 +104,10 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Linear Projection**: shows "At least two data instances are required", because it sees one empty row. Use Cloud Linear Projection, which finds the placements and scores the combinations for "Suggest Features" on all rows. The selected rows give Selected Data and Data as in Orange.
 - **Radviz**: shows the same error. Use Cloud Radviz, which does the same for Radviz.
 - **FreeViz**: shows the same error. Use Cloud FreeViz, which optimizes on all rows, also of a table with more than the 10,000 that FreeViz takes.
-- **Venn Diagram, Silhouette Plot**: show nothing or an error.
+- **Silhouette Plot**: shows "Need at least two non-empty clusters", because it sees one empty row. Use Cloud Silhouette Plot, which computes the silhouettes of all rows, also from Cloud Distances' output, and gives Selected Data and Data as in Orange.
+- **Venn Diagram**: shows nothing or an error.
 - **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis, Self-Organizing Map**: compute on the empty row: an error, or nothing useful.
-- **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering and Cloud MDS take Cloud Distances' output.
+- **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot take Cloud Distances' output.
 - **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.
 - **CN2 Rule Viewer**: has no cloud model to show, because CN2 Rule Induction can't train one on the machine.
 - **Pythagorean Forest**: stops with an error on a downloaded Random Forest, because it needs the training rows, which the model doesn't contain (nor one from Load Model).

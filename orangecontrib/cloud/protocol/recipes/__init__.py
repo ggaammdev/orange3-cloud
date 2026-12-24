@@ -40,6 +40,8 @@ them:
   (Cloud Select by Data Index);
 * :mod:`.instance`: ``CreatedInstance``, a row with given values, and
   ``WithInstance``, the table with that row (Cloud Create Instance);
+* :mod:`.silhouette`: ``SilhouetteColumn``, how well each row fits into its cluster
+  (Cloud Silhouette Plot);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
 * :mod:`.learned`: ``LearnedFormula``, the formula of a column whose values come
@@ -73,6 +75,9 @@ A recipe may also have:
   and the memory that each needs. It is then called with ``at_once``, as many as the
   machine has cores and memory for, and with ``workers``, which runs a function for a
   part in a process of its own that ends when the job is cancelled;
+* ``with_objects(objects)``, if it uses something else that a job left on the machine,
+  such as distances: it gives the recipe with the object in the place of its ID, or as
+  it is if the object is gone, and then refuses the table when it is called;
 * ``new_columns = True``, if its result's columns aren't those of the table, also
   where they have the same names: ``preprocessed()`` then doesn't give them the
   colors and labels that the columns got on the user's computer;

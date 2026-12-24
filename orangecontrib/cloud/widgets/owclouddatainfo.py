@@ -60,6 +60,7 @@ WIDGET_NAMES = {
     "ProjectedColumns": "Coordinates of a projection",
     "Remove": "Cloud Purge Domain",
     "Sample": "Cloud Data Sampler",
+    "SilhouetteColumn": "Cloud Silhouette Plot: silhouettes",
     "RowsInOrder": "Selected rows",
     "SelectedRows": "Selected rows",
     "ShuffledValues": "Cloud Randomize",
