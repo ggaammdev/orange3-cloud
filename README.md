@@ -133,6 +133,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Predictions | Predicts all rows with the models from Cloud Learner. |
 | Cloud k-Means, Cloud t-SNE, Cloud MDS | Clustering and embeddings of all rows. |
 | Cloud PCA | Principal components of all rows, as Orange's PCA, with a scree diagram. Unlike Orange's, they are exact for any number of columns. |
+| Cloud Correlations | Pearson or Spearman correlations between all pairs of numeric columns, or one column and the others, the strongest first, with p-values. Select a pair to see it in Cloud Scatter Plot. |
 | Cloud Silhouette Plot | Shows how well each row fits into its cluster, as Orange's Silhouette Plot, computed from all rows. For large tables it draws the outline of the bars, and a range of silhouettes that you select goes on as its rows. |
 | Cloud Venn Diagram | Shows how many rows or columns up to five tables have in common, as Orange's Venn Diagram, from all rows. The selected regions go on as a cloud table. |
 | Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |

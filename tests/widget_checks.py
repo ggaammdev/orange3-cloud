@@ -320,6 +320,7 @@ CHECKS: dict[str, Check] = {
     "Pivot Table": Check("data.owpivot.OWPivot"),
     "Melt": Check("data.owmelt.OWMelt"),
     "Outliers": Check("data.owoutliers.OWOutliers"),
+    # Cloud Correlations: test_cloud_correlations.py
     "Correlations": Check("data.owcorrelations.OWCorrelations"),
     "Neighbors": Check("data.owneighbors.OWNeighbors"),
     "Create Instance": Check("data.owcreateinstance.OWCreateInstance"),

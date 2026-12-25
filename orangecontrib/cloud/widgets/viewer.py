@@ -63,7 +63,14 @@ from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, StatsRequest, Tab
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
-__all__ = ["OWCloudViewer", "ViewerResult", "all_rows", "column_index", "first_column"]
+__all__ = [
+    "OWCloudViewer",
+    "TwoInputFeatures",
+    "ViewerResult",
+    "all_rows",
+    "column_index",
+    "first_column",
+]
 
 
 @dataclass
@@ -336,3 +343,30 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         """Refresh a view that waited for the machine."""
         if self.waits_for_machine and self.data is not None:
             self.refresh()
+
+
+class TwoInputFeatures:
+    """A mixin for a viewer that shows two columns, ``attr_x`` and ``attr_y``, chosen in the
+    box ``attr_box`` or by the input Features, such as Cloud Correlations' selected pair. The
+    viewer has the input, the warning ``no_input_features``, and calls
+    :meth:`use_input_features` in ``refresh``."""
+
+    #: What the Features input got; nothing: the user chooses the columns.
+    input_features: list[Variable] | None = None
+
+    def use_input_features(self) -> bool:
+        """Show the first two of the Features input's columns that the table has, if any.
+        Returns whether they are others than before."""
+        self.Warning.no_input_features.clear()
+        self.attr_box.setEnabled(True)
+        if self.data is None or not self.input_features:
+            return False
+        known = self._column_models["attr_x"]
+        columns = [var for var in self.input_features if var in known]
+        if not columns:
+            self.Warning.no_input_features()
+            return False
+        self.attr_box.setEnabled(False)
+        before = [self.attr_x, self.attr_y]
+        self.attr_x, self.attr_y = (columns * 2)[:2]
+        return before != [self.attr_x, self.attr_y]

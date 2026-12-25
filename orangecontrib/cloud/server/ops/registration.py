@@ -10,6 +10,7 @@ __all__ = ["OPERATION_MODULES", "register_operations"]
 #: The modules of this package whose ``@operation`` functions are job kinds
 #: (the other modules hold parts that these share).
 OPERATION_MODULES = (
+    "correlations",
     "derive",
     "distance_items",
     "distances",

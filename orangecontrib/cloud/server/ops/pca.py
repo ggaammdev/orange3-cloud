@@ -36,6 +36,7 @@ from orangecontrib.cloud.server.ops.cross_products import (
     Moments,
     moments,
     nothing_reported,
+    summary,
 )
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
@@ -225,7 +226,8 @@ def _by_rows(
     from scipy.linalg import svd
 
     n_rows, n_columns = values.shape
-    found = moments(values, products=False, check=_check_values(values.variables), report=report)
+    found = summary(values, report)
+    _check_values(values.variables)(found)
     X = np.empty(values.shape, order="F")
     for columns in values.slices(1):
         report(columns.start, n_columns)

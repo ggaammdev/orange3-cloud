@@ -66,6 +66,7 @@ _DISTANCE_MATRIX = "Orange.widgets.unsupervised.owdistancematrix"
 _DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
 _DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
 _PCA = "Orange.widgets.unsupervised.owpca"
+_CORRELATIONS = "Orange.widgets.data.owcorrelations"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -610,6 +611,26 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_PCA}:OWPCA._update_axis": "fcb779d08c458921",
         f"{_PCA}:OWPCA.commit": "782c23d3075a085d",
         f"{_PCA}:OWPCA.send_report": "5e7d959817dc6905",
+    },
+    "protocol/correlations.py, server/ops/correlations.py: the columns, numbers and order": {
+        f"{_CORRELATIONS}:CorrelationRank.compute_score": "8161512b7ed58411",
+        f"{_CORRELATIONS}:CorrelationRank.iterate_states_by_feature": "34db0a38cab010b6",
+        f"{_CORRELATIONS}:OWCorrelations.set_data": "d7800e10ccf32aaf",
+        f"{_CORRELATIONS}:OWCorrelations.set_actual_data": "ecd4ff09653bde8e",
+        "Orange.preprocess.remove:has_at_least_two_values": "7ad47741927f8da6",
+        "Orange.preprocess.preprocess:SklImpute": "bb54efe0b42d4160",
+        "Orange.statistics.util:FDR": "48bbac74846cbb27",
+        "Orange.widgets.visualize.utils:VizRankDialogAttrPair.iterate_states": "90e5338297d9fd6a",
+    },
+    "widgets/owcloudcorrelations.py: OWCloudCorrelations": {
+        f"{_CORRELATIONS}:CorrelationType": "9c6fb9158fe622e2",
+        f"{_CORRELATIONS}:CorrelationRank.row_for_state": "fbf5a880fef591bb",
+        f"{_CORRELATIONS}:CorrelationRank.bar_length": "c6b31d4eec495086",
+        f"{_CORRELATIONS}:OWCorrelations.__init__": "11629e390d1fe592",
+        f"{_CORRELATIONS}:OWCorrelations._vizrank_select": "d3fa02e4cad3952b",
+        f"{_CORRELATIONS}:OWCorrelations.commit": "f039fa3c850f0088",
+        f"{_CORRELATIONS}:OWCorrelations.send_report": "2e1555ffb652e4f7",
+        "Orange.widgets.visualize.utils:VizRankDialogAttrPair": "7f4f4ff1cd18eb49",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

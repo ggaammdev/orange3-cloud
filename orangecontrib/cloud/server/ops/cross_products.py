@@ -15,11 +15,23 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["ColumnValues", "Moments", "moments", "nothing_reported"]
+__all__ = [
+    "ColumnValues",
+    "Moments",
+    "PairMoments",
+    "moments",
+    "nothing_reported",
+    "pair_moments",
+    "products",
+    "summary",
+]
 
 #: How many values are worked on at a time (8 MB), but at least this many rows or columns:
 #: fewer make the products of matrices slow.
 VALUES_AT_ONCE, LEAST_AT_ONCE = 2**20, 256
+#: A sum of squares that is at most this share of the numbers that it is the difference of
+#: has lost more than four of its digits.
+LOST = 1e-4
 
 
 def nothing_reported(done: int, total: int) -> None:
@@ -76,8 +88,15 @@ class Moments:
         from 0."""
         return ~(self.low < self.high)
 
+    def of(self, columns: np.ndarray) -> Moments:
+        """Those of some of the columns, without the products."""
+        numbers = (self.counts, self.means, self.low, self.high)
+        return Moments(self.n_rows, *(values[columns] for values in numbers))
 
-def _summary(values: ColumnValues, report: Callable[[int, int], None]) -> Moments:
+
+def summary(values: ColumnValues, report: Callable[[int, int], None] = nothing_reported) -> Moments:
+    """The :class:`Moments` of all rows, without the products. ``report(done, total)`` is
+    called with a number of rows before each part, and may raise an error to end the work."""
     n_rows, n_columns = values.shape
     counts, sums = np.zeros(n_columns, dtype=int), np.zeros(n_columns)
     low, high = np.full(n_columns, np.nan), np.full(n_columns, np.nan)
@@ -95,38 +114,87 @@ def _summary(values: ColumnValues, report: Callable[[int, int], None]) -> Moment
     return Moments(n_rows, counts, means, low, high)
 
 
-def moments(
+def products(
     values: ColumnValues,
-    products: bool = True,
-    check: Callable[[Moments], None] | None = None,
+    means: np.ndarray,
     report: Callable[[int, int], None] = nothing_reported,
-) -> Moments:
-    """The :class:`Moments` of all rows. ``check`` gets them before the ``products`` are
-    computed, and may refuse the values by raising an error. ``report(done, total)`` is
-    called with a number of rows before each part, and may raise an error to end the work."""
+) -> np.ndarray:
+    """The ``products`` of :class:`Moments` for columns with these ``means``. ``report``
+    is called as by :func:`summary`."""
     from scipy.linalg.blas import dsyrk
 
     n_rows, n_columns = values.shape
-    total = n_rows * (2 if products else 1)
-    found = _summary(values, lambda done, _: report(done, total))
-    if check is not None:
-        check(found)
-    if not products:
-        return found
     sums = np.zeros((n_columns, n_columns), order="F")
     left = np.zeros(n_columns)
     buffer = None
     for rows in values.slices(0):
-        report(n_rows + rows.start, total)
+        report(rows.start, n_rows)
         part = values.part(rows)
         if buffer is None:  # new memory for each part would take longer than the numbers
             buffer = np.empty(part.shape)
-        centered = np.subtract(part, found.means, out=buffer[: len(part)])
+        with np.errstate(invalid="ignore"):  # an infinite value and mean
+            centered = np.subtract(part, means, out=buffer[: len(part)])
         np.copyto(centered, 0.0, where=np.isnan(centered))
         left += centered.sum(axis=0)
         sums = dsyrk(1.0, centered.T, beta=1.0, c=sums, lower=1, overwrite_c=1)
     # What rounding left of the means.
     if n_rows:
         sums = dsyrk(-1.0 / n_rows, left[:, None], beta=1.0, c=sums, lower=1, overwrite_c=1)
-    found.products = sums
+    return sums
+
+
+def moments(
+    values: ColumnValues,
+    check: Callable[[Moments], None] | None = None,
+    report: Callable[[int, int], None] = nothing_reported,
+) -> Moments:
+    """The :class:`Moments` of all rows, with the products. ``check`` gets them before the
+    products are computed, and may refuse the values by raising an error. ``report`` is
+    called as by :func:`summary`."""
+    n_rows = values.shape[0]
+    found = summary(values, lambda done, _: report(done, 2 * n_rows))
+    if check is not None:
+        check(found)
+    found.products = products(
+        values, found.means, lambda done, _: report(n_rows + done, 2 * n_rows)
+    )
     return found
+
+
+@dataclass
+class PairMoments:
+    """What the rows that have values in both of two columns add up to, for each two
+    columns, with each column's values divided by one number for all of its pairs."""
+
+    counts: np.ndarray  #: how many rows
+    #: The sum of the products of the differences from the means over these rows.
+    products: np.ndarray
+    #: At ``[i, j]``, the sum of the squares of column ``i``'s differences from its mean.
+    squares: np.ndarray
+    #: Where the sum in ``squares`` can't be used: rounding may have changed its digits, or
+    #: it isn't a number.
+    lost: np.ndarray
+
+
+def pair_moments(
+    values: ColumnValues, found: Moments, report: Callable[[int, int], None] = nothing_reported
+) -> PairMoments:
+    """The :class:`PairMoments` of columns with missing values, none of them constant, of
+    which the :func:`summary` ``found`` the means. ``report`` is called as there."""
+    n_rows, n_columns = values.shape
+    counts, sums, squares, together = (np.zeros((n_columns, n_columns)) for _ in range(4))
+    with np.errstate(all="ignore"):
+        scales = np.fmax(found.high - found.means, found.means - found.low)
+        for rows in values.slices(0):
+            report(rows.start, n_rows)
+            part = values.part(rows)
+            present = ~np.isnan(part)
+            numbers = np.where(present, (part - found.means) / scales, 0.0)
+            present = present.astype(float)
+            counts += present.T @ present
+            together += numbers.T @ numbers
+            sums += numbers.T @ present
+            squares += np.square(numbers).T @ present
+        together -= sums * sums.T / counts
+        left = squares - np.square(sums) / counts
+        return PairMoments(counts, together, left, ~(left > LOST * squares))

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Correlations</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Correlations</h1>
+<p class="summary">How much the numeric columns of a cloud table depend on each other, as Orange's Correlations. The machine compares all pairs of columns on all rows, never on a sample.</p>
+<p><img src="images/cloud-correlations.png" alt="Cloud Correlations with the pairs of 14 columns, the strongest correlation first"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Data</b>: the same cloud table</li>
+<li><b>Features</b>: the two columns of the selected pair, for example for <a href="cloud-scatter-plot.html">Cloud Scatter Plot</a></li>
+<li><b>Correlations</b>: a table on your computer with a row for each pair: the correlation, its p-value (<i>uncorrected p</i>), the false discovery rate (<i>FDR</i>) and the names of the two columns</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Pearson correlation</b> measures how well a straight line describes the relation of two columns, <b>Spearman correlation</b> how well any rising or falling curve does, from the order of the values.</li>
+<li><b>(All combinations)</b> compares all pairs of columns. Choose a column to compare only this one with the others. If the table has a numeric target, it is chosen at first.</li>
+<li><b>Impute missing values</b>: a missing value counts as the column's mean. Without it, each pair is compared on the rows that have values in both columns.</li>
+<li><b>Filter</b>: shows only the pairs with this text in the name of a column.</li>
+</ul>
+<p>The strongest correlations are at the top, whether positive (green) or negative (blue). To see the points behind one, connect Features and Data to Cloud Scatter Plot: it shows the pair that you select here. <a href="cloud-sieve-diagram.html">Cloud Sieve Diagram</a> takes the pair in the same way.</p>
+<p>Numeric columns count wherever they are, also the target and the metas. Categorical and text columns don't. Constant columns are left out, and the widget names them.</p>
+<h2>The p-values</h2>
+<p>A p-value is the probability of a correlation at least as strong if the columns didn't depend on each other. With many rows, even a very weak correlation has a p-value near 0. So look at the strength of a correlation rather than its p-value in a large table. Many p-values are exactly 0, because the real ones are too small for a computer's numbers, as in Orange.</p>
+<p>When many pairs are compared, some have small p-values by chance. The FDR takes this into account.</p>
+<h2>Compared with Orange's Correlations</h2>
+<ul>
+<li>The numbers are the same. The machine computes all pairs at once, so there is no button to start or stop, and no order in which the pairs are found.</li>
+<li>Some pairs may have no correlation (<i>N/A</i>), for example if no row has values in both columns. In Orange, one such pair leaves the whole FDR column empty. Here it is left out of the correction, and the other pairs have their FDR.</li>
+</ul>
+<h2>Large tables</h2>
+<p>All pairs of 50 columns with a million rows take 1 to 3 seconds. Spearman correlations without <i>Impute missing values</i> take longer if many columns have missing values, 30 to 40 seconds if most do: the ranks are then different for each pair.</p>
+<p>The list and the Correlations output have at most the 1,000,000 strongest pairs, all pairs of 1,414 columns. The widget says so if there are more. The FDR still counts all of them. Choose a column to see all of its correlations. The machine checks its memory first, and says what to do if there isn't enough.</p>
+</body>
+</html>

@@ -6,6 +6,9 @@ each cell takes the colour of its most common value. A table small enough
 (at most :data:`~.plots.MAX_POINTS` rows) comes whole from the machine
 instead, and every row is drawn as a point.
 
+The Features input chooses the columns, such as those of the pair that is selected in Cloud
+Correlations.
+
 Rows are selected as in Orange's Scatter Plot, in groups (:mod:`.point_selection`): points,
 or on a density all rows within the rectangles that the user draws. They go on as cloud
 tables: "Selected Data" with the column "Group", and "Data" with the column "Selected".
@@ -23,7 +26,7 @@ from Orange.widgets import gui
 from Orange.widgets.settings import ContextSetting, Setting
 from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
-from Orange.widgets.widget import Msg
+from Orange.widgets.widget import AttributeList, Input, Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import within
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest
@@ -37,12 +40,12 @@ from orangecontrib.cloud.widgets.plots import (
     draw_selected_rectangles,
 )
 from orangecontrib.cloud.widgets.point_selection import OWCloudPointsViewer, Rectangle
-from orangecontrib.cloud.widgets.viewer import ViewerResult, column_index
+from orangecontrib.cloud.widgets.viewer import TwoInputFeatures, ViewerResult, column_index
 
 __all__ = ["OWCloudScatterPlot"]
 
 
-class OWCloudScatterPlot(OWCloudPointsViewer):
+class OWCloudScatterPlot(TwoInputFeatures, OWCloudPointsViewer):
     """Scatter plot of a cloud table: the density of all rows, or every point."""
 
     name = "Cloud Scatter Plot"
@@ -53,8 +56,12 @@ class OWCloudScatterPlot(OWCloudPointsViewer):
 
     buttons_area_orientation = Qt.Orientation.Vertical
 
+    class Inputs(OWCloudPointsViewer.Inputs):
+        features = Input("Features", AttributeList, doc="The two columns to show.")
+
     class Warning(OWCloudPointsViewer.Warning):
         no_columns = Msg("The table needs at least one numeric column.")
+        no_input_features = Msg("Features from the input signal are not present in the data")
 
     attr_x = ContextSetting(None)
     attr_y = ContextSetting(None)
@@ -69,7 +76,7 @@ class OWCloudScatterPlot(OWCloudPointsViewer):
         self.density: np.ndarray | None = None
         #: The data and axes drawn last: other ones are shown whole.
         self._drawn: tuple | None = None
-        box = gui.vBox(self.controlArea, "Axes")
+        self.attr_box = box = gui.vBox(self.controlArea, "Axes")
         self.xy_model = DomainModel(valid_types=ContinuousVariable, separators=False)
         self.add_column_choice(box, "attr_x", self.xy_model, "X:")
         self.add_column_choice(box, "attr_y", self.xy_model, "Y:")
@@ -100,7 +107,14 @@ class OWCloudScatterPlot(OWCloudPointsViewer):
         else:
             self.attr_x, self.attr_y = numeric[0], numeric[min(1, len(numeric) - 1)]
 
+    @Inputs.features
+    def set_input_features(self, features: AttributeList | None) -> None:
+        """Receive the Features input: the first two of them are shown."""
+        self.input_features = features
+        self.refresh()
+
     def refresh(self) -> None:
+        self.use_input_features()
         if self.data is None or self.attr_x is None or self.attr_y is None:
             return
         if self.refuse_groups(self.attr_color, MAX_GROUPS):

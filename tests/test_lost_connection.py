@@ -14,6 +14,7 @@ from orangecontrib.cloud.protocol.pickles import digest
 from orangecontrib.cloud.protocol.recipes.categories import Merge
 from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
 from orangecontrib.cloud.widgets.owcloudcategories import OWCloudCategories
+from orangecontrib.cloud.widgets.owcloudcorrelations import OWCloudCorrelations
 from orangecontrib.cloud.widgets.owcloudcreateclass import OWCloudCreateClass
 from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
 from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
@@ -68,6 +69,7 @@ def other_distance(w):
 #: Widgets, and a change of their settings for which the machine has to compute.
 CHANGES = {
     OWCloudCategories: merge,
+    OWCloudCorrelations: lambda w: w.controls.impute_missing.click(),
     OWCloudCreateClass: rename_class,
     OWCloudDiscretize: discretize,
     OWCloudPCA: lambda w: w.controls.normalize.click(),
@@ -106,7 +108,9 @@ class TestLostConnection(StepWidgetTest):
         self.wait_until_finished(w, timeout=60000)
 
     def contents(self, w):
-        return [content(table) for table in self.outputs(w)]
+        """What the widget sends, without what is no result: Cloud Correlations' own input."""
+        no_result = self.cloud if isinstance(w, OWCloudCorrelations) else None
+        return [None if table is no_result else content(table) for table in self.outputs(w)]
 
     def assert_goes_on(self, w):
         """Without a machine, the widget sends nothing; with it, what a new widget with the

@@ -37,6 +37,7 @@ from orangecontrib.cloud.protocol.exports import (
     UploadSession,
 )
 from orangecontrib.cloud.protocol.jobs import (
+    CorrelationsParams,
     HeatMapParams,
     JobInfo,
     JobKind,
@@ -184,6 +185,7 @@ EXAMPLES: list[BaseModel] = [
     OverlapsResult(counts=[0, 3, 0, 5], rows=[8, 6]),
     ProjectParams(method="freeviz", columns=[0, 2], target=3, start=PROJECTION, gravity=0.5),
     PCAParams(components=30, normalize=False),
+    CorrelationsParams(method="spearman", impute=False, feature=-1),
     ProjectResult(projection=PROJECTION, iteration=7, ten_before=[[1, 0], [0, 1]]),
     StatsRequest(kind=StatsKind.HISTOGRAM2D, columns=[0, 2], projection=PROJECTION, mean_of=3),
     REGION,

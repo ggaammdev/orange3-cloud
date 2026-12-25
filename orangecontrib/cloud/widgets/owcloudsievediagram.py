@@ -34,6 +34,7 @@ from orangecontrib.cloud.widgets.cells import (
     draw_labels,
     text_size,
 )
+from orangecontrib.cloud.widgets.viewer import TwoInputFeatures
 from orangecontrib.cloud.widgets.vizrank import JobRanking
 
 __all__ = ["CloudSieveRank", "OWCloudSieveDiagram", "cochran_problem", "sieve_lines"]
@@ -87,7 +88,7 @@ def cochran_problem(expected: np.ndarray) -> str | None:
     return None
 
 
-class OWCloudSieveDiagram(OWCloudCellViewer, VizRankMixin(CloudSieveRank)):
+class OWCloudSieveDiagram(TwoInputFeatures, OWCloudCellViewer, VizRankMixin(CloudSieveRank)):
     """Observed and expected numbers of rows for the pairs of values of two columns."""
 
     name = "Cloud Sieve Diagram"
@@ -111,7 +112,6 @@ class OWCloudSieveDiagram(OWCloudCellViewer, VizRankMixin(CloudSieveRank)):
 
     def __init__(self):
         super().__init__()
-        self.input_features: AttributeList | None = None
         #: The numbers of the drawn plot: ``attr_y``'s values by ``attr_x``'s.
         self.chi: ChiSquare | None = None
         self.attr_box = gui.hBox(self.mainArea)
@@ -167,29 +167,12 @@ class OWCloudSieveDiagram(OWCloudCellViewer, VizRankMixin(CloudSieveRank)):
     def set_input_features(self, features: AttributeList | None) -> None:
         """Receive the Features input: the first two of them are shown."""
         self.input_features = features
-        self.attr_box.setEnabled(True)
         self.refresh()
-
-    def _use_input_features(self) -> None:
-        """Show the columns from the Features input, if it has any of the table's."""
-        self.Warning.no_input_features.clear()
-        self.attr_box.setEnabled(True)
-        if self.data is None or not self.input_features:
-            return
-        known = self._column_models["attr_x"]
-        columns = [var for var in self.input_features if var in known]
-        if not columns:
-            self.Warning.no_input_features()
-            return
-        self.attr_box.setEnabled(False)
-        shown = (columns * 2)[:2]
-        if shown != [self.attr_x, self.attr_y]:
-            self.attr_x, self.attr_y = shown
-            self.selection = ()
 
     def refresh(self) -> None:
         """Have the rows with each pair of values counted."""
-        self._use_input_features()
+        if self.use_input_features():
+            self.selection = ()
         if self.data is not None and self.attr_x is not None:
             self.fetch_counts([self.attr_x, self.attr_y])
 

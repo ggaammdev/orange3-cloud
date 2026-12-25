@@ -14,6 +14,7 @@ from orangecontrib.cloud.protocol.projections import Projection
 from orangecontrib.cloud.protocol.tables import TableInfo
 
 __all__ = [
+    "CorrelationsParams",
     "HeatMapParams",
     "JobInfo",
     "JobKind",
@@ -68,6 +69,7 @@ class JobKind(str, Enum):
     HEAT_MAP = "heat_map"  #: what Orange's Heat Map draws: rows or their clusters, and trees
     PROJECT = "project"  #: a projection into a plane: LDA, PCA, Radviz or FreeViz
     PCA = "pca"  #: the principal components of all features
+    CORRELATIONS = "correlations"  #: the correlations between numeric columns
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -231,6 +233,21 @@ class PCAParams(BaseModel):
     components: int = Field(default=100, ge=1)
     #: Divide each column by its standard deviation, but for times.
     normalize: bool = True
+
+
+class CorrelationsParams(BaseModel):
+    """The ``params`` of a ``correlations`` job, whose result is the object
+    ``correlations``, a :class:`~.correlations.Correlations`."""
+
+    method: Literal["pearson", "spearman"] = "pearson"
+    #: A missing value counts as the column's mean. Else a pair of columns is compared on
+    #: the rows that have values in both.
+    impute: bool = True
+    #: Only the pairs with this column, as an index into the table's domain.
+    feature: int | None = None
+    #: At most this many pairs, the strongest ones. A million, all of 1,414 columns, are
+    #: 32 MB to send, and the widget lists them in 0.1 s.
+    limit: int = Field(default=1_000_000, ge=1)
 
 
 class OverlapsParams(BaseModel):
