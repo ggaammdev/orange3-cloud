@@ -45,6 +45,7 @@ The changes in each release of orange3-cloud.
 - **Cloud Distributions**, **Cloud Box Plot** and **Cloud Scatter Plot** choose columns again for a table that follows one without suitable columns, where they stayed empty.
 - **Cloud Scatter Plot** draws the cells of a density gray if none of their rows has a value in the color column, not in the color of its first value. For a color column with more than 1,000 values it says what to do instead, where Orange stood still for seconds to minutes.
 - The options at the left of a Cloud widget are no longer cut off when the text in the Cloud box gets longer.
+- The status bar of a widget, also of Orange's own, shows how many rows a cloud table has, where it showed "1": "?" while the number isn't known, as after a filter. The details say that the table is in the cloud and describe its columns, without a preview of an empty row.
 - Cloud Rank works on tables with sparse data.
 - The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.
 - The machine's memory no longer fills up with the tables that it makes for the steps and selections of a workflow. When work needs their memory, those unused longest go, and are made again when a widget needs them. Before, they stayed until the machine stopped, and the machine then refused new steps with "Choose a larger machine size".

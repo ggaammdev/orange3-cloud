@@ -18,7 +18,7 @@ def test_import():
 def test_init_files_hold_only_a_docstring():
     """A package's ``__init__.py`` holds only its docstring; the code lives in
     modules. The exception is ``widgets/__init__.py``, which holds the
-    category metadata that Orange reads."""
+    category metadata that Orange reads and registers the summary of cloud tables."""
     package = Path(orangecontrib.cloud.__file__).parent
     allowed = {package / "widgets" / "__init__.py"}
     more = []

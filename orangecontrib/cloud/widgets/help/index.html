@@ -19,7 +19,7 @@
 <p><img src="images/cloud-settings-gcp.png" alt="The Cloud settings dialog with Google Cloud chosen"></p>
 <p>Connection settings are kept in Orange's settings, never in workflows. The setup guides describe how to set up <a href="https://github.com/ggaammdev/orange3-cloud/blob/main/docs/setup-gcp.md">Google Cloud</a>, <a href="https://github.com/ggaammdev/orange3-cloud/blob/main/docs/setup-aws.md">AWS</a> and <a href="https://github.com/ggaammdev/orange3-cloud/blob/main/docs/setup-azure.md">Azure</a>.</p>
 <h2>Cloud tables and Orange's own widgets</h2>
-<p>Cloud File's output is a cloud table: Orange sees its columns and one placeholder row in which every value is missing, and the rows stay on the machine.</p>
+<p>Cloud File's output is a cloud table: Orange sees its columns and one placeholder row in which every value is missing, and the rows stay on the machine. The status bar at the bottom of each widget shows how many rows the table has, or "?" while the number isn't known, as after Select Rows.</p>
 <ul>
 <li>Orange's widgets that <b>change data</b>, such as Select Columns, Select Rows, Feature Constructor and Continuize, record their steps, and the machine replays them on all rows.</li>
 <li>Steps that <b>learn from the data</b> (normalizing, PCA, ...) go through <a href="cloud-preprocess.html">Cloud Preprocess</a>, and missing values are filled in with <a href="cloud-impute.html">Cloud Impute</a>, instead of Orange's Preprocess and Impute.</li>

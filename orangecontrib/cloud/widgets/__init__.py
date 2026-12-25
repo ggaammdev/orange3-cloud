@@ -2,6 +2,10 @@
 
 import os
 
+# Registers what the status bar says about a cloud table, also in Orange's own widgets
+# when no Cloud widget is used.
+from orangecontrib.cloud.widgets import summaries  # noqa: F401
+
 NAME = "Cloud"
 
 DESCRIPTION = "Run heavy computation on a machine in your own cloud account."

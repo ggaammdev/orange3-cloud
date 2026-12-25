@@ -202,12 +202,17 @@ class CloudRef:
         return segments
 
     @property
+    def size_text(self) -> str:
+        """E.g. "1,000,000 rows"; empty while the number isn't known."""
+        if self.n_rows is None:
+            return ""
+        return "1 row" if self.n_rows == 1 else f"{self.n_rows:,} rows"
+
+    @property
     def display_name(self) -> str:
         """E.g. "data (1,000,000 rows, in the cloud)"."""
-        if self.n_rows is None:
-            return f"{self.name} ({_IN_THE_CLOUD}"
-        rows = "1 row" if self.n_rows == 1 else f"{self.n_rows:,} rows"
-        return f"{self.name} ({rows}, {_IN_THE_CLOUD}"
+        size = f"{self.size_text}, " if self.size_text else ""
+        return f"{self.name} ({size}{_IN_THE_CLOUD}"
 
 
 def _all_rows(row_indices: Any) -> bool:
