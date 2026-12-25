@@ -35,5 +35,6 @@
 <p>The machine finds the placements on all rows with Orange's own code, so they are Orange's, but for the direction of an axis. The names of the coordinates say which one they are from: <i>C-x</i> and <i>C-y</i>, <i>LD-x</i> and <i>LD-y</i>, or <i>PC1</i> and <i>PC2</i>. Orange's rules for missing values hold: LDA and PCA put the column's average there, and with Circular Placement a row without a value in a chosen column has no place.</p>
 <h2>Suggest Features</h2>
 <p>For a categorical color, the score says how many of the nearest rows in the plot have the same color; for a numeric one, how well they predict it. It needs a color column and at least three other numeric columns. The scores are Orange's, and every score is computed from all rows, also of a big table. So on a million rows, a combination takes the machine some seconds, and before the first one it needs some more to put the columns in order. The list grows while the machine works, and you can pause it. Combinations of the most relevant columns come first, so the best ones are usually among the first.</p>
+<p>Some combinations can't be scored, for example with Linear Discriminant Analysis if a column is constant. The others are scored all the same. When the ranking is paused or done, a line below the list says how many have no score, and why.</p>
 </body>
 </html>

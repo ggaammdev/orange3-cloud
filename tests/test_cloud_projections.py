@@ -27,6 +27,7 @@ from Orange.widgets.visualize.owlinearprojection import OWLinearProjection, Plac
 from Orange.widgets.visualize.owradviz import OWRadviz
 from Orange.widgets.visualize.utils.vizrank import RunState
 from pyqtgraph import ImageItem
+from sklearn.neighbors._base import KNeighborsMixin
 from step_widgets import StepWidgetTest
 from test_selections import pressing
 
@@ -35,7 +36,7 @@ from orangecontrib.cloud.protocol.jobs import ProjectParams
 from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.projections import Projection, circular_anchors
 from orangecontrib.cloud.protocol.recipes.projected import ProjectedColumns
-from orangecontrib.cloud.server.ops import pair_forces, project
+from orangecontrib.cloud.server.ops import pair_forces, plot_scores, project, projection_scores
 from orangecontrib.cloud.server.worker import (
     JobCancelled,
     JobContext,
@@ -540,8 +541,23 @@ class TestRankings(ProjectionsTest):
             w, orange = self.pair(
                 OWCloudLinearProjection, OWLinearProjection, placement=placement, **settings
             )
-            if placement != Placement.LDA:  # which fails with the constant column
+            if placement != Placement.LDA:
                 self.assert_same_ranking(w, orange)
+                continue
+            # LDA fails with the constant column, and Orange's ranking stops there. The others
+            # have Orange's scores, and the dialog says why some have none.
+            got, dialog, n_failed = self.rank(w), orange.vizrank_dialog, 0
+            for state in dialog.state_generator():
+                names = tuple(dialog.attr_order[i].name for i in state)
+                try:
+                    expected = dialog.compute_score(state)
+                except np.linalg.LinAlgError:
+                    n_failed += 1
+                else:
+                    np.testing.assert_allclose(got.pop(names), expected, rtol=1e-9)
+            assert not got and w.vizrank_dialog.n_skipped == n_failed > 3
+            message = w.vizrank_dialog.message.text()
+            assert message.startswith(f"Not scored: {n_failed} (LDA fails")
         w.vizrankSelectionChanged.emit([self.cloud.domain[name] for name in "abc"])
         self.wait(w)
         assert [v.name for v in w.result.variables] == ["a", "b", "c"]
@@ -553,6 +569,55 @@ class TestRankings(ProjectionsTest):
         )
         w, orange = self.pair(OWCloudRadviz, OWRadviz, self.upload(local), local, n_attrs_vizrank=4)
         self.assert_same_ranking(w, orange)
+
+    def test_many_rows_at_one_place(self):
+        """Which of the rows at a place are neighbours decides the score. Of many rows, they are
+        looked for once for each place, not for each row, and are the ones that Orange finds."""
+        rng = np.random.default_rng(4)
+        X = rng.integers(0, 3, (400, 4)).astype(float)
+        X[(X == 0).sum(axis=1) > 2, :2] = 1  # Orange's Radviz leaves rows of zeros to chance
+        X[rng.random(X.shape) < 0.03] = np.nan
+        asked, look = [], KNeighborsMixin.kneighbors
+
+        def kneighbors(self, X=None, *args, **kwargs):
+            asked.append(self.n_samples_fit_ if X is None else len(X))
+            return look(self, X, *args, **kwargs)
+
+        params = {"color": 4, "least": 3, "most": 3, "seconds": 60}
+        for var in (DiscreteVariable("y", values=("p", "q", "r")), ContinuousVariable("y")):
+            y = rng.integers(0, 3, 400) + (0 if var.is_discrete else rng.normal(size=400))
+            data = Table.from_numpy(Domain([ContinuousVariable(c) for c in "abcd"], var), X, y)
+            for plot, cls in (("linear_projection", OWLinearProjection), ("radviz", OWRadviz)):
+                orange = self.create_widget(cls, stored_settings={"n_attrs_vizrank": 3})
+                self.send_signal(orange.Inputs.data, data, widget=orange)
+                dialog = orange.vizrank_dialog
+                expected = [dialog.compute_score(state) for state in dialog.state_generator()]
+                params["columns"] = [data.domain.index(var) for var in dialog.attr_order]
+                with (
+                    patch.object(projection_scores, "FEW_ROWS", 0),
+                    patch.object(KNeighborsMixin, "kneighbors", kneighbors),
+                ):
+                    got = job(plot_scores.score_plots, data, plot=plot, **params)["scores"]
+                np.testing.assert_allclose(got, expected, rtol=1e-12)
+                assert len(expected) == 4 and max(asked) <= 27
+
+    def test_without_a_score(self):
+        """A combination that can't be scored has a reason, and the others have scores."""
+        rng = np.random.default_rng(0)
+        X, y = rng.normal(size=(60, 4)), np.arange(60) % 3
+        X[y == 2, 3] = np.nan  # two classes are left where the fourth column has values
+        pairs = np.arange(60) // 2
+        columns = [ContinuousVariable(name) for name in "abcd"]
+        params = {"columns": [0, 1, 2, 3], "color": 4, "least": 3, "most": 3, "seconds": 60}
+        for plot, classes, failed, reason in (
+            ("linear_projection", y, [False, True, True, True], projection_scores.FEW_CLASSES),
+            ("radviz", pairs, [True] * 4, projection_scores.SMALL_CLASSES),
+        ):
+            var = DiscreteVariable("y", values=[str(i) for i in range(classes.max() + 1)])
+            data = Table.from_numpy(Domain(columns, var), X, classes)
+            result = job(plot_scores.score_plots, data, plot=plot, placement="lda", **params)
+            assert [score is None for score in result["scores"]] == failed
+            assert result["failed"] == {reason: sum(failed)}
 
 
 if __name__ == "__main__":

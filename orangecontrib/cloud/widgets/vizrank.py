@@ -29,6 +29,7 @@ from __future__ import annotations
 import logging
 import math
 from bisect import bisect_left
+from collections import Counter
 from collections.abc import Iterator
 from functools import partial
 from itertools import islice
@@ -64,7 +65,7 @@ class JobRanking:
     """Makes one of Orange's ranking dialogs (``VizRankDialogAttrs``) score on the machine:
     a mixin, before Orange's class (see the module's documentation)."""
 
-    #: Which combinations have no score, for the user.
+    #: Which combinations usually have no score, for the user.
     SKIPPED = "{:,} combinations have too many values to be drawn."
 
     def __init__(self, parent: Any, *args: Any, **kwargs: Any):
@@ -75,6 +76,8 @@ class JobRanking:
         self._columns: list[int] | None = None
         #: How many combinations have no score.
         self.n_skipped = 0
+        #: Why some of them have none for another reason than :attr:`SKIPPED`, and how many.
+        self.failed: Counter[str] = Counter()
         self.message = QLabel()
         self.message.setWordWrap(True)
         self.layout().addWidget(self.message)
@@ -99,11 +102,19 @@ class JobRanking:
         self.message.setText(text)
         self.message.setVisible(bool(text))
 
+    def _left_out(self) -> list[str]:
+        """What the ranking doesn't have, and why, as sentences."""
+        skipped = self.n_skipped - self.failed.total()
+        left_out = [self.SKIPPED.format(skipped)] if skipped else []
+        for reason, n in self.failed.items():
+            left_out.append(f"Not scored: {n:,} ({reason.rstrip('.')}).")
+        return left_out
+
     # ------------------------------------------------------------------
     # Running
 
     def prepare_run(self) -> None:
-        self.n_skipped = 0
+        self.n_skipped, self.failed = 0, Counter()
         super().prepare_run()
 
     def start_computation(self) -> None:
@@ -122,7 +133,7 @@ class JobRanking:
     def pause_computation(self, new_state: int = RunState.Paused) -> None:
         """Stop scoring; the combinations of the cancelled job come first later."""
         if self.run_state.state == RunState.Running:
-            self._show("")
+            self._show(" ".join(self._left_out()))
         super().pause_computation(new_state)
 
     def shutdown(self) -> None:
@@ -144,7 +155,7 @@ class JobRanking:
         task = CloudTask(self._client, state, self._handle and self._handle.machine_id)
         combinations = islice(self.state_generator(), completed, None)
         columns, n_skipped, seconds = self._columns, self.n_skipped, FIRST_SECONDS
-        scores = list(scores)
+        scores, failed = list(scores), self.failed
         while True:
             with self._client.giving_up_when(task.is_cancelled):
                 job = partial(self._score_some, columns=columns, first=completed, seconds=seconds)
@@ -153,9 +164,10 @@ class JobRanking:
             queue = _ranked(values["scores"], combinations, scores)
             completed += len(values["scores"])
             n_skipped += values["scores"].count(None)
+            failed = failed + Counter(values["failed"])
             result = Result(
                 queue=queue, scores=list(scores), completed_states=completed,
-                columns=columns, n_skipped=n_skipped, jobs=task.job_results,
+                columns=columns, n_skipped=n_skipped, failed=failed, jobs=task.job_results,
             )  # fmt: skip
             task.job_results = []
             if completed >= values["total"] or not values["scores"]:
@@ -195,7 +207,7 @@ class JobRanking:
     def on_partial_result(self, result: Result) -> None:
         """Add a job's scores to the ranking."""
         self.parent().session.record_jobs(self._handle, result.jobs)
-        self.n_skipped = result.n_skipped
+        self.n_skipped, self.failed = result.n_skipped, result.failed
         if result.columns != self._columns:
             self._columns = result.columns
             self._attr_order = [self.table.domain[index] for index in result.columns]
@@ -211,9 +223,7 @@ class JobRanking:
         """Add the last job's scores, and say which combinations aren't listed."""
         self.on_partial_result(result)
         super().on_done(result)
-        left_out = []
-        if self.n_skipped:
-            left_out.append(self.SKIPPED.format(self.n_skipped))
+        left_out = self._left_out()
         if result.completed_states - self.n_skipped > MAX_LISTED:
             left_out.append(f"The list has the best {MAX_LISTED:,} combinations.")
         self._show(" ".join(left_out))

@@ -11,13 +11,19 @@ The neighbours are looked for among all rows, with scikit-learn as in Orange, bu
 threads. A combination counts the rows that have a value in all its columns and the colour;
 its score is multiplied by their share, as in Orange. ``None``: there are fewer than
 :data:`NEIGHBORS`.
+
+**Many rows at one place.** Columns with few different values put many rows at the same
+place, all of them equally near, and which ones scikit-learn picks decides the score. It
+looks at all of them for each row, which takes the square of their number: minutes for a
+million rows at eight places. But what it finds follows only from a row's place, so here it
+looks once for each place (:func:`_places`): the same neighbours in seconds.
 """
 
 from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from itertools import combinations, islice, permutations
 from typing import Any
 
@@ -27,6 +33,7 @@ from orangecontrib.cloud.protocol.jobs import PlotScoresParams
 from orangecontrib.cloud.protocol.projections import circular_anchors
 from orangecontrib.cloud.server.ops.combinations import (
     RELIEF_BYTES,
+    NotScored,
     PlotScores,
     order_by_relevance,
 )
@@ -41,6 +48,14 @@ __all__ = ["LinearProjectionScores", "RadvizScores"]
 NEIGHBORS = 10
 #: Bytes per row for a combination, and besides for each of its columns.
 SCORING_BYTES, COLUMN_BYTES = 450, 60
+#: Up to this many rows, one thread looks for the neighbours of each: that is quick enough.
+FEW_ROWS = 10_000
+#: How many places or rows are worked on before the job looks whether it was cancelled.
+AT_ONCE = 100_000
+
+FEW_CLASSES = "LDA needs three classes in the rows with values in all columns"
+FAILED = "LDA fails, for example if a column is constant or follows from the others"
+SMALL_CLASSES = "a class needs at least three rows with values in all columns"
 
 
 def _orders(n: int) -> int:
@@ -51,7 +66,24 @@ def _orders(n: int) -> int:
 def _threads(points: np.ndarray) -> int:
     """How many threads look for neighbours: starting several takes longer than looking for
     those of a few points."""
-    return worker_threads() if len(points) > 10_000 else 1
+    return worker_threads() if len(points) > FEW_ROWS else 1
+
+
+def _places(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The different ``points``, and which of them each one is."""
+    places, numbers = np.unique(points[:, 0] + 1j * points[:, 1], return_inverse=True)
+    return np.column_stack([places.real, places.imag]), numbers
+
+
+def _for_places(
+    find: Callable[[np.ndarray], np.ndarray], places: np.ndarray, check: Callable[[], None]
+) -> np.ndarray:
+    """``find(places)``, with a ``check`` every moment."""
+    found = []
+    for start in range(0, len(places), AT_ONCE):
+        check()
+        found.append(find(places[start : start + AT_ONCE]))
+    return np.concatenate(found)
 
 
 class ProjectionScores(PlotScores):
@@ -61,6 +93,7 @@ class ProjectionScores(PlotScores):
         if params.color is None or params.least < 3:
             raise StatsError("Projections of at least three columns are scored by a color.")
         super().__init__(ctx, table, params)
+        self.check = ctx.check_cancelled
         self.color = self.read(params.color)
         if params.sort:
             self.report(ctx, 0, "Ordering the columns by relevance")
@@ -128,7 +161,13 @@ class ProjectionScores(PlotScores):
         data, color = self._rows(tuple(self.order[i] for i in combination))
         if len(data) < NEIGHBORS:
             return None
-        score = self.score_points(self.points(data), color, data.domain.class_var.is_discrete)
+        discrete = data.domain.class_var.is_discrete
+        try:
+            score = self.score_points(self.points(data), color, discrete)
+        except np.linalg.LinAlgError as exc:
+            raise NotScored(FAILED) from exc
+        except ValueError as exc:  # scikit-learn's, for example of numbers that are too large
+            raise NotScored(str(exc).partition("\n")[0]) from exc
         return float(score) * len(data) / len(self.table)
 
     def points(self, data: Any) -> np.ndarray:
@@ -153,6 +192,8 @@ class LinearProjectionScores(ProjectionScores):
         # equally far.
         if self.params.placement == "circular":
             return data.X @ np.asfortranarray(circular_anchors(data.X.shape[1]))
+        if self.params.placement == "lda" and len(np.unique(data.Y)) < 3:
+            raise NotScored(FEW_CLASSES)
         return projector(self.params.placement)(data)(data).X
 
     def score_points(self, points: np.ndarray, color: np.ndarray, discrete: bool) -> float:
@@ -161,10 +202,36 @@ class LinearProjectionScores(ProjectionScores):
 
         n = min(NEIGHBORS, len(points) - 1)
         nearest = NearestNeighbors(n_neighbors=n, n_jobs=_threads(points)).fit(points)
-        colors = color[nearest.kneighbors(return_distance=False)]
-        if discrete:
-            return -np.count_nonzero(colors == color[:, None]) / n
-        return -r2_score(color, np.mean(colors, axis=1))
+        same, means = 0, []
+        for rows, neighbors in self._neighbors(nearest, points, n):
+            colors = color[neighbors]
+            if discrete:
+                same += np.count_nonzero(colors == color[rows, None])
+            else:
+                means.append(np.mean(colors, axis=1))
+        return -same / n if discrete else -r2_score(color, np.concatenate(means))
+
+    def _neighbors(
+        self, nearest: Any, points: np.ndarray, n: int
+    ) -> Iterator[tuple[slice, np.ndarray]]:
+        """The ``n`` nearest neighbours of each of the ``points``, some rows at a time: those
+        of ``nearest.kneighbors()``, which looks for one more, because a row finds itself."""
+        if len(points) <= FEW_ROWS:
+            yield slice(None), nearest.kneighbors(return_distance=False)
+            return
+        places, numbers = _places(points)
+        found = _for_places(
+            lambda some: nearest.kneighbors(some, n + 1, return_distance=False), places, self.check
+        )
+        for start in range(0, len(points), AT_ONCE):
+            self.check()
+            rows = slice(start, start + AT_ONCE)
+            neighbors = found[numbers[rows]]
+            others = neighbors != np.arange(start, start + len(neighbors))[:, None]
+            # As scikit-learn: without the first one, if so many are at the row's place that
+            # it isn't among them itself.
+            others[:, 0] &= ~others.all(axis=1)
+            yield rows, neighbors[others].reshape(-1, n)
 
 
 class RadvizScores(ProjectionScores):
@@ -176,11 +243,28 @@ class RadvizScores(ProjectionScores):
         return fitted(data, "radviz").coordinates(columns, len(data))
 
     def score_points(self, points: np.ndarray, color: np.ndarray, discrete: bool) -> float:
-        from sklearn.model_selection import cross_val_score
+        from sklearn.metrics import accuracy_score, r2_score
+        from sklearn.model_selection import check_cv
         from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 
+        if discrete and np.unique(color, return_counts=True)[1].max() < 3:
+            raise NotScored(SMALL_CLASSES)
         kind = KNeighborsClassifier if discrete else KNeighborsRegressor
         neighbors = kind(n_neighbors=3, n_jobs=_threads(points))
+        measure, scores = accuracy_score if discrete else r2_score, []
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)  # classes of few rows
-            return -cross_val_score(neighbors, points, color, cv=3).mean()
+            # scikit-learn's cross_val_score, which can't be cancelled.
+            for rows, others in check_cv(3, color, classifier=discrete).split(points, color):
+                self.check()
+                neighbors.fit(points[rows], color[rows])
+                predicted = self._predict(neighbors, points[others])
+                scores.append(measure(color[others], predicted))
+        return -np.mean(scores)
+
+    def _predict(self, neighbors: Any, points: np.ndarray) -> np.ndarray:
+        """``neighbors.predict(points)``."""
+        if len(points) <= FEW_ROWS:
+            return neighbors.predict(points)
+        places, numbers = _places(points)
+        return _for_places(neighbors.predict, places, self.check)[numbers]

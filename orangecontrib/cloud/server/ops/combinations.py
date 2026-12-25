@@ -21,10 +21,14 @@ from typing import Any
 from orangecontrib.cloud.protocol.jobs import PlotScoresParams
 from orangecontrib.cloud.server.worker import JobContext
 
-__all__ = ["RELIEF_BYTES", "PlotScores", "order_by_relevance"]
+__all__ = ["RELIEF_BYTES", "NotScored", "PlotScores", "order_by_relevance"]
 
 #: Bytes per value while ReliefF orders the columns (measured: 34 to 35).
 RELIEF_BYTES = 40
+
+
+class NotScored(Exception):
+    """A combination can't be scored. The message says why, to the user."""
 
 
 class PlotScores(ABC):
@@ -67,7 +71,8 @@ class PlotScores(ABC):
 
     @abstractmethod
     def score(self, combination: tuple[int, ...]) -> float | None:
-        """The score of a combination of columns; ``None``: it can't be drawn or scored."""
+        """The score of a combination of columns; ``None``: it can't be drawn, or has too few
+        rows. Raises :class:`NotScored` if it has no score for another reason."""
 
 
 #: Held while ReliefF runs, and the last orders that it gave.

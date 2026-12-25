@@ -15,7 +15,8 @@ constant column, has :data:`NO_TEST`. Those of large tables are often too small 
 (0 in Orange). Such a score is the p-value's logarithm to base 10, which is negative, so that
 it comes before the others and tells these combinations apart. ``None``: the combination
 isn't scored, because the plot would have more cells than ``max_cells``, or there are too
-few rows for a projection's score.
+few rows for a projection's score. Or it can't be scored for another reason
+(:class:`~.combinations.NotScored`): then the result says why, and the others are scored.
 
 **Memory** for the counts. Each column takes one or two bytes per row (more for one with hundreds of
 values), and the counting some 50 bytes per row, whatever the number of columns. The
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import Counter
 from collections.abc import Iterator
 from itertools import combinations, islice
 from typing import Any
@@ -45,6 +47,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind, PlotScoresParams
 from orangecontrib.cloud.protocol.tables import CONTINGENCY_BINS
 from orangecontrib.cloud.server.ops.combinations import (
     RELIEF_BYTES,
+    NotScored,
     PlotScores,
     order_by_relevance,
 )
@@ -309,8 +312,9 @@ def _check_memory(ctx: JobContext, table: Any, params: PlotScoresParams) -> None
 def score_plots(ctx: JobContext) -> dict[str, Any]:
     """Score combinations of the columns of ``inputs["data"]`` (see the module's
     documentation), with :class:`PlotScoresParams`. The result has the ``scores``, how
-    many combinations there are (``total``), and the ``columns`` in the order that the
-    combinations follow."""
+    many combinations there are (``total``), the ``columns`` in the order that the
+    combinations follow, and in ``failed`` why combinations without a score have none, and
+    how many."""
     table = ctx.table("data")
     try:
         params = PlotScoresParams.model_validate(ctx.params)
@@ -320,6 +324,7 @@ def score_plots(ctx: JobContext) -> dict[str, Any]:
         raise OperationError(ErrorCode.BAD_REQUEST, str(exc)) from exc
     end = time.monotonic() + max(params.seconds, READING_SHARE * plots.reading_seconds)
     scores: list[float | None] = []
+    failed: Counter[str] = Counter()
     reported = 0.0
     for combination in islice(plots.combinations(), params.first, params.first + params.limit):
         ctx.check_cancelled()
@@ -329,5 +334,14 @@ def score_plots(ctx: JobContext) -> dict[str, Any]:
         if now - reported >= PROGRESS_SECONDS:
             reported, done = now, params.first + len(scores)
             plots.report(ctx, done, f"Scored {done:,} of {plots.total:,} combinations")
-        scores.append(plots.score(combination))
-    return {"scores": scores, "total": plots.total, "columns": plots.order}
+        try:
+            scores.append(plots.score(combination))
+        except NotScored as exc:
+            scores.append(None)
+            failed[str(exc)] += 1
+    return {
+        "scores": scores,
+        "total": plots.total,
+        "columns": plots.order,
+        "failed": dict(failed),
+    }
