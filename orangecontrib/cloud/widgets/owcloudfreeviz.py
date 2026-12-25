@@ -97,12 +97,10 @@ class OWCloudFreeViz(OWCloudProjectionWidget):
         self._state: ProjectResult | None = None
         #: Whether the task that runs is the optimization.
         self._optimizing = False
+        #: Whether it hasn't answered yet for choices that the user made meanwhile.
+        self._choices_wait = False
         super().__init__()
-        gui_box, graph = self.effects_box, self.graph
-        self.gui.add_control(
-            gui_box, gui.hSlider, "Hide radius:", master=graph, value="hide_radius",
-            minValue=0, maxValue=100, step=10, createLabel=False, callback=graph.update_radius,
-        )  # fmt: skip
+        self.add_radius_slider()
         self._show_state()
 
     def add_feature_controls(self) -> None:
@@ -203,6 +201,7 @@ class OWCloudFreeViz(OWCloudProjectionWidget):
     def ask(self, projection: Projection | None) -> None:
         """While the machine optimizes, it goes on with the new choices."""
         if self.is_optimizing and projection is not None:
+            self._choices_wait = True
             self._optimize()
         else:
             super().ask(projection)
@@ -212,6 +211,8 @@ class OWCloudFreeViz(OWCloudProjectionWidget):
             self.cancel()
             if self._outdated:  # no job has begun with the new initialization
                 self.refresh()
+            elif self._choices_wait:  # nor with a new colour or the like
+                self.ask(self.projection)
             else:
                 self.up_to_date = True  # with the last job's anchors
                 self.commit.deferred()
@@ -258,6 +259,7 @@ class OWCloudFreeViz(OWCloudProjectionWidget):
         self.show_result(result)
 
     def show_result(self, result: ProjectionResult) -> None:
+        self._choices_wait = False
         if result.more is not None:
             self._state = result.more
             self.Information.far_groups(shown=not result.more.every_pair)

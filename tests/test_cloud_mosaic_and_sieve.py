@@ -395,6 +395,18 @@ class TestMosaicDisplay(CellsTest):
     __test__ = True
     cloud_class, orange_class = OWCloudMosaicDisplay, OWMosaicDisplay
 
+    def test_color_without_values(self):
+        """A target that no row has a value of yet, as in new data to predict."""
+        with self.local.unlocked():
+            self.local.Y[:] = np.nan
+        w = self.create_widget(OWCloudMosaicDisplay)
+        w.resize(1100, 700)
+        w.show()
+        self.send_signal(w.Inputs.data, self.upload(self.local), widget=w)
+        self.wait(w)
+        assert w.variable_color.name == "y" and self.outputs(w)[1].ref.n_rows == len(self.local)
+        assert "0 / 0.0%" in next(iter(w.cells.values())).toolTip()
+
     def shown(self, w):
         return [var and var.name for var in (getattr(w, name) for name in VARIABLES)]
 

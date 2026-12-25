@@ -352,7 +352,7 @@ class OWCloudMosaicDisplay(OWCloudCellViewer, VizRankMixin(CloudMosaicRank)):
         n_rows, n_all = sum(rows[:-1]), int(self._all_rows.sum())
         texts = [f"Instances: {n_rows + missing:,}<br>"]
         for i, n, total in zip(order, rows, self._all_rows.tolist(), strict=False):
-            share = total / n_all
+            share = total / max(1, n_all)
             texts.append(
                 f"<b>{to_html(self.color.values[i])}</b>: {n:,} / {100 * n / max(1, n_rows):.1f}% "
                 f"(Expected {share * n_rows:,.1f} / {100 * share:.1f}%)"

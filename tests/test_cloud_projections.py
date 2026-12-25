@@ -272,6 +272,21 @@ class TestLinearProjection(ProjectionsTest):
         self.process_events(lambda: graph.density_img is not None)
         np.testing.assert_array_equal(graph.density_img.image, image)
 
+    def test_many_colors(self):
+        """More categories than a density can have are fine for points, as in Orange."""
+        with patch.object(projections, "MAX_GROUPS", 3):
+            w, orange = self.pair(OWCloudLinearProjection, OWLinearProjection)
+            self.choose(w, orange, ["a", "c"], Placement.Circular)
+            self.assert_same_plot(w, orange)
+            with patch.object(projections, "MAX_POINTS", 0):
+                w, outputs = self.run_widget(OWCloudLinearProjection, self.cloud)
+                assert w.Error.too_many_groups.is_shown() and w.result is None
+                assert outputs[0] is None and w.task is None
+                w.attr_color = w.data.domain["two"]
+                w.colors_changed()
+                self.wait(w)
+                assert not w.Error.active and w.density is not None
+
     def test_unsuitable_target(self):
         """LDA needs three classes: as in Orange, it isn't offered, and a workflow with it
         shows the circular placement."""
@@ -424,6 +439,18 @@ class TestFreeViz(ProjectionsTest):
         w.run_button.click()
         self.wait(w)
         assert np.array_equal(w.projection.anchors, FreeViz.init_random(6, 2)) and w._state is None
+
+    def test_stop_with_another_color(self):
+        """Stop before the optimization has answered for a new colour: it is counted then."""
+        with patch.object(projections, "MAX_POINTS", 0):
+            w, _ = self.run_widget(OWCloudFreeViz, self.cloud)
+            w.run_button.click()
+            w.attr_color = w.data.domain["two"]
+            w.colors_changed()
+            w.run_button.click()
+            assert not w.is_optimizing and not w.up_to_date
+            self.wait(w)
+            assert len(w.density["group_counts"]) == 2 and w.up_to_date
 
     def test_refused(self):
         """What Orange refuses, with its words; those about all rows come from the machine."""

@@ -377,11 +377,13 @@ def density_image(
 ) -> np.ndarray:
     """An RGBA image of a 2D histogram (x first): the opacity grows with the
     logarithm of the count; with ``group_counts``, a cell has the colour of
-    its most common group."""
+    its most common group, or gray if none of its rows has one."""
     if group_counts is None or not colors:
         return colored_density(counts, np.array(ROWS_COLOR.getRgb()[:3]))
     palette = np.array([c.getRgb()[:3] for c in colors], dtype=np.ubyte)
-    return colored_density(counts, palette[np.argmax(group_counts, axis=0)])
+    rgb = palette[np.argmax(group_counts, axis=0)]
+    rgb[group_counts.sum(axis=0) == 0] = MISSING_COLOR.getRgb()[:3]
+    return colored_density(counts, rgb)
 
 
 def colored_density(counts: np.ndarray, rgb: np.ndarray) -> np.ndarray:

@@ -494,6 +494,8 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_SILHOUETTE}:OWSilhouettePlot._setup_control_models": "98ab41919fcb0295",
         f"{_SILHOUETTE}:OWSilhouettePlot._replot": "5b9eb82f4d44d9d3",
         f"{_SILHOUETTE}:OWSilhouettePlot._update_annotations": "2bf417ce4b6bf9b5",
+        f"{_SILHOUETTE}:OWSilhouettePlot._set_bar_height": "38559e5d51a8db75",
+        f"{_SILHOUETTE}:OWSilhouettePlot._update_avg_silhouette": "ccfb2234548ff4a5",
         f"{_SILHOUETTE}:OWSilhouettePlot.send_report": "8a4a97fac0e392fb",
     },
     "protocol/recipes/venn.py: the rows, the columns and their names": {

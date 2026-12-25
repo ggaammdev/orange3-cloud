@@ -99,6 +99,28 @@ def all_rows(task: CloudTask, table_id: str, n_rows: int) -> Table:
     return pages[0] if len(pages) == 1 else Table.concatenate(pages)
 
 
+class ColumnsContextHandler(DomainContextHandler):
+    """Remembers the chosen columns for tables with the same ones, as Orange does, but only
+    of the choices that had something to offer: else a table without numeric columns, say,
+    would leave its empty choice to the next table that has some."""
+
+    def settings_from_widget(self, widget: OWCloudViewer, *args: Any) -> None:
+        """Take the chosen columns into the open context."""
+        super().settings_from_widget(widget, *args)
+        if widget.current_context is not None:
+            for name in widget.nothing_to_choose():
+                widget.current_context.values.pop(name, None)
+
+    def settings_to_widget(self, widget: OWCloudViewer, *args: Any) -> None:
+        """Choose the open context's columns. One that an earlier version saved may have an
+        empty choice where there must be a column: then the first one stays chosen."""
+        first = {name: getattr(widget, name) for name in widget.columns_needed()}
+        super().settings_to_widget(widget, *args)
+        for name, column in first.items():
+            if getattr(widget, name) is None:
+                setattr(widget, name, column)
+
+
 class OWCloudViewer(OWCloudBaseWidget, openclass=True):
     """Base class of the Cloud viewers (see the module's documentation)."""
 
@@ -111,7 +133,7 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
             "Choose another column, or merge its rare values with Cloud Categories."
         )
 
-    settingsHandler = DomainContextHandler()
+    settingsHandler = ColumnsContextHandler()
 
     def __init__(self):
         super().__init__()
@@ -161,6 +183,24 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         model = DomainModel(placeholder=none, valid_types=DiscreteVariable)
         self.add_column_choice(box, name, model, label, callback)
         self._group_setting = name
+
+    def nothing_to_choose(self) -> list[str]:
+        """The settings for chosen columns for which the table has none. Extend it for
+        choices without :meth:`add_column_choice`."""
+        nothing = (None, DomainModel.Separator)
+        return [
+            name
+            for name, model in self._column_models.items()
+            if all(any(item is none for none in nothing) for item in model)
+        ]
+
+    def columns_needed(self) -> list[str]:
+        """The settings that always have a column if the table has one to choose."""
+        return [
+            name
+            for name, model in self._column_models.items()
+            if len(model) and all(item is not None for item in model)
+        ]
 
     # ------------------------------------------------------------------
     # Input

@@ -42,6 +42,8 @@ The changes in each release of orange3-cloud.
 - The Cloud widgets' message for local data names Cloud Upload.
 - After a short loss of the connection to the machine, the Cloud widgets go on by themselves with what they were doing. Until then they show and send nothing, where some kept the results of earlier settings. What you start with a button waits for you.
 - The progress bar of a Cloud widget no longer goes back when the machine first repeats the steps of a workflow for it.
+- **Cloud Distributions**, **Cloud Box Plot** and **Cloud Scatter Plot** choose columns again for a table that follows one without suitable columns, where they stayed empty.
+- **Cloud Scatter Plot** draws the cells of a density gray if none of their rows has a value in the color column, not in the color of its first value. For a color column with more than 1,000 values it says what to do instead, where Orange stood still for seconds to minutes.
 - The options at the left of a Cloud widget are no longer cut off when the text in the Cloud box gets longer.
 - Cloud Rank works on tables with sparse data.
 - The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.

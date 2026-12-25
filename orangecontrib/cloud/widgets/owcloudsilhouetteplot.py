@@ -276,7 +276,7 @@ class OWCloudSilhouettePlot(OWCloudSelectionViewer):
         super().clear_view()
         saved = self._saved_selection
         self._clear_selection()
-        self.selection = saved
+        self.selection = self._saved_selection = saved
 
     def choose_columns(self, domain: Domain) -> None:
         clusters, texts = self.cluster_model.order[0], self.annotation_model.order[1]
@@ -325,7 +325,7 @@ class OWCloudSilhouettePlot(OWCloudSelectionViewer):
 
     def _show(self, result: SilhouetteResult) -> None:
         """Draw a new result, with the workflow's selection if it is of the same rows."""
-        saved, self._saved_selection = self._saved_selection or self.selection, None
+        saved = self._saved_selection or self.selection
         self._clear_selection()
         self.replot()
         if saved is not None and self.view.plot is not None and saved[0] == result.info.n_rows:
@@ -443,7 +443,7 @@ class OWCloudSilhouettePlot(OWCloudSelectionViewer):
     # Selection
 
     def _clear_selection(self) -> None:
-        self.selection = None
+        self.selection = self._saved_selection = None
         self.selection_label.setText(count_text(0))
 
     def _picked(self) -> None:
@@ -474,7 +474,8 @@ class OWCloudSilhouettePlot(OWCloudSelectionViewer):
         if isinstance(plot, ProfilePlot):
             selected = np.zeros_like(plot.selected)
             for group, start, stop in ranges:
-                selected[group, start:stop] = True
+                if group < len(selected):  # a workflow's may be of other clusters
+                    selected[group, start:stop] = True
             plot.select(selected)
         elif plot is not None:
             rows = np.concatenate([np.arange(0), *(np.arange(*bounds) for bounds in ranges)])

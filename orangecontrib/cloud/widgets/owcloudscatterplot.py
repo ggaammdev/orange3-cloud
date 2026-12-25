@@ -28,6 +28,7 @@ from Orange.widgets.widget import Msg
 from orangecontrib.cloud.protocol.recipes.selection import within
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest
 from orangecontrib.cloud.widgets.plots import (
+    MAX_GROUPS,
     MAX_POINTS,
     SelectionGraph,
     add_to_legend,
@@ -101,6 +102,8 @@ class OWCloudScatterPlot(OWCloudPointsViewer):
 
     def refresh(self) -> None:
         if self.data is None or self.attr_x is None or self.attr_y is None:
+            return
+        if self.refuse_groups(self.attr_color, MAX_GROUPS):
             return
         domain = self.data.domain
         requests = {

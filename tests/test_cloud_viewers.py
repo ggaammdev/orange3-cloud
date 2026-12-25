@@ -5,31 +5,42 @@ Cloud Violin Plot and Cloud Line Plot work on a big table.
 """
 
 import time
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import scipy.stats
+from AnyQt.QtGui import QColor
 from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.widgets.data.owfeaturestatistics import OWFeatureStatistics
 from Orange.widgets.visualize.owboxplot import OWBoxPlot
 from Orange.widgets.visualize.owdistributions import OWDistributions
 from Orange.widgets.visualize.owscatterplot import OWScatterPlot
+from step_widgets import StepWidgetTest, small_table
 from test_derive import CloudTableTest
 
 from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.server.ops.stats.histogram2d import histogram2d_stats
-from orangecontrib.cloud.widgets import owcloudscatterplot
+from orangecontrib.cloud.widgets import owcloudbarplot, owcloudscatterplot
+from orangecontrib.cloud.widgets.owcloudbarplot import OWCloudBarPlot
 from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import (
     OWCloudFeatureStatistics,
     histogram_scene,
 )
+from orangecontrib.cloud.widgets.owcloudfreeviz import OWCloudFreeViz
+from orangecontrib.cloud.widgets.owcloudlinearprojection import OWCloudLinearProjection
 from orangecontrib.cloud.widgets.owcloudlineplot import OWCloudLinePlot
+from orangecontrib.cloud.widgets.owcloudmosaicdisplay import OWCloudMosaicDisplay
+from orangecontrib.cloud.widgets.owcloudradviz import OWCloudRadviz
 from orangecontrib.cloud.widgets.owcloudscatterplot import OWCloudScatterPlot
+from orangecontrib.cloud.widgets.owcloudsievediagram import OWCloudSieveDiagram
+from orangecontrib.cloud.widgets.owcloudsilhouetteplot import OWCloudSilhouettePlot
 from orangecontrib.cloud.widgets.owcloudviolinplot import OWCloudViolinPlot
+from orangecontrib.cloud.widgets.plots import MISSING_COLOR, density_image
 
 
 class ViewerTest(CloudTableTest):
@@ -190,6 +201,84 @@ class TestViewers(ViewerTest):
             self.client.stats(table_id, StatsRequest(kind=StatsKind.BASIC, columns=[99]))
         with pytest.raises(CloudError, match="isn't numeric"):
             self.client.stats(table_id, StatsRequest(kind=StatsKind.QUANTILES, columns=[3]))
+
+
+def test_color_of_cells_without_groups():
+    """Rows that all miss the colour's value are gray, not of its first value."""
+    counts, first = np.array([[2.0, 3.0]]), QColor(255, 0, 0)
+    image = density_image(counts, np.array([[[2.0, 0.0]]]), [first])
+    assert image[0, :, :3].tolist() == [[255, 0, 0], list(MISSING_COLOR.getRgb()[:3])]
+
+
+class TestChosenColumns(StepWidgetTest):
+    """The columns of a viewer's choices, for tables that have none for some of them."""
+
+    __test__ = True
+
+    def choices(self, w):
+        chosen = {name: str(getattr(w, name)) for name in w._column_models}
+        return chosen, str(getattr(w, "selected_vars", None))
+
+    def test_table_after_one_without_columns(self):
+        """Its choices are those of a new widget, also in a workflow that an earlier version
+        saved with an empty choice."""
+        local = small_table(60, infinity=2.0)
+        domain, cloud = local.domain, self.upload(local)
+        texts = [var for var in domain.metas if var.is_string]
+        categories = self.upload(local.transform(Domain([domain["kind"]], domain["y"])))
+        only_texts = self.upload(local.transform(Domain([], None, texts)))
+        need_numbers = (
+            OWCloudBarPlot, OWCloudLinearProjection, OWCloudScatterPlot, OWCloudViolinPlot,
+        )  # fmt: skip
+        others = (
+            OWCloudBoxPlot, OWCloudDistributions, OWCloudFreeViz, OWCloudLinePlot,
+            OWCloudMosaicDisplay, OWCloudRadviz, OWCloudSieveDiagram,
+        )  # fmt: skip
+        cases = [(cls, categories) for cls in need_numbers]
+        cases += [(cls, only_texts) for cls in need_numbers + others]
+        for cls, table in cases:
+            with self.subTest(cls.__name__, columns=str(table.domain)):
+                new, _ = self.run_widget(cls, cloud)
+                w, _ = self.run_widget(cls, table)
+                settings = w.settingsHandler.pack_data(w)
+                self.send_signal(w.Inputs.data, cloud, widget=w)
+                self.wait_until_finished(w, timeout=60000)
+                assert self.choices(w) == self.choices(new)
+                assert self.messages(w) == self.messages(new)
+                nothing = {name: (None, -2) for name in w._column_models}
+                for context in settings["context_settings"]:
+                    context.values = {**nothing, **context.values}
+                old, _ = self.run_widget(cls, cloud, **settings)
+                assert old.result is not None and not old.Error.active
+
+    def test_label_of_the_selection(self):
+        """It says that no rows are selected once the data is gone."""
+        cloud = self.upload(small_table(60, infinity=2.0))
+        for cls in (OWCloudBarPlot, OWCloudLinePlot, OWCloudScatterPlot, OWCloudSilhouettePlot):
+            w, _ = self.run_widget(cls, cloud)
+            nothing = w.selection_label.text()
+            w.selection_label.setText("3 rows selected")
+            self.send_signal(w.Inputs.data, None, widget=w)
+            assert w.selection_label.text() == nothing
+
+    def test_too_many_colors(self):
+        """Orange would take seconds to minutes for a legend of thousands of values."""
+        cloud = self.upload(small_table(60, infinity=2.0))
+        for module, cls, name in (
+            (owcloudbarplot, OWCloudBarPlot, "color_var"),
+            (owcloudscatterplot, OWCloudScatterPlot, "attr_color"),
+        ):
+            with patch.object(module, "MAX_GROUPS", 2):
+                w, _ = self.run_widget(cls, cloud)
+                combo = getattr(w.controls, name)
+                names = [getattr(var, "name", None) for var in combo.model()]
+                for column in ("kind", "y", "kind", None):
+                    combo.setCurrentIndex(names.index(column))
+                    combo.activated.emit(combo.currentIndex())
+                    self.wait_until_finished(w, timeout=60000)
+                    refused = column == "kind"
+                    assert w.Error.too_many_groups.is_shown() == refused
+                    assert (w.result is None) == refused == (self.outputs(w)[1] is None)
 
 
 @pytest.mark.slow

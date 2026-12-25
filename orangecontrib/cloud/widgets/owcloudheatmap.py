@@ -374,6 +374,7 @@ class OWCloudHeatMap(OWCloudSelectionViewer):
             self._show(result)
         else:
             self._annotate_rows()
+            self._keep_selection()  # the user may have changed it meanwhile
 
     def replot(self) -> None:
         """Draw the last result."""

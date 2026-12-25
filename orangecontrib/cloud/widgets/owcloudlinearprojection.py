@@ -17,11 +17,9 @@ import numpy as np
 from Orange.data import Domain, Table, Variable
 from Orange.widgets import gui
 from Orange.widgets.settings import ContextSetting, Setting, SettingProvider
-from Orange.widgets.utils.plot import variables_selection
-from Orange.widgets.utils.plot.owplotgui import VariableSelectionModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.visualize.owlinearprojection import LinearProjectionVizRank, Placement
-from Orange.widgets.visualize.utils.vizrank import RunState, VizRankMixin
+from Orange.widgets.visualize.utils.vizrank import VizRankMixin
 from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.jobs import ProjectParams
@@ -29,6 +27,7 @@ from orangecontrib.cloud.protocol.projections import Extent, Projection, circula
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.widgets.projection_graph import LinearProjectionGraph
 from orangecontrib.cloud.widgets.projections import (
+    ChosenColumns,
     Finder,
     OWCloudProjectionWidget,
     ProjectionRanking,
@@ -36,7 +35,6 @@ from orangecontrib.cloud.widgets.projections import (
     run_project_job,
 )
 from orangecontrib.cloud.widgets.task import CloudTask
-from orangecontrib.cloud.widgets.vizrank import RankingViewer
 
 __all__ = ["CloudLinearProjectionRank", "OWCloudLinearProjection"]
 
@@ -79,7 +77,7 @@ class CloudLinearProjectionRank(ProjectionRanking, LinearProjectionVizRank):
 
 
 class OWCloudLinearProjection(
-    RankingViewer, OWCloudProjectionWidget, VizRankMixin(CloudLinearProjectionRank)
+    ChosenColumns, OWCloudProjectionWidget, VizRankMixin(CloudLinearProjectionRank)
 ):
     """Linear projections of all rows of a cloud table."""
 
@@ -114,23 +112,14 @@ class OWCloudLinearProjection(
         #: How many rows have each value of the target, once the machine has said so.
         self._class_counts: list[int] | None = None
         super().__init__()
-        gui_box, graph = self.effects_box, self.graph
-        self.gui.add_control(
-            gui_box, gui.hSlider, "Hide radius:", master=graph, value="hide_radius",
-            minValue=0, maxValue=100, step=10, createLabel=False, callback=graph.update_radius,
-        )  # fmt: skip
+        self.add_radius_slider()
         self._check_placements()
 
     def add_feature_controls(self) -> None:
-        box = gui.vBox(self.controlArea, box="Features")
-        self.model_selected = VariableSelectionModel(self.selected_vars)
-        variables_selection(box, self, self.model_selected)
-        self.model_selected.selection_changed.connect(self.refresh)
-        box.layout().addWidget(self.vizrank_button("Suggest Features"))
-        self.vizrankSelectionChanged.connect(self._show_columns)
-        self.vizrankRunStateChanged.connect(self._ranking_changed)
+        self.add_column_controls(None, "Suggest Features")
         self.radio_placement = gui.radioButtonsInBox(
-            box, self, "placement", btnLabels=[self.Projection_name[x] for x in Placement],
+            self.features_box, self, "placement",
+            btnLabels=[self.Projection_name[x] for x in Placement],
             callback=self._placement_changed,
         )  # fmt: skip
 
@@ -146,7 +135,7 @@ class OWCloudLinearProjection(
             shown=self.data is not None and not self._numeric(self.data.domain)
         )
         self._check_placements()
-        self._prepare_ranking()
+        self.prepare_ranking()
 
     @staticmethod
     def _numeric(domain: Domain | None) -> list[Variable]:
@@ -158,13 +147,9 @@ class OWCloudLinearProjection(
         self.selected_vars[:] = variables[:3]
         self.model_selected[:] = variables
 
-    @property
-    def effective_variables(self) -> Sequence[Variable]:
-        return self.selected_vars
-
     def _placement_changed(self) -> None:
         self._check_placements()
-        self._prepare_ranking()
+        self.prepare_ranking()
         self.refresh()
 
     def _check_placements(self) -> None:
@@ -225,11 +210,7 @@ class OWCloudLinearProjection(
     # ------------------------------------------------------------------
     # "Suggest Features"
 
-    def colors_changed(self) -> None:
-        super().colors_changed()
-        self._prepare_ranking()
-
-    def _prepare_ranking(self) -> None:
+    def prepare_ranking(self) -> None:
         color, problem = self.attr_color, None
         variables = self._numeric(None if self.data is None else self.data.domain)
         if self.data is None:
@@ -244,16 +225,6 @@ class OWCloudLinearProjection(
             self.init_vizrank(self.data, variables, color, self.n_attrs_vizrank)
         else:
             self.disable_vizrank(problem)
-
-    def _ranking_changed(self, state: int, settings: dict[str, Any]) -> None:
-        if state == RunState.Running:
-            self.n_attrs_vizrank = settings["n_attrs"]
-
-    def _show_columns(self, columns: Sequence[Variable]) -> None:
-        """Show the combination that the user chose in the ranking."""
-        if columns:
-            self.selected_vars[:] = columns
-            self.model_selected.selection_changed.emit()
 
 
 def _value_counts(task: CloudTask, table_id: str, column: int) -> list[int]:

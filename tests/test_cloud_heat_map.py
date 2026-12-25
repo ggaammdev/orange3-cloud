@@ -306,6 +306,24 @@ class TestHeatMap(HeatMapTest):
         self.wait(w)
         assert self.outputs(w)[0] is None and w.selection is None
 
+    def test_selection_during_an_answer(self):
+        """Rows selected while the machine still reads the texts of another annotation."""
+        w, _ = self.both()
+        w.view.grid.selectRows([1])
+        w.view.rows_selected.emit()
+        combo = w.controls.annotation_var
+        place = [getattr(var, "name", None) for var in combo.model()].index("name")
+        combo.setCurrentIndex(place)
+        combo.activated.emit(place)
+        w.view.grid.selectRows([4, 5, 6])
+        w.view.rows_selected.emit()
+        assert w.task is not None
+        self.wait(w)
+        assert len(w.view.grid.selectedRows()) == 3 == self.outputs(w)[0].ref.n_rows
+        again, outputs = self.reopened(w, self.cloud)
+        assert again.view.grid.selectedRows() == w.view.grid.selectedRows()
+        self.assert_same(outputs[0], self.rows(self.outputs(w)[0]))
+
     def test_what_is_only_drawn(self):
         """Colours, legends and labels need nothing from the machine, and nothing changes
         the selection that doesn't change the rows."""

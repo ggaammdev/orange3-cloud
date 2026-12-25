@@ -38,8 +38,10 @@ from Orange.data import Domain, StringVariable, Table, Variable
 from Orange.data.util import get_unique_names
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
-from Orange.widgets.utils.plot import OWPlotGUI
+from Orange.widgets.utils.plot import OWPlotGUI, variables_selection
+from Orange.widgets.utils.plot.owplotgui import VariableSelectionModel
 from Orange.widgets.visualize.owscatterplotgraph import MAX_COLORS
+from Orange.widgets.visualize.utils.vizrank import RunState
 from Orange.widgets.visualize.utils.widget import OWProjectionWidgetBase
 from Orange.widgets.widget import Msg, Output
 
@@ -57,9 +59,10 @@ from orangecontrib.cloud.widgets.point_selection import OWCloudPointsViewer, Rec
 from orangecontrib.cloud.widgets.projection_graph import frequent_values
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, all_rows
-from orangecontrib.cloud.widgets.vizrank import JobRanking
+from orangecontrib.cloud.widgets.vizrank import JobRanking, RankingViewer
 
 __all__ = [
+    "ChosenColumns",
     "Finder",
     "OWCloudProjectionWidget",
     "ProjectionRanking",
@@ -93,6 +96,8 @@ class Question:
     selection: dict[str, StatsRequest]
     #: The rows of a small table, if they are here.
     rows: Table | None
+    #: Whether the colour has too many values for a density.
+    too_many_colors: bool
 
     @property
     def columns(self) -> list[int]:
@@ -106,6 +111,8 @@ class Question:
         stats = {name: task.client.stats(table_id, r) for name, r in self.selection.items()}
         rows = self.rows
         if info.n_rows > MAX_POINTS:
+            if self.too_many_colors:  # the widget says so
+                return ProjectionResult(info, stats, None, self.variables, projection)
             task.set_status(f"Counting {info.n_rows:,} rows on the machine")
             request = StatsRequest(
                 kind=StatsKind.HISTOGRAM2D,
@@ -208,6 +215,14 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
         self.selection_label = gui.widgetLabel(self.buttonsArea, "No rows selected")
         self.add_send_button()
 
+    def add_radius_slider(self) -> None:
+        """Add Orange's slider that hides the anchors near the middle."""
+        self.gui.add_control(
+            self.effects_box, gui.hSlider, "Hide radius:", master=self.graph,
+            value="hide_radius", minValue=0, maxValue=100, step=10, createLabel=False,
+            callback=self.graph.update_radius,
+        )  # fmt: skip
+
     def sizeHint(self) -> QSize:
         """Orange's, and room for the Cloud box: the controls scroll if there are more."""
         return QSize(1132, 780)
@@ -285,7 +300,7 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
         """Ask the machine for what the plot of a ``projection`` needs. For ``None``, or if
         an answer about other columns hasn't come yet, also to find it."""
         variables = tuple(self.effective_variables) if self.data is not None else ()
-        if not variables or self.refuse_groups(self._categorical_color(), MAX_GROUPS):
+        if not variables or self._too_many_colors(self.data.ref.n_rows):
             self.show_nothing()
             return
         question = self.question(variables)
@@ -312,14 +327,23 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
             density={"grid": self.resolution, name: index},
             selection=self.selection_requests(),
             rows=None if self.result is None else self.result.rows,
-        )
+            too_many_colors=color is not None and color.is_discrete
+            and len(color.values) > MAX_GROUPS,
+        )  # fmt: skip
 
-    def _categorical_color(self) -> Variable | None:
+    def _too_many_colors(self, n_rows: int | None) -> bool:
+        """Whether the density of this many rows (``None``: not known yet) would have counts
+        for too many colours, which an error then says. Of points, the legend shows the
+        frequent values, as in Orange."""
         color = self.attr_color
-        return color if color is not None and color.is_discrete else None
+        counted = n_rows is not None and n_rows > MAX_POINTS
+        counted = counted and color is not None and color.is_discrete
+        return self.refuse_groups(color if counted else None, MAX_GROUPS)
 
     def show_result(self, result: ProjectionResult) -> None:
         """Draw a new result."""
+        if self._too_many_colors(result.info.n_rows):
+            return
         self.projection, self._outdated = result.projection, False
         self.take_selection(result)
         self.replot()
@@ -566,6 +590,51 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
         )
         table.name = "components"
         return table
+
+
+class ChosenColumns(RankingViewer):
+    """The columns that the user chooses for a projection, and a ranking of combinations of
+    them: a mixin before :class:`OWCloudProjectionWidget`. The widget has the settings
+    ``selected_vars`` and ``n_attrs_vizrank``."""
+
+    def add_column_controls(self, most: int | None, ranking: str) -> None:
+        """Add the list of the columns, of which at most ``most`` can be chosen, and the
+        button ``ranking``."""
+        self.features_box = gui.vBox(self.controlArea, box="Features")
+        self.model_selected = VariableSelectionModel(self.selected_vars, max_vars=most)
+        variables_selection(self.features_box, self, self.model_selected)
+        self.model_selected.selection_changed.connect(self.refresh)
+        self.features_box.layout().addWidget(self.vizrank_button(ranking))
+        self.vizrankSelectionChanged.connect(self._show_columns)
+        self.vizrankRunStateChanged.connect(self._ranking_changed)
+
+    @property
+    def effective_variables(self) -> Sequence[Variable]:
+        """The columns to project."""
+        return self.selected_vars
+
+    def nothing_to_choose(self) -> list[str]:
+        """Also the projected columns, if there are none."""
+        return super().nothing_to_choose() + ([] if self.model_selected else ["selected_vars"])
+
+    def prepare_ranking(self) -> None:
+        """Offer the ranking for the present data and choices, or say why not. Override."""
+        raise NotImplementedError
+
+    def colors_changed(self) -> None:
+        """The user chose another colour, by which the ranking scores."""
+        super().colors_changed()
+        self.prepare_ranking()
+
+    def _ranking_changed(self, state: int, settings: dict[str, Any]) -> None:
+        if state == RunState.Running:
+            self.n_attrs_vizrank = settings["n_attrs"]
+
+    def _show_columns(self, columns: Sequence[Variable]) -> None:
+        """Show the combination that the user chose in the ranking."""
+        if columns:
+            self.selected_vars[:] = columns
+            self.model_selected.selection_changed.emit()
 
 
 class ProjectionRanking(JobRanking):

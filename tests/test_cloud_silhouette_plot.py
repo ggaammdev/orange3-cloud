@@ -313,6 +313,41 @@ class SilhouettePlotTest(StepWidgetTest):
         assert self.outputs(w)[1].domain.metas[-2].name == "Silhouette (A&amp;B)"
         assert not w.Information.simplified.is_shown() and w.selection is None
 
+    def test_saved_selection_of_other_silhouettes(self):
+        """The bins that a workflow marks are of its choices and clusters: after others, no
+        rows are selected that nobody marked."""
+        with patch.object(owcloudsilhouetteplot, "MAX_POINTS", 100):
+            w, _ = self.run_widget(OWCloudSilhouettePlot, self.cloud)
+            marked = np.zeros_like(w.view.plot.selected)
+            marked[3] = w.view.plot.items[3].profile.counts > 0
+            w.view.plot.select(marked)
+            w.view.plot.picked.emit()
+            settings = w.settingsHandler.pack_data(w)
+            again, outputs = self.run_widget(OWCloudSilhouettePlot, self.cloud, **settings)
+            assert outputs[0] is not None and again.selection == w.selection
+            # Changed before the first silhouettes are there.
+            for control, change in (
+                ("group_by_cluster", lambda box: box.click()),
+                ("distance_idx", lambda combo: combo.activated.emit(1)),
+            ):
+                w = self.create_widget(OWCloudSilhouettePlot, stored_settings=settings)
+                self.send_signal(w.Inputs.data, self.cloud, widget=w)
+                if control == "distance_idx":
+                    w.controls.distance_idx.setCurrentIndex(1)
+                change(getattr(w.controls, control))
+                self.wait_until_finished(w, timeout=60000)
+                assert w.selection is None and self.outputs(w)[0] is None
+                assert self.outputs(w)[1] is not None
+            # As many rows in fewer clusters.
+            domain = self.local.domain
+            two = DiscreteVariable("A&B", values=("many", "some"))
+            other = Table.from_numpy(
+                Domain(domain.attributes, two, domain.metas),
+                self.local.X, self.local.Y % 2, self.local.metas,
+            )  # fmt: skip
+            w, outputs = self.run_widget(OWCloudSilhouettePlot, self.upload(other), **settings)
+            assert w.selection is None and outputs[0] is None and outputs[1] is not None
+
     def test_distances_as_input(self):
         """The distances of Cloud Distances give their silhouettes, those between columns
         nothing, and those that are gone say what to do."""

@@ -38,6 +38,7 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import CHANGES, Mark, RowsAt
 from orangecontrib.cloud.widgets.plots import (
+    MAX_GROUPS,
     MAX_POINTS,
     MISSING_COLOR,
     BarGraph,
@@ -145,7 +146,9 @@ class OWCloudBarPlot(OWCloudSelectionViewer):
         model = DomainModel(placeholder="None", valid_types=(DiscreteVariable, StringVariable))
         model.order = (*model.order[:1], ENUMERATION, *model.order[1:])
         self.add_column_choice(box, "annot_var", model, "Annotations:", self.redraw)
-        self.add_group_choice(box, "color_var", "Color:", none="(Same color)", callback=self.redraw)
+        self.add_group_choice(
+            box, "color_var", "Color:", none="(Same color)", callback=self._color_chosen
+        )
         gui.checkBox(box, self, "show_legend", "Show legend", callback=self._draw_legend)
         gui.rubber(self.controlArea)
 
@@ -175,8 +178,16 @@ class OWCloudBarPlot(OWCloudSelectionViewer):
         self.Error.no_cont_features(shown=not numeric)
 
     def refresh(self) -> None:
-        if self.data is not None and self.selected_var is not None:
+        if self.data is None or self.selected_var is None:
+            return
+        if not self.refuse_groups(self.color_var, MAX_GROUPS):
             self.fetch_stats({}, self._show, rows_up_to=MAX_POINTS)
+
+    def _color_chosen(self) -> None:
+        if self.result is None:  # the last colour was refused, for example
+            self.refresh()
+        elif not self.refuse_groups(self.color_var, MAX_GROUPS):
+            self.redraw()
 
     def _show(self, result: ViewerResult) -> None:
         """Draw the rows, if there aren't too many."""
