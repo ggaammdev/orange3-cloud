@@ -125,6 +125,22 @@ def test_main_reads_install_failures(tmp_path):
     assert read_install_failures(None) == []
 
 
+def test_connections_outlast_the_add_ons():
+    """The add-on, not the machine, closes a connection that nobody uses. The machine's time
+    starts when it hands over an answer: with the same 5 s on both sides, a request right
+    after an answer that took 5 s to arrive met a connection that was being closed."""
+    from orangecontrib.cloud.client.api import CloudClient
+    from orangecontrib.cloud.client.providers.base import self_signed_certificate
+    from orangecontrib.cloud.server.__main__ import parse_args, uvicorn_config
+
+    machine = uvicorn_config(None, parse_args(["--token", "t"]))
+    cert, _ = self_signed_certificate()
+    with CloudClient("https://localhost:1", "t", cert) as client:
+        add_on = client._http._transport._pool._keepalive_expiry
+    assert add_on is not None
+    assert machine.timeout_keep_alive >= add_on + 60
+
+
 # Idle shutdown and maximum lifetime
 
 

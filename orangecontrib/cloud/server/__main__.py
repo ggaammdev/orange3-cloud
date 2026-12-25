@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 import uvicorn
+from fastapi import FastAPI
 
 from orangecontrib.cloud.protocol.machine import InstallFailure
 from orangecontrib.cloud.server.app import (
@@ -53,6 +54,13 @@ EXIT_CODES = {IDLE_TIMEOUT: EXIT_IDLE_TIMEOUT, MAX_LIFETIME: EXIT_MAX_LIFETIME}
 
 #: Seconds to let open requests finish when the server stops.
 GRACEFUL_SHUTDOWN_SECONDS = 30
+
+#: Seconds until the server closes a connection without requests. It counts from when it
+#: has handed over an answer, not from when the answer arrived, so this must be longer than
+#: a large answer takes on a slow network plus the add-on's own limit (httpx: 5 s). With
+#: uvicorn's 5 s, the add-on sometimes sent a request just when the server closed the
+#: connection, and only requests that are safe to repeat got over that.
+KEEP_ALIVE_SECONDS = 120
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -118,6 +126,20 @@ def read_install_failures(path: Path | None) -> list[InstallFailure]:
     return [InstallFailure.model_validate(item) for item in json.loads(path.read_text())]
 
 
+def uvicorn_config(app: FastAPI, args: argparse.Namespace) -> uvicorn.Config:
+    """How to serve ``app``, from the command line's ``args``."""
+    return uvicorn.Config(
+        app,
+        host=args.host,
+        port=args.port,
+        ssl_certfile=args.tls_cert,
+        ssl_keyfile=args.tls_key,
+        log_level=args.log_level,
+        timeout_keep_alive=KEEP_ALIVE_SECONDS,
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=args.log_level.upper())
@@ -146,17 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         worker_memory_bytes=worker_memory,
     )
     app = create_machine_app(config)
-    server = uvicorn.Server(
-        uvicorn.Config(
-            app,
-            host=args.host,
-            port=args.port,
-            ssl_certfile=args.tls_cert,
-            ssl_keyfile=args.tls_key,
-            log_level=args.log_level,
-            timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
-        )
-    )
+    server = uvicorn.Server(uvicorn_config(app, args))
     server.run()
     if not server.started:
         return 1
