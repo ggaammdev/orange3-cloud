@@ -104,7 +104,7 @@ class OWCloudLinearProjection(
 
     GRAPH_CLASS = LinearProjectionGraph
     graph = SettingProvider(LinearProjectionGraph)
-    placement = Setting(Placement.Circular)
+    placement = Setting(int(Placement.Circular))
     selected_vars = ContextSetting([])
     n_attrs_vizrank = Setting(3)
 
@@ -160,7 +160,7 @@ class OWCloudLinearProjection(
         self.Information.no_lda(problem, shown=problem is not None)
         self.radio_placement.buttons[Placement.LDA].setEnabled(problem is None)
         if problem is not None and self.placement == Placement.LDA:
-            self.placement = Placement.Circular
+            self.placement = int(Placement.Circular)
         self.controls.graph.hide_radius.setEnabled(self.placement != Placement.Circular)
 
     # ------------------------------------------------------------------

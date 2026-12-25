@@ -88,7 +88,7 @@ class OWCloudFreeViz(OWCloudProjectionWidget):
 
     GRAPH_CLASS = FreeVizGraph
     graph = SettingProvider(FreeVizGraph)
-    initialization = Setting(InitType.Circular)
+    initialization = Setting(int(InitType.Circular))
     balance = Setting(False)
     gravity_index = Setting(4)
 

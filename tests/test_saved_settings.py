@@ -7,6 +7,7 @@ workflows only Orange's Feature Constructor does, as the README says.
 import base64
 import importlib
 import pickle
+import pkgutil
 
 import pytest
 from AnyQt.QtCore import Qt
@@ -17,6 +18,7 @@ from orangecanvas.scheme import readwrite
 from orangecanvas.scheme.readwrite import parse_ows_stream
 from test_demo import ROOT
 
+from orangecontrib.cloud import widgets
 from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudmelt import OWCloudMelt
@@ -37,7 +39,24 @@ def saved(settings):
     return base64.encodebytes(pickle.dumps(settings, protocol=4)).decode("ascii")
 
 
+CLOUD_WIDGETS = [
+    widget
+    for module in pkgutil.iter_modules(widgets.__path__, f"{widgets.__name__}.")
+    for name, widget in vars(importlib.import_module(module.name)).items()
+    if name.startswith("OWCloud") and widget.__module__ == module.name and "name" in vars(widget)
+]
+
+
 class TestCloudWidgets(base.WidgetTest):
+    def test_defaults(self):
+        """A widget that was only added to the workflow: plain values, no enum for example."""
+        assert len(CLOUD_WIDGETS) >= 51
+        for cls in CLOUD_WIDGETS:
+            with self.subTest(cls.__name__):
+                w = self.create_widget(cls)
+                settings = w.settingsHandler.pack_data(w)
+                open_safely(cls, saved(settings))
+
     def test_discretize(self):
         hints = {
             None: VarHint(Methods.EqualFreq, (3,)),
