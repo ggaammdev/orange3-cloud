@@ -4,9 +4,10 @@ when the rows are counted for a density, and FreeViz of many rows gives the same
 with the forces between each two rows.
 """
 
+import tracemalloc
 import warnings
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -35,7 +36,12 @@ from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.projections import Projection, circular_anchors
 from orangecontrib.cloud.protocol.recipes.projected import ProjectedColumns
 from orangecontrib.cloud.server.ops import pair_forces, project
-from orangecontrib.cloud.server.worker import OperationError
+from orangecontrib.cloud.server.worker import (
+    JobCancelled,
+    JobContext,
+    OperationError,
+    WorkerStore,
+)
 from orangecontrib.cloud.widgets import owcloudfreeviz, projections
 from orangecontrib.cloud.widgets.owcloudfreeviz import OWCloudFreeViz
 from orangecontrib.cloud.widgets.owcloudlinearprojection import OWCloudLinearProjection
@@ -442,6 +448,57 @@ class TestFreeViz(ProjectionsTest):
                 np.testing.assert_allclose(exact / scale, expected / scale, atol=1e-11)
                 np.testing.assert_allclose(series / scale, expected / scale, atol=1e-4)
                 assert not np.array_equal(series, exact)  # it did use them
+
+
+def test_outliers():
+    """Values that are far from the others make groups that are near all others. Their forces
+    take longer, but not more memory, are as exact, the same with any number of threads, and
+    can be stopped."""
+    rng, n = np.random.default_rng(0), 5000
+    y = rng.integers(0, 2, n).astype(float)
+    points = rng.normal(size=n) + 1j * rng.normal(size=n)
+    far_out = np.where(np.arange(n) % 500 == 0, points * 1e4, points)
+    peaks, check = [], Mock()
+    with (
+        ThreadPoolExecutor(1) as one,
+        ThreadPoolExecutor(3) as three,
+        patch.object(pair_forces, "EVERY_PAIR", 0),
+        patch.object(pair_forces, "POINT_PAIRS_AT_ONCE", 10_000),
+        patch.object(pair_forces, "GROUP_PAIRS_AT_ONCE", 500),
+        patch.object(pair_forces, "SUMMED_AT_ONCE", 100),
+    ):
+        forces = pair_forces.PairForces(y, True, one, check)
+        for some in (points, far_out):
+            tracemalloc.start()
+            try:
+                found = forces(some, 1.0)
+                peaks.append(tracemalloc.get_traced_memory()[1])
+            finally:
+                tracemalloc.stop()
+        assert peaks[1] < 1.2 * peaks[0]
+        assert np.array_equal(found, pair_forces.PairForces(y, True, three)(far_out, 1.0))
+        with patch.object(pair_forces, "EVERY_PAIR", n):
+            exact = pair_forces.PairForces(y, True, three)(far_out, 1.0)
+        np.testing.assert_allclose(found, exact, atol=1e-4 * np.abs(exact).max())
+        check.side_effect = [None] * 100 + [JobCancelled()]
+        with pytest.raises(JobCancelled):
+            forces(far_out, 1.0)
+
+
+def job(operation, data, **params):
+    """The values of a job on ``data``."""
+    store = WorkerStore()
+    store.tables["t"] = data
+    return operation(JobContext("j", "kind", {"data": "t"}, params, {}, store))
+
+
+def test_nothing_to_project():
+    """A table without rows, or without values, is refused in words that a user understands."""
+    data = table()
+    for empty in (data[:0], data[np.isnan(data.X[:, 0])]):
+        for method in ("pca", "radviz"):
+            with pytest.raises(OperationError, match="^No projection due to no valid data$"):
+                job(project.project, empty, method=method, columns=[0])
 
 
 def test_memory():

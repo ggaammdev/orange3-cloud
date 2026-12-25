@@ -119,7 +119,10 @@ def _problem(data: Any, n_rows: int, params: ProjectParams) -> str | None:
     """Why ``data``, from a table of ``n_rows`` rows, can't be projected; ``None`` if it can."""
     if params.method == "lda" and len(np.unique(data.Y)) < 3:
         return FEW_CLASSES
-    if np.isnan(data.X).any(axis=1).all() and params.method in ("radviz", "freeviz"):
+    missing = np.isnan(data.X)
+    if params.method in ("radviz", "freeviz"):
+        missing = missing.any(axis=1)
+    if missing.all():  # or there are no rows
         return NO_VALID_DATA
     if params.method != "freeviz":
         return None
@@ -199,14 +202,13 @@ def _steps(
     from Orange.projection import FreeViz
 
     discrete = data.domain.class_var.is_discrete
-    forces = PairForces(data.Y, discrete, run)
+    forces = PairForces(data.Y, discrete, run, ctx.check_cancelled)
 
     class AllRows(FreeViz):
         """Orange's FreeViz, with the forces of all pairs of rows from :class:`PairForces`."""
 
         @classmethod
         def freeviz_gradient(cls, X, y, embedding, *, gravity=None, **_):
-            ctx.check_cancelled()
             forces_ = forces(embedding[:, 0] + 1j * embedding[:, 1], gravity)
             return X.T @ np.column_stack([forces_.real, forces_.imag])
 

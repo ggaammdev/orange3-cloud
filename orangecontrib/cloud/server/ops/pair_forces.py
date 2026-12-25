@@ -23,6 +23,12 @@ with as many points, so the nodes of a level are the rows of an array, and NumPy
 them at once. The time grows a little faster than the number of points, and all threads
 share the work.
 
+**Outliers.** All leaves have as many points, so one of points far out, or of some of them
+and others near the middle, is large, and near most other leaves: some values that are far
+from the others make several times as many pairs. They take longer, but no more memory: a
+thread goes through the pairs depth first, and has a fixed number of them at a time
+(:meth:`_Tree.visit`).
+
 **Many classes.** Each class has series of its own, because it doesn't push its own points.
 For more than :data:`CLASSES_AT_ONCE`, the forces between all points are computed without
 regard to the classes, and then those within each class are taken away.
@@ -34,7 +40,8 @@ from series too, in the distance and its complex conjugate.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import threading
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Executor
 from math import comb
 from typing import Any, NamedTuple
@@ -55,15 +62,33 @@ FAR = 0.7
 CLASSES_AT_ONCE = 6
 #: Orange counts no repulsion between points that are nearer than this.
 TINY = float(np.finfo(float).eps * 100)
-#: Pairs of points, and pairs of groups, that a thread works on at a time.
-POINT_PAIRS_AT_ONCE, GROUP_PAIRS_AT_ONCE = 200_000, 20_000
+#: Pairs of points, and pairs of groups, that a thread works on at a time: for the forces,
+#: and for the two sums for gravity.
+POINT_PAIRS_AT_ONCE, GROUP_PAIRS_AT_ONCE, SUMMED_AT_ONCE = 200_000, 20_000, 5_000
 #: Parts that the nodes of a level are worked on in.
 PARTS = 32
+#: Each group on this level is one thread's, with all its pairs. In a smaller tree, it is a
+#: higher level, so that a group has at least 2**LEAF_LEVELS leaves.
+SHARED_LEVEL, LEAF_LEVELS = 6, 5
 #: OpenBLAS computes products of matrices with up to 2**18 multiplications in one thread.
 SMALL_PRODUCT = 2**18
 
-#: Calls a function for each item, in several threads, and gives the results.
-Run = Callable[[Callable[[Any], Any], Iterable[Any]], list]
+
+class _Threads:
+    """Threads that share the work. ``check`` is called again and again, and raises an
+    exception to stop them."""
+
+    def __init__(self, threads: Executor, check: Callable[[], None]):
+        self.threads, self.check = threads, check
+
+    def run(self, work: Callable[[Any], Any], items: Iterable[Any]) -> list:
+        """The results of ``work`` for each item, in their order."""
+
+        def checked(item: Any) -> Any:
+            self.check()
+            return work(item)
+
+        return list(self.threads.map(checked, items))
 
 
 def _slices(n: int) -> list[slice]:
@@ -71,11 +96,12 @@ def _slices(n: int) -> list[slice]:
     return [slice(start, min(start + size, n)) for start in range(0, n, size)]
 
 
-def _powers(x: np.ndarray, n: int) -> np.ndarray:
-    """The powers 0 to ``n`` - 1 of ``x``, in a new last axis."""
-    powers = np.ones((*x.shape, n), dtype=x.dtype)
+def _powers(x: np.ndarray, n: int, axis: int = -1) -> np.ndarray:
+    """The powers 0 to ``n`` - 1 of ``x``, in a new axis: the last or the first (0)."""
+    powers = np.ones((*x.shape, n) if axis else (n, *x.shape), dtype=x.dtype)
+    each = np.moveaxis(powers, axis, 0)
     for i in range(1, n):
-        np.multiply(powers[..., i - 1], x, out=powers[..., i])
+        np.multiply(each[i - 1], x, out=each[i])
     return powers
 
 
@@ -91,35 +117,54 @@ def _product(matrix: np.ndarray, values: np.ndarray) -> np.ndarray:
 
 
 class _Pairs(NamedTuple):
-    """Pairs of groups on a level, by their places there."""
+    """Pairs of nodes of a tree, by their numbers."""
 
     targets: np.ndarray
     sources: np.ndarray
 
+    @classmethod
+    def together(cls, some: list[_Pairs]) -> _Pairs:
+        """The pairs of ``some``, in the order of their targets."""
+        none = np.zeros(0, dtype=np.int64)
+        targets = np.concatenate([none, *(pairs.targets for pairs in some)])
+        sources = np.concatenate([none, *(pairs.sources for pairs in some)])
+        order = np.argsort(targets, kind="stable")
+        return cls(targets[order], sources[order])
+
+    @classmethod
+    def gathered(cls, parts: Iterable[_Pairs], size: int) -> Iterator[_Pairs]:
+        """The pairs of the ``parts``, each time at least ``size`` of them, but the last."""
+        some: list[_Pairs] = []
+        for part in parts:
+            some.append(part)
+            if sum(len(pairs.targets) for pairs in some) >= size:
+                yield cls.together(some)
+                some = []
+        if some:
+            yield cls.together(some)
+
     def parts(self, size: int) -> list[_Pairs]:
-        """About ``size`` pairs at a time, with all pairs of a target together."""
-        order = np.argsort(self.targets, kind="stable")
-        targets, sources = self.targets[order], self.sources[order]
-        firsts = np.append(np.flatnonzero(np.diff(targets, prepend=-1)), len(targets))
-        ends = firsts[np.searchsorted(firsts, np.arange(size, len(targets), size))]
-        cuts = np.unique([0, *ends, len(targets)])
-        return [
-            _Pairs(targets[start:stop], sources[start:stop])
-            for start, stop in zip(cuts[:-1], cuts[1:], strict=True)
-        ]
+        """``size`` pairs at a time."""
+        starts = range(0, len(self.targets), size)
+        return [_Pairs(self.targets[i : i + size], self.sources[i : i + size]) for i in starts]
 
     def add(self, sums: np.ndarray, values: np.ndarray) -> None:
-        """Add the ``values`` of each pair to those of its target in ``sums``. Only one of
-        the :meth:`parts` has a target, so threads can do it at the same time."""
+        """Add the ``values`` of each pair to those of its target in ``sums``, for pairs in
+        the order of their targets."""
         firsts = np.flatnonzero(np.diff(self.targets, prepend=-1))
         sums[self.targets[firsts]] += np.add.reduceat(values, firsts, axis=0)
 
 
 class _Tree:
-    """Points in groups (see the module's documentation)."""
+    """Points in groups (see the module's documentation), which are ``far`` from each other
+    if the sum of their radii is less than this share of the distance between them.
 
-    def __init__(self, points: np.ndarray, run: Run):
-        n = len(points)
+    The root is node 1, and the halves of node ``i`` are ``2 * i`` and ``2 * i + 1``, so the
+    nodes of a level are one after the other (:meth:`nodes`). Arrays with a row for each
+    node have one more, for the number 0."""
+
+    def __init__(self, points: np.ndarray, far: float, threads: _Threads):
+        self.far, self.threads, n = far, threads, len(points)
         self.depth = 0
         while n > LEAF * 2**self.depth:
             self.depth += 1
@@ -130,12 +175,12 @@ class _Tree:
         self.order[n:] = 0
         columns = [points.real[self.order], points.imag[self.order], self.order, self.counts]
         for level in range(self.depth):
-            self._split(columns, 2**level, run)
+            self._split(columns, 2**level)
         self.x, self.y, _, counts = (column.reshape(-1, self.size) for column in columns)
         self.points, self.counted = self.x + 1j * self.y, counts.astype(float)
         self._measure()
 
-    def _split(self, columns: list[np.ndarray], n_nodes: int, run: Run) -> None:
+    def _split(self, columns: list[np.ndarray], n_nodes: int) -> None:
         """Sort the points of each node so that its halves are its children, along the
         longer side of the rectangle around them."""
         size = len(self.order) // n_nodes
@@ -148,49 +193,85 @@ class _Tree:
             for part in parts:
                 part[:] = np.take_along_axis(part, order, axis=1)
 
-        run(split, _slices(n_nodes))
+        self.threads.run(split, _slices(n_nodes))
+
+    def nodes(self, level: int) -> slice:
+        """The numbers of the nodes on a level; those of the leaves are on ``depth``."""
+        return slice(2**level, 2 ** (level + 1))
 
     def _measure(self) -> None:
-        """The centre and the radius of each node, by level."""
+        """The centre and the radius of each node."""
         low = np.stack([self.x.min(axis=1), self.y.min(axis=1)])
         high = np.stack([self.x.max(axis=1), self.y.max(axis=1)])
-        self.centers: list[np.ndarray] = []
-        self.radii: list[np.ndarray] = []
+        self.centers = np.zeros(2 ** (self.depth + 1), dtype=complex)
+        self.radii = np.zeros(len(self.centers))
         for level in range(self.depth, -1, -1):
             middle, half = (low + high) / 2, (high - low) / 2
-            self.centers.insert(0, middle[0] + 1j * middle[1])
-            self.radii.insert(0, np.hypot(*half))
+            self.centers[self.nodes(level)] = middle[0] + 1j * middle[1]
+            self.radii[self.nodes(level)] = np.hypot(*half)
             if level:
                 low = low.reshape(2, -1, 2).min(axis=2)
                 high = high.reshape(2, -1, 2).max(axis=2)
         #: The radii to divide by. That of points at one place is 0.
-        self.scales = [np.where(radii > 0, radii, 1.0) for radii in self.radii]
-        self.offsets = (self.points - self.centers[-1][:, None]) / self.scales[-1][:, None]
+        self.scales = np.where(self.radii > 0, self.radii, 1.0)
+        leaves = self.nodes(self.depth)
+        self.offsets = self.points - self.centers[leaves, None]
+        self.offsets /= self.scales[leaves, None]
 
-    def pairs(self, far: float) -> tuple[list[_Pairs], _Pairs]:
-        """All pairs of points: as pairs of groups that are far from each other, by level,
-        and of leaves that aren't. Groups at the same place are left out."""
-        targets = sources = np.zeros(1, dtype=np.int64)
-        by_level = []
-        for level in range(self.depth + 1):
-            distances = np.abs(self.centers[level][targets] - self.centers[level][sources])
-            sizes = self.radii[level][targets] + self.radii[level][sources]
+    def _pairs(self, pairs: _Pairs, last: int) -> Iterator[tuple[_Pairs, bool]]:
+        """The points of these ``pairs`` of nodes on a level, as pairs of nodes that are far
+        from each other (``True``), and those on the level ``last`` that aren't. Nodes at
+        the same place are left out. Depth first, so that few pairs are there at a time,
+        however many there are."""
+        waiting = pairs.parts(GROUP_PAIRS_AT_ONCE)
+        while waiting:
+            self.threads.check()
+            targets, sources = waiting.pop()
+            distances = np.abs(self.centers[targets] - self.centers[sources])
+            sizes = self.radii[targets] + self.radii[sources]
             apart = distances + sizes > TINY
-            is_far = apart & (sizes < far * distances)
-            by_level.append(_Pairs(targets[is_far], sources[is_far]))
+            is_far = apart & (sizes < self.far * distances)
+            if is_far.any():
+                yield _Pairs(targets[is_far], sources[is_far]), True
             near = apart & ~is_far
+            is_last = targets[0] >= 2**last
             targets, sources = targets[near], sources[near]
-            if level < self.depth:
-                targets = (2 * targets[:, None] + np.array([0, 0, 1, 1])).ravel()
-                sources = (2 * sources[:, None] + np.array([0, 1, 0, 1])).ravel()
-        return by_level, _Pairs(targets, sources)
+            if is_last:
+                yield _Pairs(targets, sources), False
+                continue
+            targets = (2 * targets[:, None] + np.array([0, 0, 1, 1])).ravel()
+            sources = (2 * sources[:, None] + np.array([0, 1, 0, 1])).ravel()
+            waiting += _Pairs(targets, sources).parts(GROUP_PAIRS_AT_ONCE)
+
+    def visit(self, work: Callable[[_Pairs], Any], far: bool) -> list[Any]:
+        """Go through all pairs of points, as pairs of nodes that are ``far`` from each
+        other, or else as pairs of leaves that aren't: call ``work`` with some of them at a
+        time, in the order of their targets, and give the results.
+
+        Only one thread at a time has pairs of a target, so ``work`` can add to its sums.
+        And the pairs come in the same order however many threads there are, so the last
+        bits of the sums don't depend on that either."""
+
+        def results(pairs: _Pairs) -> list[Any]:
+            wanted = (some for some, is_far in self._pairs(pairs, self.depth) if is_far == far)
+            return [work(some) for some in _Pairs.gathered(wanted, GROUP_PAIRS_AT_ONCE)]
+
+        root = np.ones(1, dtype=np.int64)
+        shared = min(SHARED_LEVEL, max(0, self.depth - LEAF_LEVELS))
+        above = list(self._pairs(_Pairs(root, root), shared))
+        found = [work(_Pairs.together([some])) for some, is_far in above if is_far and far]
+        below = _Pairs.together([some for some, is_far in above if not is_far])
+        cuts = np.flatnonzero(np.diff(below.targets)) + 1
+        blocks = map(_Pairs, *(np.split(side, cuts) for side in below))
+        return [*found, *(one for some in self.threads.run(results, blocks) for one in some)]
 
     def shift(self, level: int, child: int) -> tuple[np.ndarray, np.ndarray]:
         """Where the first or the second children on ``level`` are in their parents, and
         their size there."""
-        scales = self.scales[level - 1]
-        offsets = self.centers[level][child::2] - self.centers[level - 1]
-        return offsets / scales, self.scales[level][child::2] / scales
+        parents, children = self.nodes(level - 1), self.nodes(level)
+        scales = self.scales[parents]
+        offsets = self.centers[children][child::2] - self.centers[parents]
+        return offsets / scales, self.scales[children][child::2] / scales
 
     def by_leaf(self, values: np.ndarray) -> np.ndarray:
         """``values`` of the points, a row for each leaf."""
@@ -226,50 +307,46 @@ def _shift_matrix(tree: _Tree, level: int, child: int, order: int) -> np.ndarray
     return matrix
 
 
-def _far_forces(tree: _Tree, far: list[_Pairs], charges: np.ndarray, run: Run) -> np.ndarray:
+def _far_forces(tree: _Tree, charges: np.ndarray) -> np.ndarray:
     """``sum(charge / (z - w))`` over the points ``w`` of all groups that are far from the
     one of ``z``, for each point ``z``. ``charges`` and the result have a row for each leaf."""
-    depth = tree.depth
-    moments: list[Any] = [None] * depth + [np.empty((len(charges), ORDER), dtype=complex)]
-    series = [np.zeros((2**level, ORDER), dtype=complex) for level in range(depth + 1)]
+    leaves = tree.nodes(tree.depth)
+    moments, series = np.zeros((2, len(tree.centers), ORDER), dtype=complex)
     forces = np.empty_like(tree.points)
 
-    def gather(leaves: slice) -> None:
-        powers = _powers(tree.offsets[leaves], ORDER)
-        moments[depth][leaves] = np.einsum("ij,ijn->in", charges[leaves], powers)
+    def gather(some: slice) -> None:
+        powers = _powers(tree.offsets[some], ORDER)
+        moments[leaves][some] = np.einsum("ij,ijn->in", charges[some], powers)
 
-    def across(level: int, part: _Pairs) -> None:
-        targets, sources = part
-        inverse = 1 / (tree.centers[level][targets] - tree.centers[level][sources])
-        terms = moments[level][sources] * _powers(tree.scales[level][sources] * inverse, ORDER)
-        n = len(terms)
-        numbers = _product(_ACROSS.T, np.concatenate([terms.real, terms.imag]).T)
-        values = numbers[:, :n].T + 1j * numbers[:, n:].T
-        values *= _powers(tree.scales[level][targets] * inverse, ORDER)
-        values *= inverse[:, None]
-        part.add(series[level], values)
+    def across(pairs: _Pairs) -> None:
+        targets, sources = pairs
+        inverse = 1 / (tree.centers[targets] - tree.centers[sources])
+        terms = moments[sources].T * _powers(tree.scales[sources] * inverse, ORDER, axis=0)
+        # The real and the imaginary parts are columns of their own.
+        values = _product(_ACROSS.T, terms.view(float)).view(complex)
+        values *= _powers(tree.scales[targets] * inverse, ORDER, axis=0)
+        values *= inverse
+        pairs.add(series, values.T)
 
-    def spread(leaves: slice) -> None:
-        coefficients, offsets = series[depth][leaves], tree.offsets[leaves]
+    def spread(some: slice) -> None:
+        coefficients, offsets = series[leaves][some], tree.offsets[some]
         total = np.repeat(coefficients[:, -1:], tree.size, axis=1)
         for n in range(ORDER - 2, -1, -1):
             total *= offsets
             total += coefficients[:, n : n + 1]
-        forces[leaves] = total
+        forces[some] = total
 
-    run(gather, _slices(len(charges)))
-    for level in range(depth, 0, -1):
-        moments[level - 1] = sum(
-            np.einsum("inm,im->in", _shift_matrix(tree, level, i, ORDER), moments[level][i::2])
-            for i in (0, 1)
-        )
-    work = [(i, part) for i, pairs in enumerate(far) for part in pairs.parts(GROUP_PAIRS_AT_ONCE)]
-    run(lambda item: across(*item), work)
-    for level in range(1, depth + 1):
+    tree.threads.run(gather, _slices(len(charges)))
+    for level in range(tree.depth, 0, -1):
         for i in (0, 1):
-            matrix = _shift_matrix(tree, level, i, ORDER)
-            series[level][i::2] += np.einsum("imn,im->in", matrix, series[level - 1])
-    run(spread, _slices(len(charges)))
+            matrix, children = _shift_matrix(tree, level, i, ORDER), moments[tree.nodes(level)]
+            moments[tree.nodes(level - 1)] += np.einsum("inm,im->in", matrix, children[i::2])
+    tree.visit(across, far=True)
+    for level in range(1, tree.depth + 1):
+        for i in (0, 1):
+            matrix, parents = _shift_matrix(tree, level, i, ORDER), series[tree.nodes(level - 1)]
+            series[tree.nodes(level)][i::2] += np.einsum("imn,im->in", matrix, parents)
+    tree.threads.run(spread, _slices(len(charges)))
     return forces
 
 
@@ -292,29 +369,28 @@ def _power_matrix(power: float) -> np.ndarray:
 _DISTANCE, _INVERSE_DISTANCE = _power_matrix(0.5), _power_matrix(-0.5)
 
 
-def _mixed_moments(tree: _Tree, charges: np.ndarray, run: Run) -> list[np.ndarray]:
-    """``sum(charge * u**i * conj(u)**j)`` of the points of each node, by level."""
+def _mixed_moments(tree: _Tree, charges: np.ndarray) -> np.ndarray:
+    """``sum(charge * u**i * conj(u)**j)`` of the points of each node."""
+    moments = np.zeros((len(tree.centers), SUMS_ORDER, SUMS_ORDER), dtype=complex)
 
-    def gather(leaves: slice) -> np.ndarray:
-        powers = _powers(tree.offsets[leaves], SUMS_ORDER)
-        charged = powers * charges[leaves][..., None]
-        return np.matmul(charged.transpose(0, 2, 1), powers.conj())
+    def gather(some: slice) -> None:
+        powers = _powers(tree.offsets[some], SUMS_ORDER)
+        charged = powers * charges[some][..., None]
+        moments[tree.nodes(tree.depth)][some] = np.matmul(charged.transpose(0, 2, 1), powers.conj())
 
-    moments = [np.concatenate(run(gather, _slices(len(charges))))]
+    tree.threads.run(gather, _slices(len(charges)))
     for level in range(tree.depth, 0, -1):
-        parents = 0
         for i in (0, 1):
             matrix = _shift_matrix(tree, level, i, SUMS_ORDER)
-            shifted = np.matmul(matrix, moments[0][i::2])
-            parents = parents + np.matmul(shifted, matrix.conj().transpose(0, 2, 1))
-        moments.insert(0, parents)
+            shifted = np.matmul(matrix, moments[tree.nodes(level)][i::2])
+            moments[tree.nodes(level - 1)] += np.matmul(shifted, matrix.conj().transpose(0, 2, 1))
     return moments
 
 
-def _far_sums(tree: _Tree, far: list[_Pairs], charges: np.ndarray, run: Run) -> np.ndarray:
+def _far_sums(tree: _Tree, charges: np.ndarray) -> np.ndarray:
     """The sum of the distances between all points of far groups, and that of the inverse
     distances. ``charges`` (1 or 0) say which points count, with a row for each leaf."""
-    moments = _mixed_moments(tree, charges, run)
+    moments = _mixed_moments(tree, charges)
 
     def product(matrix: np.ndarray, sides: list[np.ndarray]) -> np.ndarray:
         """The sum over the pairs of points of two groups. As the moments (i, j) and (j, i)
@@ -325,15 +401,18 @@ def _far_sums(tree: _Tree, far: list[_Pairs], charges: np.ndarray, run: Run) -> 
         )
         return np.einsum("ipj,jpi->p", first, second.conj()).real
 
-    def level_sums(level: int, part: _Pairs) -> tuple[float, float]:
+    def sums(pairs: _Pairs) -> np.ndarray:
         # Each two groups are there twice, with the same sums.
-        once = part.targets < part.sources
-        part = _Pairs(part.targets[once], part.sources[once])
-        between = tree.centers[level][part.targets] - tree.centers[level][part.sources]
+        once = pairs.targets < pairs.sources
+        parts = _Pairs(pairs.targets[once], pairs.sources[once]).parts(SUMMED_AT_ONCE)
+        return np.sum([(0.0, 0.0), *map(part_sums, parts)], axis=0)
+
+    def part_sums(part: _Pairs) -> tuple[float, float]:
+        between = tree.centers[part.targets] - tree.centers[part.sources]
         sides = []
         for side in part:
-            powers = _powers(tree.scales[level][side] / between, SUMS_ORDER)
-            side_moments = moments[level][side].transpose(1, 0, 2) * powers.T[..., None]
+            powers = _powers(tree.scales[side] / between, SUMS_ORDER)
+            side_moments = moments[side].transpose(1, 0, 2) * powers.T[..., None]
             sides.append(np.ascontiguousarray(side_moments * powers.conj()))
         distances = np.abs(between)
         return (
@@ -341,10 +420,7 @@ def _far_sums(tree: _Tree, far: list[_Pairs], charges: np.ndarray, run: Run) -> 
             2 * float(product(_INVERSE_DISTANCE, sides) @ (1 / distances)),
         )
 
-    work = [
-        (i, part) for i, pairs in enumerate(far) for part in pairs.parts(GROUP_PAIRS_AT_ONCE // 4)
-    ]
-    return np.sum([(0.0, 0.0), *run(lambda item: level_sums(*item), work)], axis=0)
+    return np.sum([(0.0, 0.0), *tree.visit(sums, far=True)], axis=0)
 
 
 # --------------------------------------------------------------------------
@@ -360,25 +436,25 @@ class _Sums(NamedTuple):
     inverse_distances: float = 0.0  #: between the classes
 
 
-def _near_sums(
-    tree: _Tree, near: _Pairs, labels: np.ndarray | None, discrete: bool, gravity: bool, run: Run
-) -> _Sums:
+def _near_sums(tree: _Tree, labels: np.ndarray | None, discrete: bool, gravity: bool) -> _Sums:
     """The part of the near points, pair by pair; its forces have a row for each leaf.
     ``labels`` are the points' classes or targets; ``None``: all points push each other."""
     forces = np.zeros_like(tree.points)
     n = max(1, POINT_PAIRS_AT_ONCE // tree.size**2)
-    parts = near.parts(n)
-    longest = max((len(part.targets) for part in parts), default=0)
+    # New memory for each part would take as long as the sums.
+    memory = threading.local()
 
     def differences(values: np.ndarray, part: _Pairs, room: np.ndarray) -> np.ndarray:
         """Between each point of the targets and each of the sources, in ``room``."""
         left, right = values[part.targets][:, :, None], values[part.sources][:, None, :]
         return np.subtract(left, right, out=room[: len(part.targets)])
 
-    def work(some: slice) -> tuple[float, float]:
-        # New memory for each part would take as long as the sums.
-        rooms = np.empty((6 if gravity else 4, longest, tree.size, tree.size))
-        return tuple(np.sum([(0.0, 0.0), *(add(part, rooms) for part in parts[some])], axis=0))
+    def near(pairs: _Pairs) -> np.ndarray:
+        pairs = _Pairs(pairs.targets - len(tree.x), pairs.sources - len(tree.x))  # the leaves
+        if not hasattr(memory, "rooms"):
+            memory.rooms = np.empty((6 if gravity else 4, n, tree.size, tree.size))
+        sums = (add(part, memory.rooms) for part in pairs.parts(n))
+        return np.sum([(0.0, 0.0), *sums], axis=0)
 
     def add(part: _Pairs, rooms: np.ndarray) -> tuple[float, float]:
         dx, dy = differences(tree.x, part, rooms[0]), differences(tree.y, part, rooms[1])
@@ -406,17 +482,23 @@ def _near_sums(
             distances *= apart == 0
         return float(np.vdot(both, np.matmul(distances, counted)[..., 0])), float(inverse)
 
-    return _Sums(forces, *np.sum([(0.0, 0.0), *run(work, _slices(len(parts)))], axis=0))
+    return _Sums(forces, *np.sum([(0.0, 0.0), *tree.visit(near, far=False)], axis=0))
 
 
 class PairForces:
     """The forces that move the rows in FreeViz: :meth:`__call__` gives them for the rows'
     places. ``labels`` has the class of each row (NaN: none, so that the row is pushed away
-    by all others), or, if they aren't ``discrete``, the numeric target."""
+    by all others), or, if they aren't ``discrete``, the numeric target. ``check`` is called
+    every moment in the ``threads``, and may raise an exception to stop."""
 
-    def __init__(self, labels: np.ndarray, discrete: bool, threads: Executor):
-        self.discrete = discrete
-        self.run: Run = lambda work, items: list(threads.map(work, items))
+    def __init__(
+        self,
+        labels: np.ndarray,
+        discrete: bool,
+        threads: Executor,
+        check: Callable[[], None] = lambda: None,
+    ):
+        self.discrete, self.threads = discrete, _Threads(threads, check)
         if not discrete:
             self.labels = labels - labels.mean()
             return
@@ -461,22 +543,21 @@ class PairForces:
 
     def _between(self, points: np.ndarray, labels: np.ndarray | None, gravity: bool) -> _Sums:
         """The sums over the pairs of points with different ``labels``, or over all pairs."""
-        tree = _Tree(points, self.run)
-        far, near = tree.pairs(0 if len(points) <= EVERY_PAIR else FAR)
+        tree = _Tree(points, 0 if len(points) <= EVERY_PAIR else FAR, self.threads)
         by_leaf = None if labels is None else tree.by_leaf(labels)
-        sums = _near_sums(tree, near, by_leaf, self.discrete, gravity, self.run)
-        if not any(len(pairs.targets) for pairs in far):
+        sums = _near_sums(tree, by_leaf, self.discrete, gravity)
+        if not tree.far:
             return sums._replace(forces=tree.by_point(sums.forces))
         forces, distances, inverse = sums
         for charges, factors in self._charges(by_leaf):
-            forces += factors * _far_forces(tree, far, charges * tree.counted, self.run)
+            forces += factors * _far_forces(tree, charges * tree.counted)
         if gravity:
-            everything = _far_sums(tree, far, tree.counted, self.run)
+            everything = _far_sums(tree, tree.counted)
             distances, inverse = np.array([distances, inverse]) + everything
             if labels is not None:
                 distances -= everything[0]
                 for i in range(len(self.classes)):
-                    within = _far_sums(tree, far, (by_leaf == i) * tree.counted, self.run)
+                    within = _far_sums(tree, (by_leaf == i) * tree.counted)
                     distances += within[0]
                     inverse -= within[1]
         return _Sums(tree.by_point(forces), distances, inverse)
