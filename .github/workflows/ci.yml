@@ -54,5 +54,6 @@ jobs:
       - name: Import rules
         run: lint-imports
 
+      # Test files share nothing, so they run in parallel, each file in one process.
       - name: Pytest
-        run: pytest -q
+        run: pytest -q -n auto --dist loadfile

@@ -1136,13 +1136,15 @@ Ruff also checks the size of functions (complexity at most 12, at most 6 argumen
 
 `QT_QPA_PLATFORM=offscreen` lets the tests that create Orange widgets run without opening windows. On macOS you can leave it out.
 
+The test files share nothing (random ports, private settings and state folders), so they can run in parallel, each file in one process. `pytest -n 4 --dist loadfile` takes less than half the time. CI does the same with a process per CPU.
+
 Slow tests, such as loading a table of a million rows and checking its memory use, are marked `slow` and skipped by default (CI skips them too). Run them with:
 
 ```sh
 .venv/bin/pytest -m slow -s
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same four commands on Ubuntu on every push and pull request, with Python 3.10, the oldest version the add-on supports, so code that needs a newer Python fails there. Python 3.10 also gets an older Orange (the newest that supports it, 3.39.0 in November 2026), so CI covers that too. To reproduce CI locally, use a throwaway venv outside the repository:
+CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu on every push and pull request, with Python 3.10, the oldest version the add-on supports, so code that needs a newer Python fails there. Python 3.10 also gets an older Orange (the newest that supports it, 3.39.0 in November 2026), so CI covers that too. To reproduce CI locally, use a throwaway venv outside the repository:
 
 ```sh
 uv venv --python 3.10 /tmp/venv310

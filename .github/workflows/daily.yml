@@ -89,7 +89,10 @@ jobs:
       - name: Pytest
         id: pytest
         run: |
-          run_tests() { pytest -q --continue-on-collection-errors "$@"; }
+          # In parallel, unless the release is older than its use of pytest-xdist.
+          parallel=()
+          if python -c "import xdist" 2>/dev/null; then parallel=(-n auto --dist loadfile); fi
+          run_tests() { pytest -q --continue-on-collection-errors "${parallel[@]}" "$@"; }
           run_tests || run_tests --last-failed
 
       - name: Keep the result for the report

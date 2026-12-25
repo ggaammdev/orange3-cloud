@@ -51,6 +51,7 @@ dev = [
     "import-linter",
     "psutil",
     "pytest",
+    "pytest-xdist",
     "ruff",
 ]
 
