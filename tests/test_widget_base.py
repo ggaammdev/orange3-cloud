@@ -421,10 +421,10 @@ def test_progress_with_recorded_steps():
 
         def work(task):
             runs.append(task.resolve(data))
-            result = task.run_job("something")
+            task.run_job("something")
             if len(runs) < n_runs:
                 raise CloudNotFoundError(ErrorCode.NOT_FOUND, "The table was dropped.")
-            return result
+            return task.run_job("something else")  # whose progress begins at 0 again
 
         run_again_if_gone(work, task)
         assert shown == sorted(shown)
