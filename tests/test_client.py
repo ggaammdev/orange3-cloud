@@ -5,7 +5,11 @@ self-signed certificate, so the tests also cover the client's TLS pinning.
 """
 
 import os
+import socket
+import ssl
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -52,6 +56,50 @@ def test_info(client):
     assert info.cpu_count >= 1
     assert "orange3-cloud" in info.packages
     assert "test-token" not in repr(client)
+
+
+@pytest.fixture
+def silent_machine(tmp_path):
+    """A server that takes requests and never answers: yields its URL, certificate and an
+    event that is set when a request has arrived."""
+    cert, key = self_signed_certificate()
+    (tmp_path / "cert.pem").write_text(cert)
+    (tmp_path / "key.pem").write_text(key)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(tmp_path / "cert.pem", tmp_path / "key.pem")
+    arrived, done = threading.Event(), threading.Event()
+
+    def serve():
+        connection, _ = listening.accept()
+        with context.wrap_socket(connection, server_side=True) as connection:
+            connection.recv(1)
+            arrived.set()
+            done.wait(60)
+
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        yield f"https://127.0.0.1:{listening.getsockname()[1]}", cert, arrived
+        done.set()
+        thread.join(10)
+
+
+@pytest.mark.parametrize("name", ["job_info", "get_object", "write_table_file"])
+def test_closing_ends_waiting_requests(silent_machine, name):
+    """A request that waits for its answer when the client is closed fails at once, not
+    after its time limit: a widget's only thread could do nothing else until then. So does
+    one that is sent later. A GET, a download and a POST."""
+    url, cert, arrived = silent_machine
+    client = CloudClient(url, TOKEN, cert)
+    with ThreadPoolExecutor(1) as thread:
+        waiting = thread.submit(getattr(client, name), "x")
+        assert arrived.wait(10)
+        time.sleep(0.1)  # until it waits for the answer
+        client.close()
+        with pytest.raises(CloudConnectionError, match="was closed"):
+            waiting.result(timeout=5)
+    with pytest.raises(CloudConnectionError, match="was closed"):
+        getattr(client, name)("x")
 
 
 def test_tls_trusts_only_the_machines_certificate(machine):

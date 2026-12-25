@@ -27,7 +27,7 @@ orangecontrib/cloud/
                     local_columns.py: their columns), tables saved as files (exports.py) and the add-on's own recipes (recipes/: a module per family)
     env.py          the user's Python and package versions (EnvironmentSpec)
     settings.py     the add-on's settings, in Orange's settings store, with each provider's own (ProviderSettings)
-    client/         HTTP client (api.py, with errors.py and downloads.py), CloudSession, machine providers
+    client/         HTTP client (api.py, with errors.py, downloads.py and connections.py), CloudSession, machine providers
                     (providers/: the interface in base.py, registry.py, sizes.py, prices.py (each cloud's
                     <cloud>_prices.json), setup_checks.py (the setup checks' results), cli_tools.py (the clouds'
                     command-line tools), cloud_vm.py (this computer's address, boot progress), cloud_init.py and

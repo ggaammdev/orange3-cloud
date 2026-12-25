@@ -42,6 +42,7 @@ from typing import IO, Any, BinaryIO
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from orangecontrib.cloud.client.connections import OpenConnections
 from orangecontrib.cloud.client.downloads import Download, DownloadProgress, FileDownload
 from orangecontrib.cloud.client.errors import (
     CloudCancelled,
@@ -184,7 +185,10 @@ class CloudClient:
         self.server_hostname = server_hostname
         self.retries = max(0, retries)
         self._local = threading.local()  # each thread's giving_up_when()
-        self._extensions = {"sni_hostname": server_hostname} if server_hostname else None
+        self._connections = OpenConnections()
+        self._extensions: dict[str, Any] = {"trace": self._connections.trace}
+        if server_hostname:
+            self._extensions["sni_hostname"] = server_hostname
         self._http = httpx.Client(
             base_url=self.base_url,
             headers={"Authorization": f"Bearer {token}"},
@@ -199,7 +203,9 @@ class CloudClient:
     # Lifetime
 
     def close(self) -> None:
-        """Close the HTTP connections."""
+        """Close the HTTP connections. Requests that other threads wait for, and later
+        ones, fail with a :class:`CloudConnectionError`."""
+        self._connections.end()
         self._http.close()
 
     def __enter__(self) -> CloudClient:
@@ -221,7 +227,7 @@ class CloudClient:
 
     def _gave_up(self) -> bool:
         stop = getattr(self._local, "stop", None)
-        return stop is not None and stop()
+        return self._connections.ended or (stop is not None and stop())
 
     # Low level
 
@@ -232,7 +238,10 @@ class CloudClient:
         for attempt in range(attempts):
             last = attempt == attempts - 1
             try:
-                response = self._http.request(method, url, extensions=self._extensions, **kwargs)
+                with self._connections.request():
+                    response = self._http.request(
+                        method, url, extensions=self._extensions, **kwargs
+                    )
             except _RETRY_ERRORS as exc:
                 if last or _is_certificate_error(exc) or self._gave_up():
                     raise self._connection_error(exc) from exc
@@ -247,6 +256,8 @@ class CloudClient:
         raise AssertionError("unreachable")
 
     def _connection_error(self, exc: httpx.HTTPError) -> CloudConnectionError:
+        if self._connections.ended:
+            return CloudConnectionError(f"The connection to {self.base_url} was closed.")
         if isinstance(exc, httpx.TimeoutException):
             what = "didn't answer in time"
         elif _is_certificate_error(exc):
@@ -654,9 +665,12 @@ class CloudClient:
         """One request: the whole file, or the rest of it."""
         download.started = False
         headers = download.resume_headers()
-        with self._http.stream(
-            "GET", download.url, headers=headers, extensions=self._extensions
-        ) as response:
+        with (
+            self._connections.request(),
+            self._http.stream(
+                "GET", download.url, headers=headers, extensions=self._extensions
+            ) as response,
+        ):
             if not response.is_success:
                 response.read()
                 if response.status_code in _RETRY_STATUSES:
