@@ -43,7 +43,7 @@ from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
 
-__all__ = ["METRICS", "OWCloudDistances"]
+__all__ = ["METRICS", "OWCloudDistances", "free"]
 
 
 class Metric(NamedTuple):
@@ -163,8 +163,8 @@ def summarize_cloud_distances(distances: CloudDistances) -> PartialSummary:
     return PartialSummary(f"{distances.n_items:,}×{distances.n_items:,}", str(distances))
 
 
-def _free(client: CloudClient, object_ids: list[str]) -> None:
-    """Delete replaced distance matrices on the machine (best effort)."""
+def free(client: CloudClient, object_ids: list[str]) -> None:
+    """Delete objects that nothing uses any more on the machine (best effort)."""
     for object_id in object_ids:
         with contextlib.suppress(CloudError):
             client.delete_object(object_id)
@@ -293,7 +293,7 @@ class OWCloudDistances(OWCloudBaseWidget):
             _, sizes = self.size_choices()
 
             def work(task: CloudTask) -> _Computed:
-                _free(task.client, stale)
+                free(task.client, stale)
                 return _compute(task, data, params, machine_id, sizes)
 
             self.run_cloud(work, on_done=self._computed)

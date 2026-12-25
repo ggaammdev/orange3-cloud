@@ -54,10 +54,10 @@ from orangecontrib.cloud.widgets.distances_viewer import (
     NO_LABELS,
     CellsPage,
     OWCloudDistancesViewer,
-    free,
     reading_matrix,
     with_columns,
 )
+from orangecontrib.cloud.widgets.owclouddistances import free
 from orangecontrib.cloud.widgets.selection import (
     Range,
     SelectionOutputs,
@@ -164,8 +164,6 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
         self.view = DistanceMapView(self._color_map())
         self.grid_widget = self.view.grid_widget
         self.mainArea.layout().addWidget(self.view)
-        self.loader.loaded.connect(self._show_labels)
-        self.loader.failed.connect(self.on_exception)
         self._update_texts()
 
     def _add_controls(self) -> None:
@@ -217,7 +215,10 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
         self._update_texts()
 
     def _sorting_changed(self) -> None:
+        selected = bool(self.ranges)
         self._clear_map()
+        if selected:  # the map may not come, and then nothing is selected
+            self.commit.deferred()
         if self.distances is not None and not self.is_refused:
             self.refresh()
 
@@ -281,7 +282,7 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
         image.selectionChanged.connect(self._selected)
         self._say_averages()
         self._update_texts()
-        self._load_labels()
+        self.load_page()
         if is_new:
             self.commit.now()
         else:
@@ -330,11 +331,7 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
         shown = {*filter_visible(columns), *self.distances.table.domain.metas}
         return [column for column in columns if column in shown]
 
-    def labels_changed(self) -> None:
-        if self._map is not None:
-            self._load_labels()
-
-    def _load_labels(self) -> None:
+    def load_page(self) -> None:
         """Ask for the labels, and without any for the numbers of the items, which the
         tooltips show."""
         n, order = self._map.info.n_items, self._map.order
@@ -343,9 +340,9 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
             rows=(0, n), columns=(0, 0), block=self._map.block,
             order=order and order.object_id, **labels,
         )  # fmt: skip
-        self.loader.load(self.distances, request, self.annotation_idx)
+        self.ask_for(request)
 
-    def _show_labels(self, page: CellsPage) -> None:
+    def show_page(self, page: CellsPage) -> None:
         """Write the labels beside the map if each cell is one distance."""
         texts = page.cells.row_labels.texts
         chosen, large = page.labels != NO_LABELS, self._map.block > 1

@@ -131,6 +131,7 @@ def select_distances_operation(ctx: JobContext) -> dict[str, Any]:
         raise OperationError(ErrorCode.BAD_REQUEST, message)
     items = np.concatenate([np.arange(*positions) for positions in params.ranges])
     k, table = len(items), matrix.row_items
+    # Between columns, the smaller matrix needs only their names.
     needed = 8 * k * k + (0 if by_columns else table_memory(table) * k // n)
     budget = make_room(ctx, needed)
     if needed > budget:
@@ -153,10 +154,10 @@ def select_distances_operation(ctx: JobContext) -> dict[str, Any]:
 
 
 def _with_columns(table: Any, items: np.ndarray) -> Any:
-    """``table`` with only the features at ``items``: the matrix's columns are labelled
-    by its features."""
+    """No rows of ``table``, with only the features at ``items``, which label the matrix's
+    columns. A copy of all rows would need memory for nothing."""
     from Orange.data import Domain
 
     domain = table.domain
     features = [domain.attributes[i] for i in items]
-    return table.transform(Domain(features, domain.class_vars, domain.metas))
+    return table[:0].transform(Domain(features, domain.class_vars, domain.metas))

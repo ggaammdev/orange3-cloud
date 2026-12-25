@@ -12,7 +12,7 @@ job), and between rows also as the cloud table's rows, which need no job.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from AnyQt.QtCore import QSize, Qt, QTimer
 from AnyQt.QtWidgets import QApplication, QTableView
@@ -33,10 +33,10 @@ from orangecontrib.cloud.widgets.distances_viewer import (
     NO_LABELS,
     CellsPage,
     OWCloudDistancesViewer,
-    free,
     reading_matrix,
     with_columns,
 )
+from orangecontrib.cloud.widgets.owclouddistances import free
 from orangecontrib.cloud.widgets.selection import (
     Range,
     SelectionOutputs,
@@ -76,15 +76,6 @@ def selected_distances(
     )
 
 
-@dataclass(eq=False)
-class _Opened:
-    """New distances, and those between the selected items of the workflow."""
-
-    info: MatrixInfo
-    ranges: list[Range]
-    selected: CloudDistances | None = None
-
-
 class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
     """Show distances that stay on the machine, a page at a time."""
 
@@ -116,8 +107,6 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
         self._output: CloudDistances | None = None
         self._output_ranges: list[Range] = []
         self._output_copied = False
-        #: Whether the last page couldn't be fetched, and a message says so.
-        self._page_failed = False
         self._add_controls()
         self.model = CellsModel(self)
         self.view = MatrixView()
@@ -125,13 +114,15 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
         self.view.setSelectionBehavior(QTableView.SelectionBehavior.SelectItems)
         self.view.setSelectionModel(SymmetricSelectionModel(self.model, self.view))
         self.view.selectionModel().selectionChanged.connect(self._selected_in_view)
-        self.view.moved.connect(self._load_page)
+        self.view.moved.connect(self.load_page)
         self.mainArea.layout().addWidget(self.view)
-        self.loader.loaded.connect(self._show_page)
-        self.loader.failed.connect(self._show_page_error)
         #: Sends the selection once the mouse button is up: dragging changes it many times.
         self._release_timer = QTimer(self, interval=RELEASE_CHECK, singleShot=True)
         self._release_timer.timeout.connect(self._commit_when_released)
+        #: Sends the selection of a workflow after its distances are shown: a task can't
+        #: start another one when it ends.
+        self._saved_timer = QTimer(self, interval=0, singleShot=True)
+        self._saved_timer.timeout.connect(self._commit_saved)
         self._update_texts()
 
     def _add_controls(self) -> None:
@@ -151,45 +142,41 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
 
     def clear_view(self) -> None:
         self.loader.cancel()
+        self._saved_timer.stop()
         self.model.set_matrix(None)
-        self._page_failed = False
         self._send(self.Outputs.selected_data, None)
         self._send_distances(None, [])
         self._update_texts()
 
     def refresh(self) -> None:
-        """Get what the machine says of new distances, and what the selection of the
-        workflow, or of the distances before, gives."""
+        """Get what the machine says of new distances."""
         distances, stale = self.distances, self.take_stale()
 
-        def work(task: CloudTask) -> _Opened:
+        def work(task: CloudTask) -> MatrixInfo:
             free(task.client, stale)
             object_id = distances.resolve(task.machine_id)
             task.set_status("Reading the distances")
             with reading_matrix():
-                info = task.client.distance_matrix(object_id)
-            opened = _Opened(info, [])
-            if self.selection is not None and self.selection[0] == (info.n_items, info.axis):
-                opened.ranges = [tuple(positions) for positions in self.selection[1]]
-                opened.selected = selected_distances(task, distances, opened.ranges)
-            return opened
+                return task.client.distance_matrix(object_id)
 
         self.run_cloud(work, on_done=self._open)
         self._update_texts()
 
-    def _open(self, opened: _Opened) -> None:
-        """Show new distances."""
-        if not self.set_info(opened.info):
+    def _open(self, info: MatrixInfo) -> None:
+        """Show new distances, with the selection of the workflow, or of the distances
+        before, if they are between as many items. Its copy comes after this: if the machine
+        has no memory for it, the user can select fewer."""
+        if not self.set_info(info):
             return
-        self.model.set_matrix(opened.info)
+        self.model.set_matrix(info)
         self.view.show_labels(self.annotation_idx != NO_LABELS)
-        if opened.selected is not None:
-            self._select(opened.ranges)
+        if self.selection is not None and self.selection[0] == (info.n_items, info.axis):
+            self.selection = self.selection[0], [tuple(ends) for ends in self.selection[1]]
+            self._select(self.ranges)
+            self._saved_timer.start()
         else:
             self.selection = None
-        self._send(self.Outputs.selected_data, self._selected_rows())
-        self._send_distances(opened.selected, opened.ranges)
-        self._load_page()
+        self.load_page()
         self._update_texts()
 
     def _select(self, ranges: list[Range]) -> None:
@@ -200,24 +187,18 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
         model.blockSignals(False)
         self.view.viewport().update()
 
-    def _load_page(self) -> None:
+    def load_page(self) -> None:
         """Ask for what is on the screen, if it isn't there."""
         if self.model.info is None or self.loader.task is not None:
             return  # a page that arrives looks again
         page, labels = self.model.page, self.annotation_idx
         if page is not None and page.labels == labels and page.covers(*self.view.visible()):
             return
-        if not self.session.is_connected:
-            self.Error.not_connected()
-            return
         rows, columns = self.view.wanted()
-        request = CellsRequest(rows=rows, columns=columns, **self.label_request())
-        self.loader.load(self.distances, request, labels)
+        self.ask_for(CellsRequest(rows=rows, columns=columns, **self.label_request()))
 
-    def _show_page(self, page: CellsPage) -> None:
-        if self._page_failed:
-            self._page_failed = False
-            self._clear_cloud_messages()
+    def show_page(self, page: CellsPage) -> None:
+        """Show the distances on the screen."""
         if page.labels == self.annotation_idx:
             if self.label is not None and not isinstance(self.label, str):
                 page.color_labels(self.label)
@@ -226,19 +207,15 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
         # The view may have moved meanwhile, or the labels leave less room.
         self.view.look_again()
 
-    def _show_page_error(self, ex: Exception) -> None:
-        """Say why a page didn't come. The next move asks again."""
-        self.on_exception(ex)
-        self._page_failed = True
-
     def labels_changed(self) -> None:
-        if self.model.info is not None:
-            self.view.show_labels(self.annotation_idx != NO_LABELS)
-            self._load_page()
+        """The user chose other labels, or none."""
+        self.view.show_labels(self.annotation_idx != NO_LABELS)
+        super().labels_changed()
 
     def on_cloud_connected(self) -> None:
         super().on_cloud_connected()
-        self._load_page()
+        if self.is_shown and self.ranges != self._output_ranges:
+            self.commit.deferred()  # selected without a machine, or cut off
 
     # ------------------------------------------------------------------
     # The selection
@@ -257,6 +234,9 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
         self.selection = ((info.n_items, info.axis), ranges) if ranges else None
         self._update_texts()
         self._commit_when_released()
+
+    def _commit_saved(self) -> None:
+        self.commit.now()
 
     def _commit_when_released(self) -> None:
         if QApplication.mouseButtons() & Qt.MouseButton.LeftButton:

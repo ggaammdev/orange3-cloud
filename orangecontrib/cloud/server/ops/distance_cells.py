@@ -45,6 +45,10 @@ from orangecontrib.cloud.server.worker import OperationError, worker_store
 
 __all__ = ["label_column", "matrix_cells", "matrix_info", "router"]
 
+INFINITE_MESSAGE = (
+    "Some distances are infinite, so they can't be shown. A feature has infinite or very large "
+    "values: leave it out, or the rows with these values."
+)
 #: Side of the tiles that one thread goes through at a time.
 TILE = 1024
 #: What was found out about the last matrices, by their IDs.
@@ -92,13 +96,17 @@ def matrix_info(matrix: Any) -> MatrixInfo:
     least, largest, mirrored = zip(
         *_in_threads(lambda corner: _tile(values, *corner), corners), strict=True
     )
+    least, largest = min(least), max(largest)
+    # Orange's Euclidean distances to an infinite value can be the largest number there is.
+    if max(-least, largest) > np.finfo(float).max / n**2:  # then the averages are infinite
+        raise OperationError(ErrorCode.BAD_REQUEST, INFINITE_MESSAGE)
     names, first = _labels(matrix)
     return MatrixInfo(
         n_items=n,
         axis="columns" if getattr(matrix, "axis", 1) == 0 else "rows",
         symmetric=all(mirrored),
-        least=min(least),
-        largest=max(largest),
+        least=np.nan_to_num(least),  # without any known distance, as in one of NaN
+        largest=np.nan_to_num(largest),
         zero_diagonal=bool(np.allclose(np.diagonal(values), 0)),
         label_columns=names,
         label=first,

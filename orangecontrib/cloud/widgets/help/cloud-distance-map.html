@@ -31,6 +31,7 @@
 <p>With up to 1,000 rows or columns, each cell of the map is one distance. With more, the machine divides them into at most 1,000 blocks, one after another in the order of the map, and each cell is the average of <b>all</b> distances between two blocks. With 20,000 rows, a cell stands for 20 × 20 = 400 distances. The last block can have fewer rows, and its averages are then of fewer distances. The widget says how many distances a cell stands for.</p>
 <ul>
 <li><b>The colors belong to the averages</b>: they go from 0 to the largest average. This is less than the largest distance, which the widget also says. A single large distance among small ones doesn't stand out; look at it in <a href="cloud-distance-matrix.html">Cloud Distance Matrix</a>.</li>
+<li>If the widget has fewer pixels than the map has cells, each pixel shows the average of the cells under it. Enlarge the widget to see more.</li>
 <li>The cells on the diagonal include the distances of rows to themselves, which are 0.</li>
 <li><b>A selection has all rows of its cells</b>: a cell of 20 × 20 distances selects up to 40 rows. The widget says how many rows are selected.</li>
 <li>The annotations are in the tooltips: the first few of a block, and how many more it has.</li>
@@ -46,6 +47,6 @@
 <li>When the distances are between columns, there is no <b>Data</b> output. Orange's marks the rows that have the numbers of the selected columns, which means nothing.</li>
 </ul>
 <p>The selection is saved with the workflow. It comes back for distances between as many rows or columns, if they have the same order.</p>
-<p>When the machine has stopped or the matrix is gone, run Cloud Distances again.</p>
+<p>When the machine has stopped or the matrix is gone, run Cloud Distances again. Infinite distances, from features with infinite or very large values, can't be shown; the widget says so.</p>
 </body>
 </html>

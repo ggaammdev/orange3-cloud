@@ -435,7 +435,7 @@ Parts of a distance matrix that a `distances` job left on the machine, for the w
 
 #### `GET /v1/distances/{id}`
 
-What a widget has to know of all distances, as `MatrixInfo`: `n_items`, `axis` (`rows` or `columns`: what was compared), `symmetric`, `least` and `largest` (of all distances), `zero_diagonal`, `label_columns` (the columns of the table that can label the rows, or "Attribute names" between columns) and `label` (the one that Orange's Distance Matrix shows first, or `null`). The machine reads the whole matrix once and remembers the answer.
+What a widget has to know of all distances, as `MatrixInfo`: `n_items`, `axis` (`rows` or `columns`: what was compared), `symmetric`, `least` and `largest` (of all distances), `zero_diagonal`, `label_columns` (the columns of the table that can label the rows, or "Attribute names" between columns) and `label` (the one that Orange's Distance Matrix shows first, or `null`). The machine reads the whole matrix once and remembers the answer. Fails with `bad_request` if a distance is infinite, or so large that averages would be.
 
 #### `POST /v1/distances/{id}/cells`
 

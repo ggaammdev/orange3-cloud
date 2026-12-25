@@ -3,10 +3,11 @@ legend around it, laid out as in Orange's Distance Map.
 
 :class:`MapImage` draws a cell for each distance, or for the average of a block of them.
 Its coordinates are those of the cells, and its size is that of the items: if the last
-block has fewer of them, its cells are smaller. Where a cell is smaller than a pixel, the
-pixel mixes the cells in it, so none is left out. The user selects a rectangle of cells, as
-in Orange's widget. :class:`TreeImage` draws the top of a clustering of any size, for which
-Orange's dendrogram would need all of the tree.
+block has fewer of them, its cells are smaller. Where cells are smaller than a pixel, each
+pixel shows the average of what is under it (:func:`averaged`), so none is left out: Qt would
+skip whole rows and columns, even with its smooth transformation. The user selects a
+rectangle of cells, as in Orange's widget. :class:`TreeImage` draws the top of a clustering
+of any size, for which Orange's dendrogram would need all of the tree.
 
 The classes follow Orange's (``tests/test_orange_copies.py`` names them).
 """
@@ -20,18 +21,29 @@ import numpy as np
 import pyqtgraph as pg
 from AnyQt.QtCore import QPointF, QRectF, QSizeF, Qt
 from AnyQt.QtCore import pyqtSignal as Signal
-from AnyQt.QtGui import QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QTransform
+from AnyQt.QtGui import QFontMetrics, QImage, QPainter, QPainterPath, QPalette, QPen, QTransform
 from AnyQt.QtWidgets import QGraphicsGridLayout, QGraphicsRectItem, QGraphicsWidget, QSizePolicy
 from Orange.widgets.unsupervised.owdistancemap import GraphicsView, TextList
 from Orange.widgets.visualize.utils.heatmap import GradientColorMap, GradientLegendWidget
 
 from orangecontrib.cloud.protocol.distances import TreeTop
 
-__all__ = ["DistanceMapView", "MapImage", "TreeImage"]
+__all__ = ["DistanceMapView", "MapImage", "TreeImage", "averaged"]
 
 #: The first position and the one after the last.
 Range = tuple[int, int]
 LEFT_BUTTON, RIGHT_BUTTON = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
+
+
+def averaged(cells: np.ndarray, side: float, n_parts: int) -> np.ndarray:
+    """The averages of the rows of ``cells`` in ``n_parts`` equal parts of the ``side``, on
+    which each row takes a length of 1 (the last one less, if ``side`` ends in it). A row on
+    the edge of a part counts in both, by its share."""
+    edges = np.linspace(0, side, n_parts + 1)
+    last = np.minimum(edges.astype(int), len(cells) - 1)  # the row at each edge
+    sums = np.vstack([np.zeros(cells.shape[1]), np.cumsum(cells, axis=0)])
+    up_to = sums[last] + (edges - last)[:, None] * cells[last]
+    return np.diff(up_to, axis=0) * (n_parts / side)
 
 
 class MapImage(pg.ImageItem):
@@ -41,6 +53,8 @@ class MapImage(pg.ImageItem):
     selectionChanged = Signal()
 
     def __init__(self, cells: np.ndarray, n_items: int, block: int):
+        #: The image for cells smaller than a pixel, and its height and width in pixels.
+        self._small: tuple[tuple[int, int], QImage] | None = None
         super().__init__(cells, axisOrder="row-major", autoLevels=False)
         self.n_items, self.block = n_items, block
         #: The labels of the rows and columns, for the tooltips.
@@ -60,12 +74,33 @@ class MapImage(pg.ImageItem):
         """The length of a side, in cells; the last one may count less."""
         return self.n_items / self.block
 
+    def setImage(self, *args: Any, **kwargs: Any) -> None:
+        """Draw other cells, or the same ones in other colors (pyqtgraph calls it for both)."""
+        self._small = None
+        super().setImage(*args, **kwargs)
+
     def paint(self, painter: QPainter, *args: Any) -> None:
-        """Mix the cells that share a pixel, and keep the edges of larger ones sharp."""
-        across = painter.combinedTransform().mapRect(QRectF(0, 0, 1, 1))
-        small = min(across.width(), across.height()) < 1
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, small)
-        super().paint(painter, *args)
+        """Average the cells that share a pixel, and keep the edges of larger ones sharp."""
+        whole = QRectF(0, 0, self.side, self.side)
+        across = painter.combinedTransform().mapRect(whole)
+        size = int(np.ceil(across.height())), int(np.ceil(across.width()))
+        smooth = QPainter.RenderHint.SmoothPixmapTransform
+        if min(across.width(), across.height()) >= self.side:
+            painter.setRenderHint(smooth, False)
+            super().paint(painter, *args)
+        elif min(size) > 0:
+            painter.setRenderHint(smooth, True)  # its pixels aren't quite those of the screen
+            painter.drawImage(whole, self._small_image(size))
+
+    def _small_image(self, size: tuple[int, int]) -> QImage:
+        """The cells averaged for this height and width in pixels, in their colors."""
+        if self._small is None or self._small[0] != size:
+            cells = averaged(self.image, self.side, size[0])
+            cells = averaged(cells.T, self.side, size[1]).T
+            image = pg.ImageItem(cells, axisOrder="row-major", levels=self.levels, lut=self.lut)
+            image.render()
+            self._small = size, image.qimage
+        return self._small[1]
 
     # ------------------------------------------------------------------
     # The selection

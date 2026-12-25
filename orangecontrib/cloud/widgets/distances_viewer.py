@@ -9,9 +9,10 @@ were computed from. As in Orange, the widget remembers the chosen labels for dat
 same columns.
 
 A subclass gives :meth:`~OWCloudDistancesViewer.clear_view`, which forgets what is shown,
-:meth:`~OWCloudDistancesViewer.refresh`, which asks for what new distances need, and
-:meth:`~OWCloudDistancesViewer.labels_changed`. Once it has a ``MatrixInfo``, it calls
-:meth:`~OWCloudDistancesViewer.set_info`.
+:meth:`~OWCloudDistancesViewer.refresh`, which asks for what new distances need,
+:meth:`~OWCloudDistancesViewer.load_page`, which asks for the part that is missing with
+:meth:`~OWCloudDistancesViewer.ask_for`, and :meth:`~OWCloudDistancesViewer.show_page`. Once
+it has a ``MatrixInfo``, it calls :meth:`~OWCloudDistancesViewer.set_info`.
 """
 
 from __future__ import annotations
@@ -31,8 +32,7 @@ from Orange.widgets.utils.concurrent import ConcurrentMixin, TaskState
 from Orange.widgets.utils.itemmodels import VariableListModel
 from Orange.widgets.widget import Input, Msg
 
-from orangecontrib.cloud.client.api import CloudClient
-from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.cloud_distances import CloudDistances, DistancesUnavailableError
 from orangecontrib.cloud.protocol.distances import (
@@ -54,7 +54,6 @@ __all__ = [
     "LabelsContextHandler",
     "OWCloudDistancesViewer",
     "PageLoader",
-    "free",
     "reading_matrix",
     "with_columns",
 ]
@@ -70,13 +69,6 @@ def reading_matrix() -> Iterator[None]:
         yield
     except CloudNotFoundError as exc:
         raise DistancesUnavailableError() from exc
-
-
-def free(client: CloudClient, object_ids: list[str]) -> None:
-    """Delete objects that nothing uses any more on the machine (best effort)."""
-    for object_id in object_ids:
-        with contextlib.suppress(CloudError):
-            client.delete_object(object_id)
 
 
 def with_columns(distances: CloudDistances, columns: list[str]) -> Table:
@@ -197,6 +189,10 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
         #: Objects on the machine to delete at the next run: (machine ID, object ID).
         self._stale: list[tuple[str | None, str]] = []
         self.loader = PageLoader(self)
+        self.loader.loaded.connect(self._page_loaded)
+        self.loader.failed.connect(self._page_failed)
+        #: Whether the last page couldn't be fetched, and a message says so.
+        self._page_error = False
 
     def add_label_choice(self, box: Any, **options: Any) -> None:
         """Add the choice of the labels to ``box``."""
@@ -231,7 +227,7 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
         self.closeContext()
         self._clear_cloud_messages()
         self.Error.clear()
-        self.distances, self.matrix_info = distances, None
+        self.distances, self.matrix_info, self._page_error = distances, None, False
         self._set_annotations([])
         self.clear_view()
         if distances is not None and distances.n_items < self.LEAST_ITEMS:
@@ -243,6 +239,8 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
         wait = self.is_shown or self.is_refused or self.task is not None
         if self.distances is not None and not wait:
             self.refresh()
+        elif self._page_error:
+            self.load_page()
 
     @property
     def is_refused(self) -> bool:
@@ -283,10 +281,40 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
         return [domain[name] for name in info.label_columns]
 
     # ------------------------------------------------------------------
+    # Pages
+
+    def load_page(self) -> None:
+        """Ask for the part of the matrix, or the labels, that is missing. Override."""
+
+    def show_page(self, page: CellsPage) -> None:
+        """Show what :meth:`load_page` asked for. Override."""
+
+    def ask_for(self, request: CellsRequest) -> None:
+        """Fetch a page with the chosen labels, unless there is no machine."""
+        if self.session.is_connected:
+            self.loader.load(self.distances, request, self.annotation_idx)
+        else:
+            self._page_error = True  # asks again when it's back
+            self.Error.not_connected()
+
+    def _page_loaded(self, page: CellsPage) -> None:
+        if self._page_error:
+            self._page_error = False
+            self._clear_cloud_messages()
+        self.show_page(page)
+
+    def _page_failed(self, ex: Exception) -> None:
+        """Say why a page didn't come, until one does."""
+        self.on_exception(ex)
+        self._page_error = True
+
+    # ------------------------------------------------------------------
     # Labels
 
     def labels_changed(self) -> None:
-        """The user chose other labels. Override."""
+        """The user chose other labels."""
+        if self.is_shown:
+            self.load_page()
 
     @property
     def label(self) -> Variable | str | None:

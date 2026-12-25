@@ -576,6 +576,7 @@ COPIES: dict[str, dict[str, str]] = {
     "widgets/owclouddistancemap.py: OWCloudDistanceMap": {
         f"{_DISTANCE_MAP}:OWDistanceMap.set_distances": "8cddc20769075ab1",
         f"{_DISTANCE_MAP}:OWDistanceMap._color_map": "461fa425c42bcba5",
+        f"{_DISTANCE_MAP}:OWDistanceMap._update_color": "d8184c7d6af12dd3",
         f"{_DISTANCE_MAP}:OWDistanceMap._invalidate_selection": "99259cbfd4fc13af",
         f"{_DISTANCE_MAP}:OWDistanceMap.commit": "8d928ef04f49707e",
         f"{_DISTANCE_MAP}:OWDistanceMap.send_report": "34e17dfd5c01eebe",

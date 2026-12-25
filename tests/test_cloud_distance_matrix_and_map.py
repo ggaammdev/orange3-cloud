@@ -9,7 +9,9 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from AnyQt.QtCore import QPointF, Qt
+from AnyQt.QtGui import QImage
 from AnyQt.QtTest import QTest
+from conftest import SPEC
 from Orange.clustering import hierarchical
 from Orange.data import (
     ContinuousVariable,
@@ -19,23 +21,33 @@ from Orange.data import (
     Table,
     TimeVariable,
 )
+from Orange.misc import DistMatrix
 from Orange.widgets.unsupervised.owdistancemap import OWDistanceMap
 from Orange.widgets.unsupervised.owdistancematrix import OWDistanceMatrix
 from Orange.widgets.unsupervised.owdistances import OWDistances
+from Orange.widgets.visualize.utils.heatmap import GradientColorMap
 from step_widgets import StepWidgetTest
 
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.cloud_distances import (
     DISTANCES_UNAVAILABLE,
     DistancesUnavailableError,
 )
 from orangecontrib.cloud.data.remote_table import resolve
-from orangecontrib.cloud.protocol.distances import CellsRequest
+from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixInfo
+from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.server.ops.distance_cells import matrix_info
 from orangecontrib.cloud.widgets import owclouddistancemap
+from orangecontrib.cloud.widgets.base import CloudTask
+from orangecontrib.cloud.widgets.distance_map import DistanceMapView, MapImage, averaged
 from orangecontrib.cloud.widgets.owclouddistancemap import OWCloudDistanceMap
 from orangecontrib.cloud.widgets.owclouddistancematrix import OWCloudDistanceMatrix
 from orangecontrib.cloud.widgets.owclouddistances import (
     COSINE,
+    EUCLIDEAN,
     EUCLIDEAN_NORMALIZED,
+    MANHATTAN,
     PEARSON,
     OWCloudDistances,
 )
@@ -94,15 +106,26 @@ class DistancesTest(StepWidgetTest):
     def settle(self, w):
         """Wait until the widget has all that it asked the machine for."""
         self.wait_until_finished(w, timeout=60000)
+        self.process_events()
+        self.wait_until_finished(w, timeout=60000)  # the copy of a saved selection
         if hasattr(w, "loader"):
             if isinstance(w, OWCloudDistanceMatrix):
-                w._load_page()
+                w.load_page()
             waiting = getattr(w.view, "_wait", None)
             self.process_events(
                 lambda: w.loader.task is None and not (waiting and waiting.isActive()),
                 timeout=10000,
             )
         self.process_events()
+
+    def disconnect(self):
+        self.session.disconnect(forget=False, wait=True)
+        self.process_events()
+
+    def reconnect(self, w):
+        self.session.start_machine(wait=True, spec=SPEC)
+        self.process_events()
+        self.settle(w)
 
     def choose_label(self, w, index):
         w.annot_combo.setCurrentIndex(index)
@@ -246,11 +269,42 @@ class TestCloudDistanceMatrix(DistancesTest):
         self.settle(w)
         selected, rows = self.outputs(w)
         assert rows is None and selected.labels == ("b", "day") and selected.axis == "columns"
-        np.testing.assert_allclose(
-            selected.download(self.client), np.asarray(matrix)[np.ix_([1, 3], [1, 3])], atol=1e-12
-        )
+        copied = selected.download(self.client)
+        np.testing.assert_allclose(copied, np.asarray(matrix)[np.ix_([1, 3], [1, 3])], atol=1e-12)
+        assert len(copied.row_items) == 0  # only the names of the columns, without all rows
         w = self.show(OWCloudDistanceMatrix, selected)
         assert [text for text, *_ in self.headers(w, w.model)] == ["b", "day"] * 2
+
+    def test_no_room_for_the_selection(self):
+        """A saved selection that the machine refuses leaves the matrix, to select fewer."""
+        distances, _ = self.both_distances()
+        w = self.show(OWCloudDistanceMatrix, distances)
+        w.view.selectionModel().setSelectedItems(range(50))
+        self.settle(w)
+        settings = w.settingsHandler.pack_data(w)
+
+        def run_job(task, kind, *args, run_job=CloudTask.run_job):
+            if kind == JobKind.SELECT_DISTANCES:
+                raise CloudError(ErrorCode.PAYLOAD_TOO_LARGE, "Too large.")
+            return run_job(task, kind, *args)
+
+        with patch.object(CloudTask, "run_job", run_job):
+            again = self.show(OWCloudDistanceMatrix, distances, **settings)
+            assert self.messages(again) == {"Too large."} and again.model.rowCount() == 61
+            assert again.selection == w.selection
+        again.view.selectionModel().setSelectedItems([1, 2])
+        self.settle(again)
+        assert not self.messages(again) and self.outputs(again)[0].n_items == 2
+
+    def test_selected_without_a_machine(self):
+        distances, _ = self.both_distances()
+        w = self.show(OWCloudDistanceMatrix, distances)
+        self.disconnect()
+        w.view.selectionModel().setSelectedItems([1, 2, 3])
+        self.process_events()
+        assert self.outputs(w)[0] is None
+        self.reconnect(w)
+        assert self.outputs(w)[0].n_items == 3 and not self.messages(w)
 
     def test_distances_that_are_gone(self):
         distances, _ = self.both_distances()
@@ -405,6 +459,87 @@ class TestCloudDistanceMap(DistancesTest):
         self.client.delete_object(w._map.order.object_id)
         with pytest.raises(Exception, match="Select them again"):
             resolve(self.outputs(w)[0], self.client, self.machine_id)
+
+    def test_labels_that_did_not_come(self):
+        distances, _ = self.both_distances()
+        w = self.show(OWCloudDistanceMap, distances)
+
+        def fail(*_):
+            raise CloudError(ErrorCode.INTERNAL, "A hiccup.")
+
+        with patch.object(type(self.client), "distance_cells", fail):
+            self.choose_label(w, 2)
+        assert self.messages(w) == {"A hiccup."}
+        self.choose_label(w, 3)
+        assert not self.messages(w) and w.view.right_labels.isVisible()
+        self.choose_label(w, 0)
+        self.disconnect()
+        self.choose_label(w, 1)
+        assert w.Error.not_connected.is_shown() and not w.view.right_labels.isVisible()
+        self.reconnect(w)
+        assert not self.messages(w) and w.view.right_labels.isVisible()
+
+    def test_selection_without_a_map(self):
+        """Nothing is selected any more when a sorting is refused, also in the outputs."""
+        distances, _ = self.both_distances()
+        w = self.show(OWCloudDistanceMap, distances)
+        self.drag(w, w.view.image, (1, 1), (4, 4))
+        assert self.outputs(w)[0] is not None
+        with patch("orangecontrib.cloud.data.cloud_distances.FREE_SHARE", 1e-9):
+            w.sorting = 1
+            w._sorting_changed()
+            self.settle(w)
+        assert w.selection_label.text() == "No rows selected"
+        assert self.outputs(w) == [None, None, None]
+
+    def test_every_cell_is_drawn(self):
+        """Of 1,000 cells in fewer pixels, none is left out."""
+        lines = np.arange(3, 1000, 37)
+        cells = np.zeros((1000, 1000))
+        cells[lines] += 0.5
+        cells[:, lines] += 0.5
+        colors = GradientColorMap(
+            np.repeat(np.arange(256, dtype=np.uint8), 3).reshape(-1, 3), (0, 1), span=(0, 1)
+        )
+        view = DistanceMapView(colors)
+        view.resize(460, 420)
+        view.show_map(MapImage(cells, 1000, 1), None)
+        view.set_colors(colors)
+        view.show()
+        self.process_events()
+        drawn = view.grab().toImage().convertToFormat(QImage.Format.Format_Grayscale8)
+        assert drawn.devicePixelRatio() == 1
+        area = view.viewbox.sceneBoundingRect().toAlignedRect()
+        bits = drawn.constBits()
+        bits.setsize(drawn.sizeInBytes())
+        pixels = np.frombuffer(bits, np.uint8).reshape(drawn.height(), -1)
+        pixels = pixels[area.top() : area.bottom() + 1, area.left() : area.right() + 1] / 255
+        for axis in (0, 1):
+            across = pixels.mean(axis=1 - axis)
+            assert len(across) < 450
+            background = np.median(across)
+            for line in lines:  # as much of each as it takes of the side
+                at = int((line + 0.5) * len(across) / 1000)
+                found = (across[max(at - 3, 0) : at + 4] - background).sum()
+                assert found == pytest.approx(0.5 * len(across) / 1000, rel=0.1), (axis, line)
+
+        expected = [[(1 + 0.25 * 2) / 1.25], [(0.75 * 2 + 0.5 * 4) / 1.25]]  # half of the last one
+        np.testing.assert_allclose(averaged(np.array([[1.0], [2], [4]]), 2.5, 2), expected)
+
+
+class TestInfiniteDistances(DistancesTest):
+    __test__ = True
+
+    def test_message(self):
+        with self.local.unlocked(self.local.X):
+            self.local.X[3, 0] = np.inf
+        self.cloud = self.upload(self.local)
+        for cls, metric in ((OWCloudDistanceMatrix, EUCLIDEAN), (OWCloudDistanceMap, MANHATTAN)):
+            _, (distances,) = self.run_widget(OWCloudDistances, self.cloud, metric_id=metric)
+            (message,) = self.messages(self.show(cls, distances))
+            assert message.startswith("Some distances are infinite")
+        unknown = matrix_info(DistMatrix(np.full((2, 2), np.nan)))
+        assert MatrixInfo.model_validate_json(unknown.model_dump_json()).symmetric is False
 
 
 def test_no_request_for_many_cells():
