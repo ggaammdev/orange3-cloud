@@ -9,6 +9,7 @@ import time
 import numpy as np
 import pytest
 import scipy.stats
+from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.widgets.data.owfeaturestatistics import OWFeatureStatistics
 from Orange.widgets.visualize.owboxplot import OWBoxPlot
 from Orange.widgets.visualize.owdistributions import OWDistributions
@@ -18,6 +19,7 @@ from test_derive import CloudTableTest
 from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.server.ops.stats.histogram2d import histogram2d_stats
 from orangecontrib.cloud.widgets import owcloudscatterplot
 from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
@@ -162,6 +164,22 @@ class TestViewers(ViewerTest):
         np.testing.assert_array_equal(w.density, np.histogram2d(x, y, edges)[0])
         group_counts = w.result.stats["density"]["group_counts"]
         np.testing.assert_array_equal(group_counts.sum(axis=0), w.density)
+
+    def test_density_of_what_can_be_drawn(self):
+        """Rows with an infinite value have no place, and a colour column without any value
+        colours nothing: the others are drawn, as Orange does."""
+        x, y = np.random.default_rng(0).normal(size=(2, 50))
+        x[3], y[7], x[9] = np.inf, -np.inf, np.nan
+        nothing = DiscreteVariable("nothing", values=())
+        domain = Domain([ContinuousVariable("x"), ContinuousVariable("y")], nothing)
+        data = Table.from_numpy(domain, np.column_stack([x, y]), np.full(50, np.nan))
+        request = StatsRequest(kind=StatsKind.HISTOGRAM2D, columns=[0, 1], group_by=2, grid=20)
+        stats = histogram2d_stats(data, request)
+        drawn = np.isfinite(x) & np.isfinite(y)
+        assert stats["n_rows"] == 50 and stats["n_valid"] == 47 == drawn.sum()
+        expected = np.histogram2d(x[drawn], y[drawn], 20)[0]
+        np.testing.assert_array_equal(stats["counts"], expected)
+        assert stats["group_counts"].shape == (0, 20, 20)
 
     def test_local_data_and_bad_requests(self):
         w = self.create_widget(OWCloudBoxPlot)

@@ -6,7 +6,7 @@ another order, rows in another order), the regions are those that Python's sets 
 import tracemalloc
 from collections import Counter
 from dataclasses import replace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -56,7 +56,12 @@ from orangecontrib.cloud.protocol.recipes.venn import (
 )
 from orangecontrib.cloud.server.ops import overlaps as overlaps_module
 from orangecontrib.cloud.server.ops.overlaps import overlaps
-from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
+from orangecontrib.cloud.server.worker import (
+    JobCancelled,
+    JobContext,
+    OperationError,
+    WorkerStore,
+)
 from orangecontrib.cloud.widgets.owcloudvenndiagram import OWCloudVennDiagram
 
 IDENTITY, EQUALITY = Matching(RowsBy.IDENTITY), Matching(RowsBy.EQUALITY)
@@ -382,6 +387,20 @@ def test_equal_rows_have_the_same_id():
     replayed.others = others  # the machine puts its tables there
     np.testing.assert_array_equal(replayed(data).ids, by_name(data).ids)
     assert not np.isin(by_name(data).ids, data.ids).any()
+
+
+def test_cancel():
+    """Comparing all columns stops after the one that it is at."""
+    data = plain_table(["a", "b"], np.arange(2), np.arange(2))
+    for some in (data[:, :2], data[:, data.domain.metas]):  # numbers, and texts
+        check = Mock(side_effect=[None, JobCancelled()])
+        with pytest.raises(JobCancelled):
+            match_rows([some, some], EQUALITY, check)
+    store = WorkerStore()
+    store.tables["t"] = data
+    store.cancelled.add("j")
+    with pytest.raises(JobCancelled):
+        overlaps(JobContext("j", "overlaps", {"tables": ["t"]}, {"by": "equality"}, {}, store))
 
 
 def test_memory(monkeypatch):

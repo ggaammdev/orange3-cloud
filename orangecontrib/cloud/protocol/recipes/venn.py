@@ -138,10 +138,12 @@ def matching_bytes(n_rows: int, matching: Matching) -> int:
     return MATCHING_BYTES[RowsBy(matching.by).value] * n_rows
 
 
-def _numbered_texts(column: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _numbered_texts(column: np.ndarray, check: Callable[[], None]) -> tuple[np.ndarray, np.ndarray]:
     """The number of each text of a column, and the different texts. "" is a missing one."""
     numbers, found = pd.factorize(column, use_na_sentinel=False)
+    check()
     texts = np.array([as_text(value) for value in found], dtype=object)
+    check()
     if any(text is not value for text, value in zip(texts, found, strict=True)):
         # Missing ones of several kinds, or what a formula gave: numbers that aren't text.
         again, texts = pd.factorize(texts)
@@ -174,7 +176,7 @@ def _all_values(variables: Iterable[Variable]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(value for var in variables for value in var.values))
 
 
-def _equal_rows(tables: Sequence[Table]) -> np.ndarray:
+def _equal_rows(tables: Sequence[Table], check: Callable[[], None]) -> np.ndarray:
     """A number for each row of all tables, the same for rows with equal values: in the
     order in which they appear. A missing value equals another one."""
     first = tables[0].domain
@@ -184,6 +186,7 @@ def _equal_rows(tables: Sequence[Table]) -> np.ndarray:
     readers = [_Reader(table) for table in tables]
     groups = np.zeros(sum(map(len, tables)), dtype=np.int64)
     for place, var in enumerate((*first.variables, *first.metas)):
+        check()
         same = [own[place] for own in variables]
         columns = [reader.numbers(v) for reader, v in zip(readers, same, strict=True)]
         if var.is_discrete:
@@ -192,7 +195,7 @@ def _equal_rows(tables: Sequence[Table]) -> np.ndarray:
             columns = [_recoded(c, code) for c, code in zip(columns, codes, strict=True)]
         column = np.concatenate(columns)
         if var.is_string:
-            numbers = _numbered_texts(column)[0]
+            numbers = _numbered_texts(column, check)[0]
         else:
             numbers = pd.factorize(column, use_na_sentinel=True)[0] + 1  # 0: missing
         # Fewer than n_rows**2 pairs, and numbered anew after each column.
@@ -206,16 +209,19 @@ def _texts(table: Table, name: str | None) -> np.ndarray:
     return table.get_column(name)
 
 
-def match_rows(tables: Sequence[Table], matching: Matching) -> Matched:
-    """The items that the rows of the ``tables`` are."""
+def match_rows(
+    tables: Sequence[Table], matching: Matching, check: Callable[[], None] = lambda: None
+) -> Matched:
+    """The items that the rows of the ``tables`` are. ``check`` is called every moment, and
+    may raise an exception to stop."""
     keys, missing = None, None
     if matching.by == RowsBy.IDENTITY:
         numbers, keys = pd.factorize(np.concatenate([table.ids for table in tables]))
     elif matching.by == RowsBy.EQUALITY:
-        numbers = _equal_rows(tables)
+        numbers = _equal_rows(tables, check)
     else:
         column = np.concatenate([_texts(table, matching.column) for table in tables])
-        numbers, keys = _numbered_texts(column)
+        numbers, keys = _numbered_texts(column, check)
         missing = np.flatnonzero(keys == "")
     items = np.split(numbers, np.cumsum([len(table) for table in tables])[:-1])
     regions = np.zeros(int(numbers.max(initial=-1)) + 1, dtype=np.uint8)

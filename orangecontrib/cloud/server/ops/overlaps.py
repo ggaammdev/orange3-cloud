@@ -52,7 +52,7 @@ def overlaps(ctx: JobContext) -> dict[str, Any]:
         raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
     ctx.progress(0.0, f"Comparing {n_rows:,} rows")
     try:
-        matched = match_rows(tables, matching)
+        matched = match_rows(tables, matching, ctx.check_cancelled)
     except RecipeError as exc:
         raise OperationError(ErrorCode.BAD_REQUEST, str(exc)) from exc
     result = OverlapsResult(counts=matched.counts().tolist(), rows=matched.rows())
