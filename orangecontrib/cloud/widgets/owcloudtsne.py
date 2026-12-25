@@ -31,6 +31,7 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
+from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -61,15 +62,6 @@ def rough_runtime(rows: int, perplexity: float, multiscale: bool, cpus: int) -> 
         perplexity = min((rows - 1) / 3, 500)
     speed = (max(cpus, 1) / MEASURED_CPUS) ** 0.5
     return rows * (neighbours * max(perplexity, 1) / 30 + iterations) / speed
-
-
-def _duration(seconds: float) -> str:
-    minutes = round(seconds / 60)
-    if minutes < 2:
-        return "about a minute"
-    if minutes < 90:
-        return f"about {minutes} minutes"
-    return f"about {seconds / 3600:.0f} hours"
 
 
 @dataclass
@@ -338,7 +330,7 @@ class OWCloudTSNE(OWCloudBaseWidget):
         cpus = info.cpu_count if info is not None else 1
         seconds = rough_runtime(result, self.perplexity, self.multiscale, cpus)
         if seconds >= LONG_RUNTIME:
-            self.Warning.long_runtime(result, cpus, _duration(seconds))
+            self.Warning.long_runtime(result, cpus, rough_duration(seconds))
 
     def _embedded(self, embedded: _Embedded) -> None:
         self.run_button.setText("Start")

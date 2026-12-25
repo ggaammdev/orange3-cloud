@@ -21,6 +21,7 @@ OPERATION_MODULES = (
     "kmeans",
     "learn",
     "mds",
+    "outliers",
     "overlaps",
     "pca",
     "plot_scores",

@@ -101,7 +101,8 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Split**: for a text column, gives the unchanged table without a message: it takes the new columns from the empty row, which has no text. For a categorical column, its step is refused. Use Cloud Split, which has Split's options and finds the values on all rows.
 - **Python Script**: runs on your computer, and its `in_data` is the empty row, so a script that reads values gets only missing ones. Use Formula for new columns, or put Cloud Download before it: the script then gets all rows as an ordinary table, which has to fit in your computer's memory. Cloud Upload sends its result to the machine.
 - **Correlations**: shows "At least two instances are needed", because it sees one empty row. Use Cloud Correlations, which has Correlations' options and compares the columns on all rows. Its Features output chooses the columns of Cloud Scatter Plot.
-- **Outliers, Neighbors**: compute on the empty row and show an error.
+- **Outliers**: computes on the empty row and shows an error. Use Cloud Outliers, which has Outliers' methods and options, learns from all rows, and gives Outliers, Inliers and Data as in Orange.
+- **Neighbors**: computes on the empty row and shows an error.
 - **Save Data**: saves only the empty placeholder row. Use Cloud Save Data, which writes all rows on the machine as `.tab`, CSV or Parquet, to your cloud's storage or your computer. For Orange's other formats (Excel, Pickle), put Cloud Download before Save Data.
 - **Linear Projection**: shows "At least two data instances are required", because it sees one empty row. Use Cloud Linear Projection, which finds the placements and scores the combinations for "Suggest Features" on all rows. The selected rows give Selected Data and Data as in Orange.
 - **Radviz**: shows the same error. Use Cloud Radviz, which does the same for Radviz.

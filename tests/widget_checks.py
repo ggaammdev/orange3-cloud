@@ -319,6 +319,7 @@ CHECKS: dict[str, Check] = {
     "Group by": Check("data.owgroupby.OWGroupBy"),
     "Pivot Table": Check("data.owpivot.OWPivot"),
     "Melt": Check("data.owmelt.OWMelt"),
+    # Cloud Outliers: test_cloud_outliers.py
     "Outliers": Check("data.owoutliers.OWOutliers"),
     # Cloud Correlations: test_cloud_correlations.py
     "Correlations": Check("data.owcorrelations.OWCorrelations"),

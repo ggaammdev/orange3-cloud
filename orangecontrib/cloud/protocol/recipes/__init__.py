@@ -46,6 +46,8 @@ them:
 * :mod:`.projected`: ``ProjectedColumns``, the coordinates of a projection (Cloud Linear
   Projection, Cloud Radviz, Cloud FreeViz);
 * :mod:`.components`: ``ComponentColumns``, the principal components (Cloud PCA);
+* :mod:`.outliers`: ``OutlierRows`` and ``OutlierColumns``, the rows that a job found to
+  be outliers, or the others, and all rows with a column that says which (Cloud Outliers);
 * :mod:`.venn`: ``VennRows`` and ``VennColumns``, what the selected regions of a Venn
   diagram have, and ``match_rows``, which rows of several tables are the same (Cloud
   Venn Diagram);
@@ -57,6 +59,7 @@ them:
   ``ColumnCategories``, ``CreateClass`` and the ``values`` statistics share;
 * :mod:`.groups`: ``Groups``, the rows of each group and functions of their
   values, for all groups at once;
+* :mod:`.workers`: ``Workers``, how the machine lets a recipe work side by side;
 * :mod:`.new_rows`: ``new_row_ids``, the IDs of rows that a recipe makes.
 
 A recipe's result must depend only on the recipe and on its tables: the machine

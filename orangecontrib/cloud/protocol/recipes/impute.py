@@ -18,7 +18,7 @@ Three things are different, with the same results:
 * **Models are fitted side by side**, as in Orange's widget, but no more at a time
   than fit in the machine's memory, and each one predicts its column's missing values
   at once. The machine fits them in processes of their own, which it can stop when
-  the step is cancelled (:class:`Workers`).
+  the step is cancelled (:mod:`.workers`).
 """
 
 from __future__ import annotations
@@ -26,9 +26,8 @@ from __future__ import annotations
 import copy
 import uuid
 from collections.abc import Callable, Iterable, Mapping
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from enum import IntEnum
-from typing import Any, NamedTuple, Protocol
+from typing import Any, NamedTuple
 
 import numpy as np
 from Orange.base import Learner
@@ -44,6 +43,7 @@ from orangecontrib.cloud.protocol.errors import RecipeError
 from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.recipes.learned import LearnedFormula
+from orangecontrib.cloud.protocol.recipes.workers import Threads, Workers, in_parallel
 
 __all__ = [
     "ImputeColumns",
@@ -52,7 +52,6 @@ __all__ = [
     "RandomValues",
     "SPARSE_MESSAGE",
     "State",
-    "Workers",
     "default_learner",
     "make_method",
     "row_numbers",
@@ -103,8 +102,6 @@ NOT_FILLED = (
 #: Memory for a model, besides two copies of the columns that it learns from, in
 #: bytes per row (measured for Orange's simple tree on Linux, rounded up).
 FIT_BYTES = 400
-#: Seconds between two looks at whether the step was cancelled.
-POLL_SECONDS = 0.5
 
 
 def variable_key(var: Variable) -> Key:
@@ -187,54 +184,6 @@ class _Imputed(NamedTuple):
     columns: list[Variable]  #: none if its method can't be used for it
     #: Its values where they were missing, if they were already computed.
     values: np.ndarray | None = None
-
-
-class Workers(Protocol):
-    """Where the models are fitted. It is made with a function of a column's index
-    whose results can be pickled."""
-
-    def run(self, i: int) -> bytes | str:
-        """The function's result for the column ``i``. Called from several threads."""
-
-    def close(self) -> None:
-        """Stop what still runs, if that is possible."""
-
-
-class _Threads:
-    """Fits the models in the threads that call :meth:`run`, where nothing can stop
-    them: for the machine's tests on a computer that can't fork processes."""
-
-    def __init__(self, work: Callable[[int], bytes | str]):
-        self.run = work
-
-    def close(self) -> None:
-        """What still runs goes on to its end."""
-
-
-def _in_parallel(
-    work: Callable[[int], Any],
-    n: int,
-    progress: Callable[[int, int], Any],
-    at_once: int,
-    stop: Callable[[], None],
-) -> list[Any]:
-    """``work(i)`` for the ``n`` columns, ``at_once`` at a time, until one fails or
-    ``progress(done, n)`` raises an exception. Then no other starts, and ``stop()``
-    has to end those that run."""
-    pool = ThreadPoolExecutor(max(1, at_once))
-    try:
-        futures = [pool.submit(work, i) for i in range(n)]
-        running = set(futures)
-        while running:
-            progress(n - len(running), n)
-            done, running = wait(running, POLL_SECONDS, FIRST_COMPLETED)
-            for future in done:
-                future.result()  # raises what went wrong, without waiting for the rest
-        return [future.result() for future in futures]
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-        stop()
-        pool.shutdown()
 
 
 class ImputeColumns(Preprocess):
@@ -335,7 +284,7 @@ class ImputeColumns(Preprocess):
         data: Table,
         progress: Callable[[int, int], Any] | None = None,
         at_once: int = 1,
-        workers: Callable[[Callable[[int], Any]], Workers] = _Threads,
+        workers: Callable[[Callable[[int], Any]], Workers] = Threads,
     ) -> Table:
         """``data`` with its missing values imputed; ``progress(i, n)`` is called
         while the ``n`` columns are fitted, ``at_once`` of them at a time, and the
@@ -363,8 +312,8 @@ class ImputeColumns(Preprocess):
                 raise RecipeError(answer)
             return loads(answer, refs)
 
-        models = workers(pickled) if with_model else _Threads(pickled)
-        imputed: list[_Imputed] = _in_parallel(
+        models = workers(pickled) if with_model else Threads(pickled)
+        imputed: list[_Imputed] = in_parallel(
             work, len(columns), progress or (lambda done, n: None), at_once, models.close
         )
         result = self._result(kept, imputed)

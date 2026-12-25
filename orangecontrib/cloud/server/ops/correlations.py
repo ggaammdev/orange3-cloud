@@ -15,8 +15,6 @@ column, and pairs whose sums have lost digits.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import numpy as np
@@ -34,6 +32,7 @@ from orangecontrib.cloud.server.ops.cross_products import (
     products,
     summary,
 )
+from orangecontrib.cloud.server.ops.parallel import Progress, Report, in_threads
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
@@ -66,11 +65,6 @@ NOT_NUMERIC = "The feature isn't one of the table's numeric columns."
 # The messages of Orange's widget.
 NOT_ENOUGH_COLUMNS = "At least two numeric features are needed."
 NOT_ENOUGH_ROWS = "At least two instances are needed."
-
-#: Gets how much is done of how much, and may raise an error to end the work.
-Report = Callable[[int, int], None]
-#: Gives the :data:`Report` of the work that takes the job's progress from one share to another.
-Progress = Callable[[float, float], Report]
 
 
 def _refuse(message: str) -> OperationError:
@@ -227,7 +221,7 @@ class _Pairs:
                 pair = self.columns[self.first[i]], self.columns[self.second[i]]
                 self.r[i], self.n_rows[i] = function(*pair)
 
-        _in_threads(compare, starts, threads, report)
+        in_threads(compare, starts, threads, report)
 
     def add_up(self, places: np.ndarray, found: Moments, report: Report) -> np.ndarray:
         """Pearson's correlations of the pairs at ``places``, from the products of all of
@@ -265,17 +259,6 @@ def _from_products(
     return r, lost[first] | lost[second]
 
 
-def _in_threads(
-    function: Callable[[int], None], items: Sequence[int], threads: int, report: Report
-) -> None:
-    pool = ThreadPoolExecutor(threads)
-    try:
-        for done, _ in enumerate(pool.map(function, items)):
-            report(done, len(items))
-    finally:
-        pool.shutdown(cancel_futures=True)
-
-
 def _pearson_of(pairs: _Pairs, found: Moments, threads: int, progress: Progress) -> None:
     """Pearson's correlations. Those with one column take some of the others at a time."""
     n_pairs, one = len(pairs.r), pairs.columns.params.feature is not None
@@ -302,12 +285,12 @@ def _spearman_of_all(pairs: _Pairs, found: Moments, threads: int, progress: Prog
     def rank(i: int) -> None:
         ranks[:, i] = _ranks(ranks[:, i])
 
-    _in_threads(number, range(n_columns), threads, progress(0.1, 0.5))
+    in_threads(number, range(n_columns), threads, progress(0.1, 0.5))
     has_gaps = gaps[pairs.first] | gaps[pairs.second]
     columns.kept = {i: ranks[:, i] for i in range(n_columns)}
     pairs.compare(np.flatnonzero(has_gaps), threads, progress(0.5, 0.8))
     if not has_gaps.all():
-        _in_threads(rank, np.flatnonzero(~gaps), threads, progress(0.8, 0.85))
+        in_threads(rank, np.flatnonzero(~gaps), threads, progress(0.8, 0.85))
         sums = products(_AllRanks(ranks), np.zeros(n_columns), progress(0.85, 0.9))
         rest = np.flatnonzero(~has_gaps)
         pairs.r[rest], _ = _from_products(sums, pairs.first[rest], pairs.second[rest])
@@ -350,7 +333,7 @@ def _all_p_values(pairs: _Pairs, threads: int, report: Report) -> np.ndarray:
         part = slice(start, start + P_VALUES_AT_ONCE)
         p[part] = _p_values(pairs.r[part], pairs.n_rows[part], pairs.columns.params.method)
 
-    _in_threads(fill, starts, threads, report)
+    in_threads(fill, starts, threads, report)
     return p
 
 

@@ -23,6 +23,7 @@ __all__ = [
     "JobState",
     "ObjectInfo",
     "ObjectKind",
+    "OutliersParams",
     "OverlapsParams",
     "OverlapsResult",
     "PCAParams",
@@ -70,6 +71,7 @@ class JobKind(str, Enum):
     PROJECT = "project"  #: a projection into a plane: LDA, PCA, Radviz or FreeViz
     PCA = "pca"  #: the principal components of all features
     CORRELATIONS = "correlations"  #: the correlations between numeric columns
+    OUTLIERS = "outliers"  #: which rows are outliers
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -248,6 +250,32 @@ class CorrelationsParams(BaseModel):
     #: At most this many pairs, the strongest ones. A million, all of 1,414 columns, are
     #: 32 MB to send, and the widget lists them in 0.1 s.
     limit: int = Field(default=1_000_000, ge=1)
+
+
+class OutliersParams(BaseModel):
+    """The ``params`` of an ``outliers`` job: one of the methods of Orange's Outliers, and the
+    parameters of its learner. The result is the object ``outliers``, a
+    :class:`~.outliers.FoundOutliers`, which stays on the machine for the recipes of
+    :mod:`~.recipes.outliers`."""
+
+    method: Literal["svm", "covariance", "lof", "isolation_forest"]
+    #: About how many of the rows are outliers, as a share; not for ``svm``.
+    contamination: float = Field(default=0.1, gt=0, le=0.5)
+    #: ``svm``: at most this share of the rows is outside, and the kernel's coefficient.
+    nu: float = Field(default=0.5, gt=0, le=1)
+    gamma: float = Field(default=0.01, gt=0)
+    #: ``covariance``: the share of the rows that are certainly no outliers; ``None``: half.
+    support_fraction: float | None = Field(default=None, gt=0, le=1)
+    #: ``lof``: how many of the nearest rows a row is compared with, and by which distance.
+    n_neighbors: int = Field(default=20, ge=1)
+    metric: Literal["euclidean", "manhattan", "cosine", "jaccard", "hamming", "minkowski"] = (
+        "euclidean"
+    )
+    #: ``covariance`` and ``isolation_forest``: the seed; ``None``: a random one.
+    random_state: int | None = Field(default=None, ge=0)
+    #: A job that would take longer than this finds nothing, and only says how long: the
+    #: value ``expected_seconds``.
+    most_seconds: float | None = Field(default=None, ge=0)
 
 
 class OverlapsParams(BaseModel):

@@ -1,0 +1,57 @@
+"""The parts of a job's work side by side, on all cores of the machine: in the worker's
+threads if the work releases Python's lock, and else in processes, which also end at once
+when the job is cancelled. The work says how far it is by calling a :data:`Report`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+from orangecontrib.cloud.protocol.recipes.workers import Threads, in_parallel
+from orangecontrib.cloud.server.ops.parts import RecipeParts
+from orangecontrib.cloud.server.resources import worker_threads
+from orangecontrib.cloud.server.worker import JobContext
+
+__all__ = ["Progress", "Report", "in_processes", "in_threads"]
+
+#: Gets how much is done of how much, and may raise an error to end the work.
+Report = Callable[[int, int], None]
+#: Gives the :data:`Report` of the work that takes the job's progress from one share to another.
+Progress = Callable[[float, float], Report]
+
+
+def in_threads(
+    function: Callable[[Any], None], items: Sequence[Any], threads: int, report: Report
+) -> None:
+    """``function(item)`` for all ``items``, in as many ``threads``. When ``report`` raises an
+    error, those that run go on to their end, and no other starts."""
+    pool = ThreadPoolExecutor(threads)
+    try:
+        for done, _ in enumerate(pool.map(function, items)):
+            report(done, len(items))
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+def in_processes(
+    ctx: JobContext,
+    function: Callable[[int], Any],
+    n: int,
+    report: Report,
+    at_once: int | None = None,
+) -> list[Any]:
+    """The results of ``function(i)`` for ``i`` from 0 to ``n`` - 1, computed in as many
+    processes at a time as there are cores, or ``at_once`` if that is less. The processes
+    share the worker's memory, and their results are pickled. They end at once when one
+    fails, or when ``report``, called twice a second, raises an error. Where that isn't
+    possible (:meth:`~.parts.RecipeParts.available`), threads do it, and those that run go
+    on to their end."""
+    threads = worker_threads()
+    at_once = max(1, min(n, threads, at_once or threads))
+    if RecipeParts.available():
+        workers = RecipeParts(ctx, threads // at_once, function)
+    else:
+        workers = Threads(function)
+    return in_parallel(workers.run, n, report, at_once, workers.close)

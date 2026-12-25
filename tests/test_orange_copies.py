@@ -67,6 +67,8 @@ _DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
 _DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
 _PCA = "Orange.widgets.unsupervised.owpca"
 _CORRELATIONS = "Orange.widgets.data.owcorrelations"
+_OUTLIERS = "Orange.widgets.data.owoutliers"
+_DETECTION = "Orange.classification.outlier_detection"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -631,6 +633,37 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CORRELATIONS}:OWCorrelations.commit": "f039fa3c850f0088",
         f"{_CORRELATIONS}:OWCorrelations.send_report": "2e1555ffb652e4f7",
         "Orange.widgets.visualize.utils:VizRankDialogAttrPair": "7f4f4ff1cd18eb49",
+    },
+    "server/ops/outliers.py, protocol/recipes/outliers.py: the rows, the columns": {
+        f"{_OUTLIERS}:run": "eaae002486ae56b3",
+        f"{_DETECTION}:_CachedTransform": "bddfdb43cc729423",
+        f"{_DETECTION}:_Transformer": "0326ebaf7eac54a4",
+        f"{_DETECTION}:_OutlierModel": "e4ea29e5d271994d",
+        f"{_DETECTION}:_OutlierLearner": "aa16901eceee0fd5",
+        f"{_DETECTION}:_TransformerMahalanobis": "dfb4ce89ab17c10e",
+        "Orange.base:SklLearner.preprocess": "1d4f16eff8ba43ea",
+        "Orange.base:SklLearner._get_sklparams": "f9716ea20966ba3b",
+        "Orange.preprocess.preprocess:SklImpute": "bb54efe0b42d4160",
+    },
+    "server/ops/outlier_methods.py, robust_covariance.py, outlier_factor.py: the methods": {
+        f"{_DETECTION}:OneClassSVMLearner": "fe9bd1aec4e3c8e0",
+        f"{_DETECTION}:EllipticEnvelopeClassifier": "0d05ca32afba9b18",
+        f"{_DETECTION}:EllipticEnvelopeLearner": "5dc2bd25dc49a3d9",
+        f"{_DETECTION}:LocalOutlierFactorLearner": "db2a604286f50cd0",
+        f"{_DETECTION}:IsolationForestLearner": "36fb1b78c79d2165",
+    },
+    "widgets/owcloudoutliers.py: OWCloudOutliers": {
+        f"{_OUTLIERS}:ParametersEditor": "5d827ffc28369b2c",
+        f"{_OUTLIERS}:SVMEditor": "f272f681008f5a35",
+        f"{_OUTLIERS}:CovarianceEditor": "a9aa6e0d648f9914",
+        f"{_OUTLIERS}:LocalOutlierFactorEditor": "f22a542db24cbd88",
+        f"{_OUTLIERS}:IsolationForestEditor": "1fd80dfe5113df27",
+        f"{_OUTLIERS}:OWOutliers._init_editors": "4306c20b7d8a76ef",
+        f"{_OUTLIERS}:OWOutliers.set_data": "b47893d70fcbdd42",
+        f"{_OUTLIERS}:OWOutliers.enable_controls": "aa843b89fa4f3676",
+        f"{_OUTLIERS}:OWOutliers.commit": "ad41c9e509b432c1",
+        f"{_OUTLIERS}:OWOutliers.on_done": "8de255996cd34a1f",
+        f"{_OUTLIERS}:OWOutliers.send_report": "6a826aea69461221",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

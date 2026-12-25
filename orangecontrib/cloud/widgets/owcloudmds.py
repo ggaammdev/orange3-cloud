@@ -44,6 +44,7 @@ from orangecontrib.cloud.data.cloud_distances import (
 )
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
+from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -66,15 +67,6 @@ def rough_runtime(items: int, max_iter: int) -> float:
     """A rough guess of the most seconds MDS takes on the machine; it may
     stop earlier, but the steps often run to the maximum."""
     return max_iter * items * items * SECONDS_PER_ITERATION
-
-
-def _duration(seconds: float) -> str:
-    minutes = round(seconds / 60)
-    if minutes < 2:
-        return "about a minute"
-    if minutes < 90:
-        return f"{minutes} minutes"
-    return f"{seconds / 3600:.0f} hours"
 
 
 def columns_table(distances: CloudDistances, embedding: np.ndarray) -> Table:
@@ -315,7 +307,7 @@ class OWCloudMDS(OWCloudBaseWidget):
         """The number of items, before the job starts: warn if it may take long."""
         seconds = rough_runtime(result, self.max_iter)
         if seconds >= LONG_RUNTIME:
-            self.Warning.long_runtime(result, _duration(seconds))
+            self.Warning.long_runtime(result, rough_duration(seconds))
 
     def _embedded(self, embedded: _Embedded, machine_id: str | None) -> None:
         self.run_button.setText("Start")
