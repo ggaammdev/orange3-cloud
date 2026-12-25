@@ -35,9 +35,10 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_distances import CloudDistances
-from orangecontrib.cloud.data.remote_table import RemoteTable, resolve
+from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudHierarchicalClustering"]
 
@@ -98,8 +99,7 @@ def _run(task: CloudTask, distances: CloudDistances, params: dict, linkage_id: s
     """Run the ``hclust`` job, reusing the linkage object if given (worker thread)."""
     inputs = {"distances": distances.resolve(distances.machine_id)}
     if distances.axis == "rows":
-        table, machine_id = distances.table, distances.machine_id
-        inputs["data"] = resolve(table, task.client, machine_id, wait=task.wait_for_job)
+        inputs["data"] = task.resolve(distances.table)
     if linkage_id is not None:
         try:
             return task.run_job(JobKind.HCLUST, {**inputs, "linkage": linkage_id}, params), True
@@ -264,7 +264,7 @@ class OWCloudHierarchicalClustering(OWCloudBaseWidget):
         self.commit.now()
 
     def on_cloud_connected(self) -> None:
-        if not self.values and self.task is None and self.distances is not None:
+        if self.waits_for_machine:
             self.commit.now()
 
     # ------------------------------------------------------------------

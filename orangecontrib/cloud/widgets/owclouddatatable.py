@@ -33,7 +33,7 @@ from orangecontrib.cloud.data.remote_table import (
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest, TableInfo
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
 from orangecontrib.cloud.widgets.rows_view import RowsModel, RowsView
 from orangecontrib.cloud.widgets.selection import (
     SHIFT,
@@ -51,6 +51,7 @@ from orangecontrib.cloud.widgets.selection import (
     selected_rows,
     to_ranges,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudDataTable"]
 
@@ -140,6 +141,8 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
         #: the machine can tell).
         self._page: _Page | None = None
         self._on_page: list[Range] | None = []
+        #: Whether there are no rows to send yet, or none in the chosen order.
+        self._outputs_wait = True
         self._anchor: _Anchor | None = None
         #: The workflow's selection and order, until the first data's page arrives.
         self._saved_selection, self._saved_sort = self.stored_selection, self.stored_sort
@@ -216,6 +219,7 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
         self._clear_cloud_messages()
         if data is not None and not is_cloud_table(data):
             self._show_error(self.Error.cloud_error, LOCAL_DATA)
+        self._outputs_wait = True
         self.commit.now()  # nothing, until the first page has arrived
         self._update_controls()
         self.fetch()
@@ -238,8 +242,17 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
         self._set_sort_indicator()
 
     def on_cloud_connected(self) -> None:
-        if self.data is not None and self.model.page is None and self.task is None:
+        if self.waits_for_machine:
             self.fetch()
+
+    def drop_results(self) -> None:
+        """Show no rows, and send none that are in another order than the chosen one."""
+        last, self._page = self._page, None
+        self.model.set_page(None)
+        self._update_controls()
+        if last is not None and last.order != self.order:
+            self._outputs_wait = True
+            self.commit.deferred()
 
     # ------------------------------------------------------------------
     # Pages
@@ -275,17 +288,21 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
         return self.run_cloud(work)
 
     def on_cloud_result(self, result: _Page) -> None:
-        self.table_info, last, self._page = result.info, self._page, result
+        is_new, last, self._page = self.table_info is None, self._page, result
+        self.table_info = result.info
+        waited, self._outputs_wait = self._outputs_wait, False
         self.model.set_page(result.rows, result.start)
         self.view.resizeColumnsToContents()
         self._on_page = None
         if last is None:
+            self._set_sort_indicator()
+        if is_new:
             self._check_restored()
         self._show_selection()
         self._update_controls()
-        if last is None:
+        if is_new:
             self.commit.now()
-        elif last.order != result.order:
+        elif waited or (last is not None and last.order != result.order):
             self.commit.deferred()
 
     def go_to(self, start: int) -> None:
@@ -514,7 +531,7 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
     def selected_table(self) -> Table | None:
         """The selected rows and columns in the order shown; without a
         selection, all rows."""
-        if self._page is None or not is_cloud_table(self.data):
+        if self._outputs_wait or not is_cloud_table(self.data):
             return None
         marks = self.selection.marks()
         if not marks:
@@ -533,7 +550,7 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
 
     def annotated_table(self) -> Table | None:
         """All rows, with the column "Selected"."""
-        if self._page is None or not is_cloud_table(self.data):
+        if self._outputs_wait or not is_cloud_table(self.data):
             return None
         return annotated_rows(self.data, [annotation(self.selection.marks())])
 

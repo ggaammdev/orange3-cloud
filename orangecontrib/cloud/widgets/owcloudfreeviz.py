@@ -31,7 +31,6 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.jobs import ProjectParams, ProjectResult
 from orangecontrib.cloud.protocol.projections import Extent, Projection
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.projection_graph import FreeVizGraph
 from orangecontrib.cloud.widgets.projections import (
     Finder,
@@ -40,6 +39,7 @@ from orangecontrib.cloud.widgets.projections import (
     run_project_job,
     two_valued,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudFreeViz"]
 

@@ -52,10 +52,10 @@ from orangecontrib.cloud.protocol.recipes.projected import (
     column_names,
 )
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest, TableInfo
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS, MAX_POINTS
 from orangecontrib.cloud.widgets.point_selection import OWCloudPointsViewer, Rectangle
 from orangecontrib.cloud.widgets.projection_graph import frequent_values
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, all_rows
 from orangecontrib.cloud.widgets.vizrank import JobRanking
 
@@ -266,6 +266,11 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
         """Find the projection of the chosen columns, and draw it."""
         self._outdated = True
         self.ask(None)
+
+    def on_cloud_connected(self) -> None:
+        """Go on with the same projection, also one whose anchors were moved."""
+        if self.waits_for_machine and self.data is not None:
+            self.ask(self.projection)
 
     def view_changed(self) -> None:
         """Something of the density has changed: count it again, with the same projection."""

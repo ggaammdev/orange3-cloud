@@ -26,8 +26,9 @@ from orangecontrib.cloud.protocol.recipes.data_index import (
     ByDataIndex,
     Rows,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudSelectByDataIndex"]
 

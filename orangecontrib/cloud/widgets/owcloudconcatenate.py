@@ -26,7 +26,6 @@ from orangecontrib.cloud.data.remote_table import (
     LocalDataError,
     RemoteTable,
     other_table,
-    preprocessed,
 )
 from orangecontrib.cloud.protocol.recipes.concatenate import (
     Concatenate,
@@ -36,7 +35,8 @@ from orangecontrib.cloud.protocol.recipes.concatenate import (
     without_formulas,
 )
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudConcatenate"]
 
@@ -204,7 +204,7 @@ class OWCloudConcatenate(OWCloudBaseWidget):
         self.commit.now()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.input_tables:
+        if self.waits_for_machine:
             self.commit.now()
 
     @property
@@ -293,15 +293,12 @@ class OWCloudConcatenate(OWCloudBaseWidget):
             self._send(first)  # nothing to do
             return
         recipe = self.recipe(tables)
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
 
         def work(task: CloudTask) -> RemoteTable:
             task.set_status("Concatenating all rows")
-            return preprocessed(first, recipe, task.client, machine_id, task.wait_for_job)
+            return task.preprocessed(first, recipe)
 
-        if not self.run_cloud(work, on_done=partial(self._concatenated, recipe)):
-            self._send(None)  # not that of other options
+        self.run_cloud(work, on_done=partial(self._concatenated, recipe))
 
     def _concatenated(self, recipe: Concatenate, output: RemoteTable) -> None:
         # Colors and labels that widgets here set on columns aren't on the machine.
@@ -311,9 +308,8 @@ class OWCloudConcatenate(OWCloudBaseWidget):
                 var.attributes.update(known[var.name].attributes)
         self._send(output)
 
-    def on_exception(self, ex: Exception) -> None:
+    def drop_results(self) -> None:
         self._send(None)
-        super().on_exception(ex)
 
     def send_report(self) -> None:
         """Report the options, as Orange's widget."""

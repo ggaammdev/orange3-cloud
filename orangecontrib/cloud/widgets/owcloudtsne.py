@@ -30,9 +30,10 @@ from Orange.widgets.widget import Input, Msg, Output
 
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudError
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudTSNE", "rough_runtime"]
 
@@ -80,11 +81,11 @@ class _Embedded:
     machine_id: str | None
 
 
-def _embed(task: CloudTask, data: Table, params: dict, machine_id: str | None) -> _Embedded:
+def _embed(task: CloudTask, data: Table, params: dict) -> _Embedded:
     """Run the ``tsne`` job on ``data`` (worker thread); first hands the row
     count to the widget (for the runtime warning)."""
     client = task.client
-    table_id = resolve(data, client, machine_id, wait=task.wait_for_job)
+    table_id = task.resolve(data)
     rows = data.ref.n_rows
     task.send_partial(rows if rows is not None else client.table_info(table_id).n_rows)
     result = task.run_job(
@@ -92,8 +93,8 @@ def _embed(task: CloudTask, data: Table, params: dict, machine_id: str | None) -
     )
     info = result.tables["table"]
     task.set_status("Fetching the domain")
-    table = RemoteTable.from_info(info, client.table_domain(info.id), machine_id)
-    return _Embedded(result.values, table, machine_id)
+    table = RemoteTable.from_info(info, client.table_domain(info.id), task.machine_id)
+    return _Embedded(result.values, table, task.machine_id)
 
 
 def _free(client: CloudClient, table_ids: list[str]) -> None:
@@ -243,8 +244,7 @@ class OWCloudTSNE(OWCloudBaseWidget):
 
     def _invalidate(self) -> None:
         """Options changed: stop a running embedding and wait for Start."""
-        if self.task is not None:
-            self.cancel()
+        self.cancel()
         self.Information.modified(shown=self.data is not None)
 
     def _init_attr_values(self, data: Table) -> None:
@@ -293,7 +293,7 @@ class OWCloudTSNE(OWCloudBaseWidget):
         self._update_info()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and is_cloud_table(self.data):
+        if self.waits_for_machine:
             self.run()
 
     # ------------------------------------------------------------------
@@ -319,7 +319,7 @@ class OWCloudTSNE(OWCloudBaseWidget):
 
         def work(task: CloudTask) -> _Embedded:
             _free(task.client, stale)
-            return _embed(task, data, params, machine_id)
+            return _embed(task, data, params)
 
         if self.run_cloud(work, on_done=self._embedded):
             self.run_button.setText("Stop")

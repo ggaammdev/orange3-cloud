@@ -16,6 +16,7 @@ column "Selected".
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -32,7 +33,6 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import Crossing, Mark, Stroke, row_groups
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.plots import (
     MAX_GROUPS,
     MAX_POINTS,
@@ -51,6 +51,7 @@ from orangecontrib.cloud.widgets.selection import (
     selected_rows,
     set_change,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, all_rows, column_index
 
 __all__ = ["OWCloudLinePlot", "Profile", "profiles"]
@@ -149,6 +150,9 @@ class OWCloudLinePlot(OWCloudSelectionViewer):
         #: The rows of a small table, once their lines were drawn, with the name of the
         #: column of groups that they have.
         self._rows: tuple[str | None, Table] | None = None
+        #: The choices that the last result is for, and those that the machine was asked for.
+        self._plot_of: Any = None
+        self._asked_for: Any = None
         #: The table drawn last: a new one is shown whole.
         self._drawn: Table | None = None
         self._add_controls()
@@ -256,7 +260,8 @@ class OWCloudLinePlot(OWCloudSelectionViewer):
         lines, rows = None, self._cached_rows()
         if self.show_profiles and rows is None:
             lines = data.transform(Domain(self.features, self.group_var))
-        nothing_drawn = self.result is None
+        self._asked_for = self.data, self._names(), self.group_var, self.show_profiles
+        new_plot = self.result is None or self._plot_of != self._asked_for
 
         def work(task: CloudTask) -> ViewerResult:
             task.set_status("Computing on all rows on the machine")
@@ -268,7 +273,7 @@ class OWCloudLinePlot(OWCloudSelectionViewer):
                 result.rows = all_rows(task, task.resolve(lines), info.n_rows)
             if selected is None:
                 return result
-            if nothing_drawn:  # should there be no room for the selection's table
+            if new_plot:  # should there be no room for the selection's table
                 task.send_partial(result)
             task.set_status("Selecting the rows")
             stats = task.client.stats(task.resolve(selected), request)
@@ -278,10 +283,19 @@ class OWCloudLinePlot(OWCloudSelectionViewer):
 
     def on_partial_result(self, result: ViewerResult) -> None:
         """The plot without its selection."""
-        self.result = result
+        self.result, self._plot_of = result, self._asked_for
         self.replot()
 
+    def drop_results(self) -> None:
+        """Without the selected rows' numbers, the plot is still right."""
+        result = self.result if self._plot_of == self._asked_for else None
+        super().drop_results()
+        if result is not None:
+            self.result = replace(result, stats={"all": result.stats["all"]})
+            self.replot()
+
     def _show(self, result: ViewerResult) -> None:
+        self._plot_of = self._asked_for
         if result.rows is not None:
             self._rows = (self.group_var and self.group_var.name, result.rows)
         if not self.n_selected:

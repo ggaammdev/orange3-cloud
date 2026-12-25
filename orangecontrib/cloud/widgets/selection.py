@@ -45,6 +45,7 @@ from typing import NamedTuple
 
 import numpy as np
 from AnyQt.QtCore import Qt
+from AnyQt.QtWidgets import QLabel
 from Orange.data import Domain, Table
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
@@ -205,10 +206,26 @@ class OWCloudSelectionViewer(SelectionOutputs, OWCloudViewer, openclass=True):
 
     #: Whether to send the next result's outputs without waiting for "Send".
     _send_next = True
+    #: Says how many rows are selected, in a viewer that says it.
+    selection_label: QLabel | None = None
 
     def clear_view(self) -> None:
         super().clear_view()
         self._send_next = True
+        self._none_selected()
+
+    def drop_results(self) -> None:
+        super().drop_results()
+        self._none_selected()
+
+    def show_nothing(self) -> None:
+        super().show_nothing()
+        self._none_selected()
+
+    def _none_selected(self) -> None:
+        """Say that no rows are selected, until the next result."""
+        if self.selection_label is not None:
+            self.selection_label.setText(count_text(0))
 
     def send_results(self) -> None:
         if self._send_next:

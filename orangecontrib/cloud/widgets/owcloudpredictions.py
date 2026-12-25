@@ -32,7 +32,8 @@ from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cl
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.tables import TableInfo
 from orangecontrib.cloud.widgets import owcloudlearner  # noqa: F401 (CloudModel summaries)
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudPredictions"]
 
@@ -150,7 +151,7 @@ class OWCloudPredictions(OWCloudBaseWidget):
         self.predict()
 
     def on_cloud_connected(self) -> None:
-        if self.predicted is None and self.task is None and self._ready():
+        if self.waits_for_machine:
             self.predict()
 
     def _ready(self) -> bool:

@@ -41,7 +41,8 @@ from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.tables import TableFileRequest, TableInfo
-from orangecontrib.cloud.widgets.base import CloudTask, machine_label
+from orangecontrib.cloud.widgets.base import machine_label
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import FileTarget, NeedsStorage, OWCloudUploadingWidget
 
 __all__ = ["AUTOMATIC_BYTES", "OWCloudUpload"]
@@ -276,8 +277,6 @@ class OWCloudUpload(OWCloudUploadingWidget):
             self._start()
 
     def _on_session_disconnected(self) -> None:
-        if self.task is not None:
-            self._clear_output()
         super()._on_session_disconnected()
         self._show_state()
 
@@ -329,8 +328,6 @@ class OWCloudUpload(OWCloudUploadingWidget):
             lambda task: self._work(task, request),
             on_done=partial(self._on_result, request),
         )
-        if not started:
-            self._clear_output()
         self._show_state()
         return started
 
@@ -423,8 +420,10 @@ class OWCloudUpload(OWCloudUploadingWidget):
         self.uploaded = None
         self.Outputs.data.send(None)
 
-    def on_exception(self, ex: Exception) -> None:
+    def drop_results(self) -> None:
         self._clear_output()
+
+    def on_exception(self, ex: Exception) -> None:
         super().on_exception(ex)
         self._show_state()
 

@@ -24,7 +24,13 @@
 * Orange's error messages for "not connected", lost connections, errors on
   the machine (with the machine's traceback in the message's details),
   running out of memory, and jobs the machine cancelled (e.g. when Orange
-  hadn't been in touch for its idle timeout, as after a long sleep).
+  hadn't been in touch for its idle timeout, as after a long sleep);
+* **lost connections**: a run that found no machine, or whose connection broke,
+  leaves the widget waiting (:attr:`~OWCloudBaseWidget.waits_for_machine`), and
+  :meth:`~OWCloudBaseWidget.on_cloud_connected` lets it go on once the machine can be
+  reached (again), whether or not the session noticed that it was gone. Whatever ends a
+  run without a result calls :meth:`~OWCloudBaseWidget.drop_results` first, so that the
+  widget keeps nothing that belongs to other settings than its present ones.
 
 Writing a Cloud widget::
 
@@ -48,13 +54,20 @@ Writing a Cloud widget::
         def on_cloud_result(self, result):  # a JobResult, in the GUI thread
             self.Outputs.data.send(...)
 
+        def drop_results(self):  # there is no result for the present settings
+            self.Outputs.data.send(None)
+
+        def on_cloud_connected(self):  # a machine is there (again)
+            if self.waits_for_machine:
+                self.commit()
+
         def onDeleteWidget(self):  # if overridden, call super()
             ...
             super().onDeleteWidget()
 
 For several calls in one task (e.g. a job and then downloading its result),
 use :meth:`OWCloudBaseWidget.run_cloud` with a function that gets a
-:class:`CloudTask`.
+:class:`~orangecontrib.cloud.widgets.task.CloudTask`.
 """
 
 from __future__ import annotations
@@ -66,19 +79,17 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from AnyQt.QtCore import Qt
+from AnyQt.QtCore import QEvent, QObject, Qt
 from AnyQt.QtWidgets import QHBoxLayout, QLabel
 from Orange.widgets import gui
 from Orange.widgets.utils.concurrent import ConcurrentMixin, ConcurrentWidgetMixin, TaskState
 from Orange.widgets.widget import Msg, OWWidget
 
-from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.costs import format_price, format_usd
 from orangecontrib.cloud.client.errors import (
     CloudCancelled,
     CloudConnectionError,
     CloudError,
-    CloudNotFoundError,
     CloudOutOfMemoryError,
 )
 from orangecontrib.cloud.client.providers.base import (
@@ -88,23 +99,28 @@ from orangecontrib.cloud.client.providers.base import (
     ProviderError,
 )
 from orangecontrib.cloud.client.session import CloudSession, SessionState
-from orangecontrib.cloud.data.remote_table import RemoteTable, preprocessed, resolve
 from orangecontrib.cloud.gui.machine_size import size_hints
 from orangecontrib.cloud.gui.quit_question import install_quit_question
 from orangecontrib.cloud.gui.relay import receiver
 from orangecontrib.cloud.gui.settings_dialog import show_settings_dialog
 from orangecontrib.cloud.gui.stop_machine import can_stop, confirm_stop
-from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobResult
+from orangecontrib.cloud.protocol.jobs import JobResult
 from orangecontrib.cloud.protocol.machine import InfoResponse
+from orangecontrib.cloud.widgets.task import CloudTask, run_again_if_gone
 
-__all__ = ["CloudTask", "OWCloudBaseWidget", "computed_with", "run_again_if_gone"]
+__all__ = ["OWCloudBaseWidget", "computed_with"]
 
 log = logging.getLogger(__name__)
 
 #: Seconds that closing a widget, or quitting Orange, waits for its task to
 #: cancel its job on the machine.
 CANCEL_WAIT = 3.0
+
+#: How often in a row a widget runs again by itself after its connection broke, while the
+#: session kept its own: whatever breaks it each time doesn't go on for ever.
+MAX_RETRIES = 3
+
+MACHINE_GONE = "the machine was stopped or can't be reached."
 
 #: Colour of the connection dot, per session state.
 STATE_COLORS = {
@@ -170,160 +186,19 @@ def _duration(seconds: float) -> str:
     return f"{hours} h {minutes} min"
 
 
-class CloudTask:
-    """What a function run by :meth:`OWCloudBaseWidget.run_cloud` gets. It
-    runs in a worker thread: don't touch the widget's GUI from it.
+class _KeepControlsWide(QObject):
+    """Makes room for a widget's controls when they get wider, such as by a longer status
+    line. The scroll area that Orange puts around them says how wide it wants to be only
+    when it is resized itself, and would cut them off until then."""
 
-    * :attr:`client`: the machine's :class:`CloudClient`,
-    * :meth:`run_job`: submit a job and wait for it, with progress, status
-      text and cancelling wired to the widget,
-    * :meth:`resolve` / :meth:`n_rows` / :meth:`preprocessed`: a cloud
-      table's ID on the machine, its number of rows, and the table with one
-      more step that the machine computes,
-    * :meth:`set_progress` / :meth:`set_status` for other steps,
-    * :meth:`send_partial`: hand something to the widget before the end,
-    * :meth:`is_cancelled`: check it in long loops of your own.
-    """
-
-    def __init__(self, client: CloudClient, state: TaskState, machine_id: str | None = None):
-        self.client = client
-        #: The machine's ``MachineHandle.machine_id``.
-        self.machine_id = machine_id
-        self._state = state
-        #: Results of the jobs run so far (for the status line's runtime).
-        self.job_results: list[JobResult] = []
-
-    def is_cancelled(self) -> bool:
-        """True once the user cancelled the task."""
-        return self._state.is_interruption_requested()
-
-    # Once cancelled, these do nothing: the widget may be gone with the state.
-
-    def set_progress(self, fraction: float) -> None:
-        """Progress of the whole task, from 0 to 1."""
-        if not self.is_cancelled():
-            self._state.set_progress_value(100 * max(0.0, min(1.0, fraction)))
-
-    def set_status(self, text: str) -> None:
-        """Show ``text`` as the task's status."""
-        if not self.is_cancelled():
-            self._state.set_status(text)
-
-    def send_partial(self, value: Any) -> None:
-        """Hand ``value`` to the widget's ``on_partial_result`` (GUI thread),
-        e.g. something learned before the job finishes."""
-        if not self.is_cancelled():
-            self._state.set_partial_result(value)
-
-    def run_job(
-        self,
-        kind: str,
-        inputs: Mapping[str, str | list[str]] | None = None,
-        params: Mapping[str, Any] | None = None,
-        objects: Mapping[str, Any] | None = None,
-        *,
-        progress_range: tuple[float, float] = (0.0, 1.0),
-    ) -> JobResult:
-        """Submit a job and wait until it finishes; returns its result.
-
-        The job's progress fills ``progress_range`` of the widget's progress
-        bar. If the task is cancelled (new run, :meth:`~OWCloudBaseWidget.
-        cancel`, closing the widget), the job is cancelled on the machine
-        and :class:`CloudCancelled` is raised. Failed jobs raise their
-        :class:`CloudError`.
-        """
-        if self.is_cancelled():
-            raise CloudCancelled(ErrorCode.CANCELLED, "The job was cancelled.")
-        self.set_status("Sending the job to the cloud machine")
-        job = self.client.submit_job(kind, inputs=inputs, params=params, objects=objects)
-        return self.wait_for_job(job, progress_range=progress_range)
-
-    def wait_for_job(
-        self, job: JobInfo, *, progress_range: tuple[float, float] = (0.0, 1.0)
-    ) -> JobResult:
-        """Wait for a job started otherwise (e.g. ``derive``), as
-        :meth:`run_job` does, and return its result."""
-        low, high = progress_range
-
-        def on_progress(fraction: float, text: str) -> None:
-            self.set_progress(low + (high - low) * fraction)
-            if text:
-                self.set_status(text)
-
-        result = self.client.wait_for_job(job, on_progress, should_cancel=self.is_cancelled)
-        self.set_progress(high)
-        self.job_results.append(result)
-        return result
-
-    def wait_for_file(
-        self, job: JobInfo, *, progress_range: tuple[float, float] = (0.0, 1.0)
-    ) -> dict[str, Any]:
-        """The values of a job that writes a file for ``GET /v1/downloads``, whose
-        ``download_id`` is among them. The file goes if the task is cancelled."""
-        try:
-            return self.wait_for_job(job, progress_range=progress_range).values
-        except CloudCancelled:
-            try:
-                written = self.client.job_result(job.id).values
-            except CloudError as exc:  # as it should be: the job was cancelled too
-                log.debug("The cancelled job wrote no file: %s", exc)
-            else:
-                self.delete_file(written["download_id"])
-            raise
-
-    def delete_file(self, download_id: str) -> None:
-        """Delete a file that a job wrote. If that fails, the machine does it later,
-        before it writes others."""
-        try:
-            self.client.delete_download(download_id)
-        except CloudError as exc:
-            log.info("A file is still on the machine: %s", exc)
-
-    def resolve(self, data: Any, used_as: str | None = None) -> str:
-        """The ID on the machine of the cloud table ``data``, with its steps
-        replayed (:func:`~orangecontrib.cloud.data.remote_table.resolve`)."""
-        return resolve(data, self.client, self.machine_id, self.wait_for_job, used_as)
-
-    def n_rows(self, data: RemoteTable) -> int:
-        """The rows of the cloud table ``data``, from the machine if they aren't
-        known here (after a filter)."""
-        if data.ref.n_rows is not None:
-            return data.ref.n_rows
-        return self.client.table_info(self.resolve(data)).n_rows
-
-    def preprocessed(self, data: Any, recipe: Any) -> RemoteTable:
-        """The cloud table ``data`` with one more step, ``recipe``, computed on
-        all rows (:func:`~orangecontrib.cloud.data.remote_table.preprocessed`)."""
-        return preprocessed(data, recipe, self.client, self.machine_id, self.wait_for_job)
-
-    def get_object(
-        self, object_id: str, *, progress_range: tuple[float, float] = (0.0, 1.0)
-    ) -> Any:
-        """Download a stored object; the download fills ``progress_range`` of
-        the progress bar and stops with :class:`CloudCancelled` when the task
-        is cancelled."""
-        low, high = progress_range
-
-        def on_progress(received: int, total: int | None) -> None:
-            if self.is_cancelled():
-                raise CloudCancelled(ErrorCode.CANCELLED, "The download was cancelled.")
-            if total:
-                self.set_progress(low + (high - low) * received / total)
-
-        return self.client.get_object(object_id, on_progress)
-
-
-def run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:
-    """``fn(task)``, and once more if something it used on the machine was
-    gone (``not_found``): the machine may drop a derived table to make room
-    after ``fn`` got its ID, and resolving the cloud table makes it again."""
-    try:
-        return fn(task)
-    except CloudError as exc:
-        if not any(isinstance(e, CloudNotFoundError) for e in (exc, exc.__cause__)):
-            raise
-        log.info("Something the task used is gone, running it again: %s", exc)
-    return fn(task)
+    def eventFilter(self, controls: QObject, event: QEvent) -> bool:
+        """Something in the control area has another size."""
+        if event.type() == QEvent.Type.LayoutRequest:
+            area = controls.parentWidget()
+            while area is not None and not area.isWindow():
+                area.updateGeometry()
+                area = area.parentWidget()
+        return False
 
 
 @dataclass
@@ -369,7 +244,18 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         self.cloud_error_details: str | None = None
         #: The tasks started, including cancelled ones that are still ending.
         self._task_futures: list[concurrent.futures.Future] = []
+        #: Whether the last run found no machine or lost its connection, so that the
+        #: widget goes on when the machine is there. :meth:`cancel` ends the waiting.
+        self.waits_for_machine = False
+        #: Runs in a row that the widget started by itself, and whether it starts one now.
+        self._n_retries, self._goes_on = 0, False
+        #: Whether the last run was one that only the user starts (``once``).
+        self._once = False
+        #: Jobs that may still run on the machine, because the connection broke.
+        self._lost_jobs: list[str] = []
         self._init_cloud_box()
+        self._keep_controls_wide = _KeepControlsWide(self)
+        self.controlArea.installEventFilter(self._keep_controls_wide)
         self._connect_session()
         self._update_connection_indicator()
         install_quit_question(self.session)
@@ -426,7 +312,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         s = self.session
         s.statusChanged.connect(self._update_connection_indicator)
         s.messageChanged.connect(self._update_connection_indicator)
-        s.infoChanged.connect(self._update_connection_indicator)
+        s.infoChanged.connect(self._on_machine_answered)
         s.connected.connect(self._on_session_connected)
         s.disconnected.connect(self._on_session_disconnected)
 
@@ -435,7 +321,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         for signal, slot in (
             (s.statusChanged, self._update_connection_indicator),
             (s.messageChanged, self._update_connection_indicator),
-            (s.infoChanged, self._update_connection_indicator),
+            (s.infoChanged, self._on_machine_answered),
             (s.connected, self._on_session_connected),
             (s.disconnected, self._on_session_disconnected),
         ):
@@ -469,20 +355,48 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
     def _on_session_connected(self) -> None:
         self.Error.not_connected.clear()
         self._update_connection_indicator()
-        self.on_cloud_connected()
+        self._go_on()
 
     def _on_session_disconnected(self) -> None:
         self._update_connection_indicator()
         if self.task is not None:
             self.cancel()
-            self._show_error(
-                self.Error.connection_lost,
-                "the machine was stopped or can't be reached. Run again when it's back.",
-            )
+            self.on_exception(CloudConnectionError(MACHINE_GONE))
+
+    def _on_machine_answered(self, *_: Any) -> None:
+        """The machine answered the session (the first time, or as every few seconds, which
+        is also how the session finds out that it can reach it again)."""
+        self._update_connection_indicator()
+        waits = self.waits_for_machine and self.task is None and self.session.is_connected
+        if waits and self._n_retries < MAX_RETRIES:
+            self._go_on()
+
+    def _go_on(self) -> None:
+        self._goes_on = True
+        try:
+            self.on_cloud_connected()
+        finally:
+            self._goes_on = False
 
     def on_cloud_connected(self) -> None:
-        """Called when the session connects to a machine. Override, e.g. to
-        run again a job that couldn't run without a machine."""
+        """Called when the session connects to a machine, and when the machine can be
+        reached again while the widget waits for it (:attr:`waits_for_machine`). Override
+        to run what couldn't run, or was cut off. Only that: not what waits for the user."""
+
+    def drop_results(self) -> None:
+        """Called when a run ends without a result: there was no machine, the connection
+        broke, or it failed. Override to show and send nothing that an earlier run
+        computed, if that may belong to other settings than the present ones."""
+
+    def _end_without_result(self, waits: bool) -> None:
+        if not self._once:
+            self.drop_results()
+            self.waits_for_machine = waits
+
+    def cancel(self) -> None:
+        """Stop the running task, and don't wait for a machine any more."""
+        self.waits_for_machine = False
+        super().cancel()
 
     # ------------------------------------------------------------------
     # Running
@@ -514,6 +428,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         fn: Callable[[CloudTask], Any],
         *,
         on_done: Callable[[Any], None] | None = None,
+        once: bool = False,
     ) -> bool:
         """Run ``fn(task)`` (a :class:`CloudTask`) off the GUI thread.
 
@@ -525,22 +440,31 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         ``fn`` runs a second time if something it used on the machine was gone,
         such as a derived table that was dropped to make room: resolve the
         cloud table in it, not before.
+
+        ``once``: what only the user starts, besides the widget's results, such as
+        downloading a model. Without a result, the widget keeps those that it has
+        (:meth:`drop_results`) and doesn't wait for the machine.
         """
         self.cancel()
         self._clear_cloud_messages()
         self._set_cloud_status("")
         self.cloud_cost = None
         session = self.session
+        self._n_retries = self._n_retries + 1 if self._goes_on else 0
+        self._once = once
         if not session.is_connected:
+            self._end_without_result(waits=True)
             self.Error.not_connected()
             return False
         client, info, handle = session.client, session.last_info, session.handle
         callback = on_done or self.on_cloud_result
 
         def work(state: TaskState) -> _Outcome:
-            task = CloudTask(client, state, handle.machine_id if handle is not None else None)
+            machine_id = handle.machine_id if handle is not None else None
+            task = CloudTask(client, state, machine_id, self._lost_jobs)
             # Once cancelled, its failed calls aren't repeated, so it ends soon.
             with client.giving_up_when(task.is_cancelled):
+                task.cancel_lost_jobs()
                 value = run_again_if_gone(fn, task)
             return _Outcome(value, callback, info, handle, task.job_results)
 
@@ -607,6 +531,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
     # ConcurrentWidgetMixin callbacks (GUI thread)
 
     def on_done(self, outcome: _Outcome) -> None:
+        self._n_retries = 0
         self.cloud_cost = self.session.record_jobs(outcome.handle, outcome.job_results)
         self._set_cloud_status(
             self.cloud_status_text(outcome.info, outcome.handle, outcome.runtime_seconds)
@@ -617,6 +542,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         pass
 
     def on_exception(self, ex: Exception) -> None:
+        self._end_without_result(waits=isinstance(ex, CloudConnectionError))
         if isinstance(ex, CloudOutOfMemoryError):
             self._show_error(self.Error.out_of_memory, ex.message, ex.remote_traceback)
         elif isinstance(ex, CloudCancelled):
@@ -624,7 +550,11 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
             # cancelled the job, e.g. after Orange was silent for too long.
             self._show_error(self.Error.job_cancelled, ex.message)
         elif isinstance(ex, CloudConnectionError):
-            self._show_error(self.Error.connection_lost, ex.message)
+            goes_on = self.waits_for_machine and self._n_retries < MAX_RETRIES
+            again = "The widget goes on" if goes_on else "Run it again"
+            self._show_error(
+                self.Error.connection_lost, f"{ex.message} {again} when it can be reached."
+            )
         elif isinstance(ex, CloudError):
             self._show_error(self.Error.cloud_error, ex.message, ex.remote_traceback)
         else:

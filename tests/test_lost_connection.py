@@ -1,0 +1,173 @@
+"""What the Cloud widgets show and send when the connection to the machine is lost, and that
+they go on by themselves when the same machine is back."""
+
+from conftest import SPEC
+from Orange.classification import MajorityLearner
+from Orange.data import Domain
+from Orange.data.filter import FilterContinuous, Values
+from Orange.widgets.data.owdiscretize import DefaultKey, Methods
+from step_widgets import StepWidgetTest, small_table
+
+from orangecontrib.cloud.data.remote_table import is_cloud_table
+from orangecontrib.cloud.protocol.pickles import digest
+from orangecontrib.cloud.protocol.recipes.categories import Merge
+from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
+from orangecontrib.cloud.widgets.owcloudcategories import OWCloudCategories
+from orangecontrib.cloud.widgets.owcloudcreateclass import OWCloudCreateClass
+from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
+from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
+from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
+from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
+from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
+from orangecontrib.cloud.widgets.owcloudpurgedomain import OWCloudPurgeDomain
+from orangecontrib.cloud.widgets.owcloudrank import OWCloudRank
+from orangecontrib.cloud.widgets.owcloudsilhouetteplot import OWCloudSilhouettePlot
+from orangecontrib.cloud.widgets.owcloudtsne import OWCloudTSNE
+from orangecontrib.cloud.widgets.owcloudvenndiagram import OWCloudVennDiagram
+
+
+def merge(w):
+    w.merge, w.keep = int(Merge.ALL_BUT), 1
+    w.merged_name += "x"
+    w.commit.now()
+
+
+def rename_class(w):
+    w.class_name += "x"
+    w.apply()
+
+
+def discretize(w):
+    now = w.var_hints[DefaultKey][0]
+    w.varview.select_default()
+    method = Methods.EqualFreq if now != Methods.EqualFreq else Methods.EqualWidth
+    w.button_group.button(method).click()
+
+
+def score(w):
+    w.methodSelectionChanged(2, "Chi2" if "ANOVA" in w.selected_methods else "ANOVA")
+
+
+def other_group(name):
+    """Take the setting's column away, or choose it again."""
+
+    def change(w):
+        setattr(w, name, None if getattr(w, name) else w.data.domain["kind"])
+        w.refresh()
+
+    return change
+
+
+def other_distance(w):
+    w.distance_idx = 1 - w.distance_idx
+    w._compute_again()
+
+
+#: Widgets, and a change of their settings for which the machine has to compute.
+CHANGES = {
+    OWCloudCategories: merge,
+    OWCloudCreateClass: rename_class,
+    OWCloudDiscretize: discretize,
+    OWCloudPurgeDomain: lambda w: w.controls.sortValues.click(),
+    OWCloudRank: score,
+    OWCloudDataTable: lambda w: w.sort_by("z", not w.descending),
+    OWCloudFeatureStatistics: other_group("color_var"),
+    OWCloudDistributions: other_group("cvar"),
+    OWCloudBoxPlot: other_group("group_var"),
+    OWCloudSilhouettePlot: other_distance,
+}
+
+
+def content(table):
+    """What a table has, to compare it: a cloud table's steps, or the rows."""
+    if table is None:
+        return None
+    return digest(table.ref.steps) if is_cloud_table(table) else str(list(table))
+
+
+class TestLostConnection(StepWidgetTest):
+    __test__ = True
+
+    def setUp(self):
+        super().setUp()
+        self.cloud = self.upload(small_table(120, infinity=2.0))
+
+    def disconnect(self):
+        self.session.disconnect(forget=False, wait=True)
+        self.process_events()
+
+    def reconnect(self, w):
+        self.session.start_machine(wait=True, spec=SPEC)  # the same machine
+        self.process_events()
+        self.wait_until_finished(w, timeout=60000)
+
+    def contents(self, w):
+        return [content(table) for table in self.outputs(w)]
+
+    def assert_goes_on(self, w):
+        """Without a machine, the widget sends nothing; with it, what a new widget with the
+        same settings does."""
+        assert set(self.contents(w)) == {None}
+        self.reconnect(w)
+        assert not w.Error.active, self.messages(w)
+        sent = self.contents(w)
+        assert set(sent) != {None}
+        again, _ = self.run_widget(type(w), self.cloud, **w.settingsHandler.pack_data(w))
+        assert sent == self.contents(again)
+
+    def test_no_results_of_other_settings(self):
+        """After a change that the machine couldn't compute, and one whose job was cut off."""
+        for cls, change in CHANGES.items():
+            with self.subTest(cls.__name__):
+                w, _ = self.run_widget(cls, self.cloud)
+                assert set(self.contents(w)) != {None}, self.messages(w)
+                self.disconnect()
+                change(w)
+                assert w.Error.not_connected.is_shown()
+                self.assert_goes_on(w)
+                change(w)
+                assert w.task is not None
+                self.disconnect()
+                assert w.Error.connection_lost.is_shown()
+                self.assert_goes_on(w)
+
+    def test_regions_of_a_venn_diagram(self):
+        """The rows of the region before aren't sent for the one that is selected."""
+        w = self.create_widget(OWCloudVennDiagram)
+        for i, low in enumerate((-1, 0)):
+            rows = Values([FilterContinuous("z", FilterContinuous.Between, low, 5)])(self.cloud)
+            self.send_signal(w.Inputs.data, rows, i, widget=w)
+        self.wait_until_finished(w, timeout=60000)
+
+        def select(region):
+            for i, area in enumerate(w.vennwidget.vennareas()):
+                area.setSelected(i == region)
+
+        select(1)
+        self.wait_until_finished(w, timeout=60000)
+        first, _ = self.contents(w)
+        assert first is not None
+        select(3)
+        assert w.task is not None
+        self.disconnect()
+        assert self.contents(w)[0] is None
+        self.reconnect(w)
+        selected, _ = self.contents(w)
+        assert selected not in (None, first) and not w.Error.active
+
+    def test_only_what_ran(self):
+        """What waits for the user doesn't start when the machine is back."""
+        w = self.create_widget(OWCloudLearner, stored_settings={"auto_apply": False})
+        signals = [(w.Inputs.data, self.cloud), (w.Inputs.learner, MajorityLearner())]
+        self.send_signals(signals, widget=w)
+        self.disconnect()
+        self.reconnect(w)
+        assert w.model is None and not w.Error.active
+
+        numbers = Domain([self.cloud.domain["z"], self.cloud.domain["x"]])
+        w, _ = self.run_widget(OWCloudTSNE, self.cloud.transform(numbers))
+        w.run()
+        self.disconnect()
+        w.controls.exaggeration.setValue(3)  # it waits for Start now
+        self.reconnect(w)
+        assert w.output is None and w.Information.modified.is_shown()

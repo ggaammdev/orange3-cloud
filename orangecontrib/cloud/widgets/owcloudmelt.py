@@ -28,8 +28,9 @@ from orangewidget.report import bool_str
 from orangecontrib.cloud.data.remote_table import RemoteTable, keep_attributes
 from orangecontrib.cloud.protocol.recipes.reshape import Melt
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudMelt", "unique_columns"]
 

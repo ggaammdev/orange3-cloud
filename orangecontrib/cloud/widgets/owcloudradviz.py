@@ -28,7 +28,6 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.jobs import ProjectParams
 from orangecontrib.cloud.protocol.projections import Projection
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.projection_graph import RadvizGraph
 from orangecontrib.cloud.widgets.projections import (
     Finder,
@@ -37,6 +36,7 @@ from orangecontrib.cloud.widgets.projections import (
     run_project_job,
     two_valued,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.vizrank import RankingViewer
 
 __all__ = ["CloudRadvizRank", "OWCloudRadviz"]

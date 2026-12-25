@@ -66,7 +66,7 @@ from orangecontrib.cloud.protocol.tables import (
     TableCreateRequest,
     TableInfo,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, computed_with
+from orangecontrib.cloud.widgets.base import computed_with
 from orangecontrib.cloud.widgets.file_columns import (
     ColumnsModel,
     column_specs,
@@ -82,6 +82,7 @@ from orangecontrib.cloud.widgets.file_sources import (
     upload_progress,
     url_problem,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import (
     FileTarget,
     NeedsStorage,
@@ -413,6 +414,10 @@ class OWCloudFile(OWCloudUploadingWidget):
         if self.data is None and self.task is None:
             self._auto_load()
 
+    def drop_results(self) -> None:
+        self.data = None
+        self.Outputs.data.send(None)
+
     def _auto_load(self) -> None:
         """Load the saved source when the workflow opens, reusing the saved
         table if the same machine still has it. Doesn't load a file that is
@@ -534,13 +539,7 @@ class OWCloudFile(OWCloudUploadingWidget):
         job = client.create_table(TableCreateRequest(columns=request.specs, **source))
         task.set_status("Loading the file on the machine")
 
-        def on_job_progress(fraction: float, text: str) -> None:
-            task.set_progress(low + (1.0 - low) * fraction)
-            if text:
-                task.set_status(text)
-
-        result = client.wait_for_job(job, on_job_progress, should_cancel=task.is_cancelled)
-        task.job_results.append(result)
+        result = task.wait_for_job(job, progress_range=(low, 1.0))
         info = result.tables["table"]
         domain = client.table_domain(info.id)
         table = RemoteTable.from_info(info, domain, target.machine_id)

@@ -47,7 +47,7 @@ from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
-from orangecontrib.cloud.widgets.base import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import NeedsStorage
 
 __all__ = [

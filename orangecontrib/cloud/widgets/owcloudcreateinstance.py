@@ -47,7 +47,8 @@ from orangecontrib.cloud.data.remote_table import (
 )
 from orangecontrib.cloud.protocol.recipes.instance import CREATED, CreatedInstance, WithInstance
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudCreateInstance"]
 
@@ -331,7 +332,7 @@ class OWCloudCreateInstance(OWCloudBaseWidget):
         self._look_at_data()
 
     def on_cloud_connected(self) -> None:
-        if self.numbers is None and self.task is None:
+        if self.waits_for_machine:
             self._look_at_data()
 
     def _look_at_data(self) -> None:
@@ -388,6 +389,7 @@ class OWCloudCreateInstance(OWCloudBaseWidget):
                 on_done=lambda numbers: self._set_from(
                     _numbers_for(variables, numbers), "mean", rows
                 ),
+                once=True,
             )
         elif self.reference is not None:
             self._set_from(_numbers_of_local(self.reference, variables), "mean", rows)

@@ -40,9 +40,10 @@ from Orange.widgets.utils import enum2int
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import AttributeList, Input, Msg, MultiInput, Output
 
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["METHODS", "Method", "OWCloudRank", "decode_scores"]
 
@@ -84,11 +85,9 @@ class _Scored(NamedTuple):
     values: dict[str, Any]
 
 
-def _score(
-    task: CloudTask, data: Table, machine_id: str | None, methods: list[str], scorers: list[Any]
-) -> dict[str, Any]:
+def _score(task: CloudTask, data: Table, methods: list[str], scorers: list[Any]) -> dict[str, Any]:
     """Resolve the table, then run the ``rank`` job (worker thread)."""
-    table_id = resolve(data, task.client, machine_id, wait=task.wait_for_job)
+    table_id = task.resolve(data)
     objects = {"scorers": scorers} if scorers else None
     result = task.run_job(
         JobKind.RANK, inputs={"data": table_id}, params={"methods": methods}, objects=objects
@@ -286,8 +285,15 @@ class OWCloudRank(OWCloudBaseWidget):
         self.commit.deferred()  # new data: nothing selected until it's scored
 
     def on_cloud_connected(self) -> None:
-        if self.data is not None and self.task is None and self._missing() != ([], []):
+        if self.waits_for_machine:
             self.update_scores()
+
+    def drop_results(self) -> None:
+        selected, self.selected_attrs = self.selected_attrs, []
+        self.ranksModel.clear()
+        self.Outputs.scores.send(None)
+        self.commit.deferred()
+        self.selected_attrs = selected  # the user's, for when the scores come
 
     # ------------------------------------------------------------------
     # Scoring
@@ -330,11 +336,9 @@ class OWCloudRank(OWCloudBaseWidget):
             self._show_scores()
             return
         data, learners = self.data, [self.scorers[i].scorer for i in scorers]
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
 
         def work(task: CloudTask) -> _Scored:
-            return _Scored(methods, scorers, _score(task, data, machine_id, methods, learners))
+            return _Scored(methods, scorers, _score(task, data, methods, learners))
 
         self.run_cloud(work, on_done=self._scored)
 

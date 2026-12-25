@@ -181,7 +181,7 @@ class OWCloudBarPlot(OWCloudSelectionViewer):
     def _show(self, result: ViewerResult) -> None:
         """Draw the rows, if there aren't too many."""
         n_rows = result.info.n_rows
-        saved, self._saved_selection = self._saved_selection, None
+        saved, self._saved_selection = self._saved_selection or self.selection, None
         if n_rows > MAX_POINTS:
             self.selection = None
             self.Error.too_many_rows(n_rows)

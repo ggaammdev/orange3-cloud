@@ -39,7 +39,6 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.server.ops.distance_cells import matrix_info
 from orangecontrib.cloud.widgets import owclouddistancemap
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.distance_map import DistanceMapView, MapImage, averaged
 from orangecontrib.cloud.widgets.owclouddistancemap import OWCloudDistanceMap
 from orangecontrib.cloud.widgets.owclouddistancematrix import OWCloudDistanceMatrix
@@ -51,6 +50,7 @@ from orangecontrib.cloud.widgets.owclouddistances import (
     PEARSON,
     OWCloudDistances,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 
 LEFT, NO_KEY = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
 DISPLAY, BACKGROUND = Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.BackgroundRole

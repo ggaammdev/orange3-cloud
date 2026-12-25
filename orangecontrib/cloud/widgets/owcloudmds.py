@@ -42,10 +42,11 @@ from orangecontrib.cloud.data.cloud_distances import (
     DistancesTooLargeError,
     check_mds_memory,
 )
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudMDS", "rough_runtime"]
 
@@ -99,17 +100,17 @@ class _Embedded:
 
 
 def _inputs(
-    task: CloudTask, data: Table | None, distances: CloudDistances | None, machine_id: str | None
+    task: CloudTask, data: Table | None, distances: CloudDistances | None
 ) -> tuple[dict[str, str], int, str, int | None]:
     """The job's inputs, the number of items, the axis and the data's bytes
     (when the machine computes the distances)."""
     client, inputs = task.client, {}
     if data is not None:
-        inputs["data"] = resolve(data, client, machine_id, wait=task.wait_for_job)
+        inputs["data"] = task.resolve(data)
     if distances is not None:
-        inputs["distances"] = distances.resolve(machine_id)
+        inputs["distances"] = distances.resolve(task.machine_id)
         if data is None and distances.axis == "rows":
-            inputs["data"] = resolve(distances.table, client, machine_id, wait=task.wait_for_job)
+            inputs["data"] = task.resolve(distances.table)
         return inputs, distances.n_items, distances.axis, None
     rows = client.table_info(inputs["data"]).n_rows
     return inputs, rows, "rows", rows * len(data.domain.attributes) * 8
@@ -120,14 +121,13 @@ def _embed(
     data: Table | None,
     distances: CloudDistances | None,
     params: dict,
-    machine_id: str | None,
     sizes: Sequence[MachineType],
 ) -> _Embedded:
     """Check the memory, then run the ``mds`` job (worker thread); first hands
     the number of items to the widget (for the runtime warning). ``sizes``:
     the machine sizes to suggest if it doesn't fit."""
     client = task.client
-    inputs, items, axis, data_bytes = _inputs(task, data, distances, machine_id)
+    inputs, items, axis, data_bytes = _inputs(task, data, distances)
     task.send_partial(items)
     task.set_status("Checking the machine's memory")
     check_mds_memory(items, axis, data_bytes, client.info(), sizes)
@@ -135,7 +135,7 @@ def _embed(
     if "table" in result.tables:
         info = result.tables["table"]
         task.set_status("Fetching the domain")
-        table = RemoteTable.from_info(info, client.table_domain(info.id), machine_id)
+        table = RemoteTable.from_info(info, client.table_domain(info.id), task.machine_id)
         return _Embedded(result.values, table, [("table", info.id)])
     info = result.objects["embedding"]
     task.set_status("Fetching the positions")
@@ -229,8 +229,7 @@ class OWCloudMDS(OWCloudBaseWidget):
 
     def _invalidate(self) -> None:
         """Options changed: stop a running optimization and wait for Start."""
-        if self.task is not None:
-            self.cancel()
+        self.cancel()
         self.Information.modified(shown=self._has_input())
 
     def _params(self) -> dict[str, Any]:
@@ -271,7 +270,7 @@ class OWCloudMDS(OWCloudBaseWidget):
         return self.distances is not None or self.data is not None
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self._has_input():
+        if self.waits_for_machine:
             self.run()
 
     # ------------------------------------------------------------------
@@ -299,7 +298,7 @@ class OWCloudMDS(OWCloudBaseWidget):
 
         def work(task: CloudTask) -> _Embedded:
             _free(task.client, stale)
-            return _embed(task, data, distances, params, machine_id, sizes)
+            return _embed(task, data, distances, params, sizes)
 
         if self.run_cloud(work, on_done=lambda result: self._embedded(result, machine_id)):
             self.run_button.setText("Stop")

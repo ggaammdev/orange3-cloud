@@ -34,8 +34,9 @@ from orangecontrib.cloud.protocol.recipes.sampling import (
     Sampling,
     SamplingType,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget, RandomSeed
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudDataSampler"]
 

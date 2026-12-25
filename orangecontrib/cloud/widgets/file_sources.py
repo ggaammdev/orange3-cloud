@@ -31,7 +31,7 @@ from orangecontrib.cloud.data.estimate import (
 )
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.tables import MAX_FILES, without_extensions
-from orangecontrib.cloud.widgets.base import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = [
     "WEB_SCHEMES",

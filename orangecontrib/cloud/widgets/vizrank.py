@@ -42,7 +42,7 @@ from Orange.widgets.utils.concurrent import TaskState
 from Orange.widgets.visualize.utils.vizrank import QueuedScore, Result, RunState
 
 from orangecontrib.cloud.protocol.jobs import JobKind, PlotScoresParams
-from orangecontrib.cloud.widgets.base import CloudTask, run_again_if_gone
+from orangecontrib.cloud.widgets.task import CloudTask, run_again_if_gone
 
 __all__ = ["MAX_LISTED", "JobRanking", "RankingViewer"]
 
@@ -185,11 +185,12 @@ class JobRanking:
         )  # fmt: skip
         if columns is not None:
             params.sort = False
-        table_id = task.resolve(self.table)
+        table_id = task.resolve(self.table, share=0)  # the bar shows the scored combinations
         job = task.client.submit_job(
             JobKind.SCORE_PLOTS, inputs={"data": table_id}, params=params.model_dump()
         )
-        return task.wait_for_job(job).values
+        # The job's progress counts all combinations, with those of the jobs before.
+        return task.wait_for_job(job, of_whole_task=True).values
 
     # ------------------------------------------------------------------
     # Results (GUI thread)

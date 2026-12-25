@@ -42,8 +42,8 @@ from orangecontrib.cloud.protocol.recipes.pivot import (
     WithoutTotals,
     possible,
 )
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.selection import OWCloudSelectionViewer
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, all_rows
 
 __all__ = ["OWCloudPivotTable"]

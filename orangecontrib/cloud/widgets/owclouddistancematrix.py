@@ -27,7 +27,6 @@ from orangecontrib.cloud.data.cloud_distances import CloudDistances
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.distance_matrix_view import CellsModel, MatrixView
 from orangecontrib.cloud.widgets.distances_viewer import (
     NO_LABELS,
@@ -43,6 +42,7 @@ from orangecontrib.cloud.widgets.selection import (
     n_positions,
     selected_rows,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudDistanceMatrix", "selected_distances"]
 

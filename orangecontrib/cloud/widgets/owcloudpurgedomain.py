@@ -29,9 +29,9 @@ from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
     RemoteTable,
     is_cloud_table,
-    preprocessed,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudPurgeDomain", "purge_counts"]
 
@@ -172,8 +172,12 @@ class OWCloudPurgeDomain(OWCloudBaseWidget):
             self.commit.now()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.data is not None:
+        if self.waits_for_machine:
             self.commit.now()
+
+    def drop_results(self) -> None:
+        self._clear_counts()
+        self._send(None)
 
     def remover(self) -> Remove:
         """Orange's ``Remove`` with the widget's options, as Orange's Purge Domain makes it."""
@@ -215,12 +219,10 @@ class OWCloudPurgeDomain(OWCloudBaseWidget):
             self._show_counts(data.domain, data.domain)  # nothing to do
             self._send(data)
             return
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
 
         def work(task: CloudTask) -> RemoteTable:
             task.set_status("Purging on all rows")
-            return preprocessed(data, remover, task.client, machine_id, task.wait_for_job)
+            return task.preprocessed(data, remover)
 
         self.run_cloud(work, on_done=self._purged)
 
@@ -247,10 +249,6 @@ class OWCloudPurgeDomain(OWCloudBaseWidget):
             self.report_items(
                 "Statistics", ((label, getattr(self, value)) for label, value in self.stat_labels)
             )
-
-    def on_exception(self, ex: Exception) -> None:
-        self._clear_counts()
-        super().on_exception(ex)
 
 
 if __name__ == "__main__":  # pragma: no cover

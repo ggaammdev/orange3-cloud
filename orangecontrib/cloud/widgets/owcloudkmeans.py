@@ -29,10 +29,11 @@ from Orange.widgets.widget import Input, Msg, Output
 
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudError
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudKMeans"]
 
@@ -74,10 +75,10 @@ def _free(client: CloudClient, stored: list[tuple[str, str]]) -> None:
                 client.delete_object(item_id)
 
 
-def _clustered(task: CloudTask, data: Table, params: dict, machine_id: str | None) -> _Clustered:
+def _clustered(task: CloudTask, data: Table, params: dict) -> _Clustered:
     """Run the ``kmeans`` job on ``data`` and fetch its outputs (worker thread)."""
     client = task.client
-    table_id = resolve(data, client, machine_id, wait=task.wait_for_job)
+    table_id = task.resolve(data)
     result = task.run_job(
         JobKind.KMEANS, inputs={"data": table_id}, params=params, progress_range=(0.0, 0.95)
     )
@@ -94,10 +95,10 @@ def _clustered(task: CloudTask, data: Table, params: dict, machine_id: str | Non
         k_result = _KResult(k, entry["score"], entry["failed"], values["silhouette"])
         info = result.tables.get(f"k{k}")
         if info is not None and k in outputs:
-            k_result.table = RemoteTable.from_info(info, outputs[k]["domain"], machine_id)
+            k_result.table = RemoteTable.from_info(info, outputs[k]["domain"], task.machine_id)
             k_result.centroids = outputs[k]["centroids"]
         results[k] = k_result
-    return _Clustered(values, results, stored, machine_id)
+    return _Clustered(values, results, stored, task.machine_id)
 
 
 class OWCloudKMeans(OWCloudBaseWidget):
@@ -330,7 +331,7 @@ class OWCloudKMeans(OWCloudBaseWidget):
         self.invalidate(unconditional=True)
 
     def on_cloud_connected(self) -> None:
-        if not self.results and self.task is None and self.data is not None:
+        if self.waits_for_machine:
             self.commit.now()
 
     # ------------------------------------------------------------------
@@ -375,7 +376,7 @@ class OWCloudKMeans(OWCloudBaseWidget):
 
         def work(task: CloudTask) -> _Clustered:
             _free(task.client, stale)
-            return _clustered(task, data, params, machine_id)
+            return _clustered(task, data, params)
 
         self._running = self.run_cloud(work, on_done=self._clustered)
         self._update_info()
@@ -465,7 +466,7 @@ class OWCloudKMeans(OWCloudBaseWidget):
             text = "No data."
         elif self._running:
             text = "Clustering on the cloud machine…"
-        elif not values:
+        elif not values or any(k not in self.results for k in self._ks()):
             text = "Not clustered."
         else:
             seconds = values.get("fit_seconds", 0) + values.get("silhouette_seconds", 0)

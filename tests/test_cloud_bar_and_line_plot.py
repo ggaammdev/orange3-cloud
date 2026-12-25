@@ -29,11 +29,11 @@ from orangecontrib.cloud.client.errors import CloudOutOfMemoryError
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.recipes.selection import SelectedRows
 from orangecontrib.cloud.widgets import owcloudbarplot, owcloudlineplot
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.owcloudbarplot import ENUMERATION, OWCloudBarPlot
 from orangecontrib.cloud.widgets.owcloudgroupby import OWCloudGroupBy
 from orangecontrib.cloud.widgets.owcloudlineplot import OWCloudLinePlot
 from orangecontrib.cloud.widgets.selection import ALT, CTRL, SHIFT
+from orangecontrib.cloud.widgets.task import CloudTask
 
 NO_KEY = Qt.KeyboardModifier.NoModifier
 

@@ -36,7 +36,6 @@ from orangecontrib.cloud.data.remote_table import (
     RemoteTable,
     is_cloud_table,
     keep_attributes,
-    resolve,
 )
 from orangecontrib.cloud.gui import downloads
 from orangecontrib.cloud.protocol.errors import ErrorCode
@@ -45,7 +44,8 @@ from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.pickles import is_light, stable_digest
 from orangecontrib.cloud.protocol.table_file import read_table
 from orangecontrib.cloud.protocol.tables import TableInfo
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudDownload"]
 
@@ -224,23 +224,20 @@ class OWCloudDownload(OWCloudBaseWidget):
         """Download the table if it has at most ``limit`` bytes in memory;
         else only find out its size."""
         self.Information.clear()
-        data, handle = self.data, self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
+        data = self.data
         started = self.run_cloud(
-            lambda task: self._work(task, data, machine_id, limit),
+            lambda task: self._work(task, data, limit),
             on_done=partial(self._on_result, self._input_key(), clicked),
         )
         self._show_state()
         return started
 
     @staticmethod
-    def _work(
-        task: CloudTask, data: RemoteTable, machine_id: str | None, limit: float
-    ) -> _Measured | _Downloaded:
+    def _work(task: CloudTask, data: RemoteTable, limit: float) -> _Measured | _Downloaded:
         """In the worker thread: measure the table, and download it if it's
         small enough."""
         task.set_status("Looking at the table on the machine")
-        table_id = resolve(data, task.client, machine_id, task.wait_for_job)
+        table_id = task.resolve(data)
         info = task.client.table_info(table_id)
         if info.memory_bytes > limit:
             return _Measured(info)

@@ -194,7 +194,7 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         self._show_state()
 
     def on_cloud_connected(self) -> None:
-        if self._auto_save_waits and self.data is not None:
+        if (self._auto_save_waits or self.waits_for_machine) and self.data is not None:
             self._auto_save_waits = not self._start(clicked=False)
         self._show_state()
 
@@ -351,7 +351,9 @@ class OWCloudSaveData(OWCloudUploadingWidget):
     def _run(self, request: SaveRequest) -> bool:
         self._request = request
         started = self.run_cloud(
-            lambda task: save_table(task, request), on_done=partial(self._on_result, request)
+            lambda task: save_table(task, request),
+            on_done=partial(self._on_result, request),
+            once=request.clicked,
         )
         self._show_state()
         return started
@@ -426,7 +428,9 @@ class OWCloudSaveData(OWCloudUploadingWidget):
         """Delete the file that stays on the machine, unless something else runs."""
         if self.task is None and self.session.is_connected:
             self.run_cloud(
-                lambda task: task.delete_file(written.download_id), on_done=lambda _: None
+                lambda task: task.delete_file(written.download_id),
+                on_done=lambda _: None,
+                once=True,
             )
 
     def on_exception(self, ex: Exception) -> None:

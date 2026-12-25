@@ -62,6 +62,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from itertools import chain
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -90,6 +91,7 @@ __all__ = [
     "is_cloud_table",
     "is_placeholder",
     "keep_attributes",
+    "n_replays",
     "other_table",
     "preprocessed",
     "recorded",
@@ -495,6 +497,21 @@ class _Resolver:
 def _input_name(recipe: TablesRecipe, name: str) -> str:
     """E.g. "Additional Data of Cloud Concatenate"."""
     return f"{name} of {recipe.widget}"
+
+
+def n_replays(ref: CloudRef) -> int:
+    """How many jobs :func:`resolve` takes for the table, if the machine has none of their
+    results: one for each part of its steps, and those of the other tables that they use."""
+    waiting, seen, n_jobs = [ref], {id(ref)}, 0
+    while waiting:
+        ref = waiting.pop()
+        n_jobs += len(ref.segments())
+        recipes = (step for _, step in ref.steps if isinstance(step, TablesRecipe))
+        for other in chain.from_iterable(recipe.others for recipe in recipes):
+            if id(other.table) not in seen:
+                seen.add(id(other.table))
+                waiting.append(other.table)
+    return n_jobs
 
 
 def is_cloud_table(data: Any) -> bool:

@@ -39,7 +39,6 @@ from orangecontrib.cloud.protocol.recipes.silhouette import (
 from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS, SILHOUETTE_NAMES, SIMPLIFIED
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
 from orangecontrib.cloud.widgets import owclouddistances  # noqa: F401 - registers the summary
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS, MAX_POINTS
 from orangecontrib.cloud.widgets.selection import (
     OWCloudSelectionViewer,
@@ -57,6 +56,7 @@ from orangecontrib.cloud.widgets.silhouette import (
     RowsPlot,
     SilhouetteView,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, all_rows
 
 __all__ = ["OWCloudSilhouettePlot"]
@@ -310,13 +310,6 @@ class OWCloudSilhouettePlot(OWCloudSelectionViewer):
             return _answer(task, scored, cluster, text)
 
         self.fetch(work, on_done or self._show)
-
-    def on_exception(self, ex: Exception) -> None:
-        super().on_exception(ex)
-        # What was drawn is of other choices than those that are shown now.
-        self.result = None
-        self.replot()
-        self.send_results()
 
     def _compute_again(self) -> None:
         """Other silhouettes: as in Orange, nothing stays selected."""

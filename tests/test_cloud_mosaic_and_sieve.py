@@ -272,8 +272,14 @@ class TestSieveDiagram(CellsTest):
 
     def test_ranking(self):
         w, orange = self.both()
-        with patch.object(vizrank, "MOST_SCORES", 4):  # more than one job
+        progress = []
+        with (
+            patch.object(vizrank, "MOST_SCORES", 4),  # more than one job
+            patch.object(type(w.vizrank_dialog), "progressBarSet", lambda _, p: progress.append(p)),
+        ):
             assert self.ranking(w) == self.ranking(orange)
+        steps = list(dict.fromkeys(map(round, progress)))
+        assert steps[:3] == [0, 27, 53] and 0 < steps[3] < 100, steps  # of all 15 pairs
         assert self.shown(w) == self.shown(orange)
         assert w.vizrank_dialog.rank_model.rowCount() == 15
         # A row shows its pair, and the pair that the user chooses is selected.

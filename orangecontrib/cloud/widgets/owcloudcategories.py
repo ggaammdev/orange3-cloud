@@ -35,8 +35,6 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
     is_cloud_table,
-    preprocessed,
-    resolve,
 )
 from orangecontrib.cloud.protocol.recipes.categories import (
     MERGED_NAME,
@@ -46,18 +44,17 @@ from orangecontrib.cloud.protocol.recipes.categories import (
 )
 from orangecontrib.cloud.protocol.recipes.value_counts import ValueCounts
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudCategories", "changes", "fetch_values", "new_values"]
 
 
-def fetch_values(
-    task: CloudTask, data: Table, var: Variable, machine_id: str | None
-) -> dict[str, Any]:
+def fetch_values(task: CloudTask, data: Table, var: Variable) -> dict[str, Any]:
     """The ``values`` statistics of the column ``var`` of the cloud table
     ``data``, counted on all rows on the machine (in the worker thread)."""
     task.set_status("Counting values on all rows")
-    table_id = resolve(data, task.client, machine_id, task.wait_for_job)
+    table_id = task.resolve(data)
     index = data.domain.index(var)
     request = StatsRequest(kind=StatsKind.VALUES, columns=[index])
     return task.client.stats(table_id, request)["columns"][index]
@@ -137,6 +134,8 @@ class OWCloudCategories(OWCloudBaseWidget):
         super().__init__()
         self.data: Table | None = None
         self.output: Table | None = None
+        #: Whether the last run was also for the output, and not only for the values.
+        self._applying = False
         #: The ``values`` statistics of the column, ``None`` until they arrive.
         self.column_stats: dict[str, Any] | None = None
 
@@ -342,8 +341,12 @@ class OWCloudCategories(OWCloudBaseWidget):
         self._refresh()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.data is not None:
-            self._refresh()
+        if self.waits_for_machine:
+            self._start(self._applying)
+
+    def drop_results(self) -> None:
+        if self._applying:
+            self._send(None)
 
     def _send(self, table: Table | None) -> None:
         self.output = table
@@ -358,6 +361,7 @@ class OWCloudCategories(OWCloudBaseWidget):
         """Count the column's values on the machine if they aren't known yet,
         and with ``apply``, fit the recipe on all rows and send the result."""
         self.cancel()
+        self._applying = apply
         self._clear_cloud_messages()
         self.Error.too_many_values.clear()
         data, var, stats, recipe = self.data, self.column, self.column_stats, self.recipe()
@@ -372,16 +376,14 @@ class OWCloudCategories(OWCloudBaseWidget):
             if apply and self._check_listed():
                 self._send(data)
             return
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
 
         def work(task: CloudTask) -> tuple[dict[str, Any], Table | None]:
-            found = stats if stats is not None else fetch_values(task, data, var, machine_id)
+            found = stats if stats is not None else fetch_values(task, data, var)
             counts = ValueCounts.from_stats(found)
             if not apply or counts is None or not changes(recipe, var, counts):
                 return found, data if apply else None
             task.set_status("Changing the column on all rows")
-            return found, preprocessed(data, recipe, task.client, machine_id, task.wait_for_job)
+            return found, task.preprocessed(data, recipe)
 
         self.run_cloud(work, on_done=partial(self._done, apply))
 

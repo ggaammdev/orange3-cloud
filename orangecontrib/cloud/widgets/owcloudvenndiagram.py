@@ -59,8 +59,9 @@ from orangecontrib.cloud.protocol.recipes.venn import (
     VennRows,
     column_regions,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.selection import SelectionOutputs
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudVennDiagram"]
 
@@ -204,7 +205,7 @@ class OWCloudVennDiagram(SelectionOutputs, OWCloudBaseWidget):
         #: The tables among which :attr:`selection` was made; ``None``: it is a saved one.
         self._selected_in: tuple[str, ...] | None = None
         self._usable = False  #: whether there are tables, and all of them are cloud tables
-        self._pending = False  #: whether the last request waits for a machine
+        self._sending = True  #: whether the last request was also for the outputs
         self._drawing = False
         #: The outputs that the running task hasn't given yet.
         self._awaited: set[Output] = set()
@@ -342,8 +343,8 @@ class OWCloudVennDiagram(SelectionOutputs, OWCloudBaseWidget):
             self._start()
 
     def on_cloud_connected(self) -> None:
-        if self._pending and self._usable:
-            self._start()
+        if self.waits_for_machine:
+            self._start(self._sending)
 
     # ------------------------------------------------------------------
     # What makes rows the same
@@ -525,9 +526,8 @@ class OWCloudVennDiagram(SelectionOutputs, OWCloudBaseWidget):
         """Have the machine count what isn't known yet and, with ``send``, make the outputs."""
         request = self._request(send)
         self._awaited = {output for output, _ in request.steps}
-        self._pending = not self.run_cloud(partial(_compared, request), on_done=self._compared)
-        if self._pending:
-            self._send_nothing()
+        self._sending = send
+        self.run_cloud(partial(_compared, request), on_done=self._compared)
 
     def _request(self, send: bool) -> _Request:
         tables, matching = self.tables, self.matching
@@ -582,17 +582,13 @@ class OWCloudVennDiagram(SelectionOutputs, OWCloudBaseWidget):
                     var.attributes.update({k: v for k, v in known if k != "Selected"})
                     break
 
-    def _send_nothing(self) -> None:
+    def drop_results(self) -> None:
         """Clear the outputs that didn't come: those of an earlier choice aren't right."""
         for output in list(self._awaited):
             self._receive(output, None)
 
     def _compared(self, n_rows: int) -> None:
         self._set_cloud_status(f"From all {n_rows:,} rows. {self.cloud_status}")
-
-    def on_exception(self, ex: Exception) -> None:
-        self._send_nothing()
-        super().on_exception(ex)
 
     def send_report(self) -> None:
         """Report the diagram, as Orange's widget."""

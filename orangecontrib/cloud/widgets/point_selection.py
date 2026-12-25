@@ -92,7 +92,6 @@ class OWCloudPointsViewer(OWCloudSelectionViewer, openclass=True):
     def clear_view(self) -> None:
         super().clear_view()
         self._forget_selection()
-        self.selection_label.setText(count_text(0))
         if self._saved_selection is None:
             self.selection = None
 

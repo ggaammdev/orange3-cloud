@@ -25,9 +25,9 @@ from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
     RemoteTable,
     is_cloud_table,
-    preprocessed,
 )
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["HELP", "OWCloudPreprocess", "recipe_names"]
 
@@ -113,8 +113,11 @@ class OWCloudPreprocess(OWCloudBaseWidget):
         self.commit.deferred()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.data is not None:
+        if self.waits_for_machine:
             self.commit.now()
+
+    def drop_results(self) -> None:
+        self._send(None)
 
     # ------------------------------------------------------------------
 
@@ -139,12 +142,10 @@ class OWCloudPreprocess(OWCloudBaseWidget):
         if recipe is None:  # nothing to fit: the data passes through
             self._send(data)
             return
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
 
         def work(task: CloudTask) -> RemoteTable:
             task.set_status("Fitting the recipe on all rows")
-            return preprocessed(data, recipe, task.client, machine_id, task.wait_for_job)
+            return task.preprocessed(data, recipe)
 
         self._running = self.run_cloud(work, on_done=self._send)
         self._update_info()

@@ -42,7 +42,8 @@ from orangecontrib.cloud.data.remote_table import (
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo
 from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudTestAndScore"]
 
@@ -219,7 +220,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
         self.evaluate()
 
     def on_cloud_connected(self) -> None:
-        if self.evaluation is None and self.task is None and self.data is not None:
+        if self.waits_for_machine:
             self.evaluate()
 
     def _kfold_changed(self) -> None:
@@ -415,7 +416,9 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             task.set_status(f"Downloading the evaluation results{size_text}")
             return task.get_object(evaluation.results_info.id)
 
-        started = self.run_cloud(work, on_done=lambda local: self._downloaded(evaluation, local))
+        started = self.run_cloud(
+            work, on_done=lambda local: self._downloaded(evaluation, local), once=True
+        )
         if started:
             self._running = "download"
         self._update_info()

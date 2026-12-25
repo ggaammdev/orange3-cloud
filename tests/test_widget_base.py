@@ -8,13 +8,18 @@ import threading
 import time
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from AnyQt.QtCore import QTimer
 from AnyQt.QtWidgets import QApplication, QMessageBox
 from conftest import SPEC, CuttableProxy, https_server
+from Orange.data import ContinuousVariable, Domain
+from Orange.preprocess import Normalize
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 
 from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.client.errors import CloudConnectionError, CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import (
     ClusterProvider,
     MachineHandle,
@@ -24,11 +29,15 @@ from orangecontrib.cloud.client.providers.base import (
     ProviderError,
 )
 from orangecontrib.cloud.client.session import CloudSession, HandleStore, SessionState
+from orangecontrib.cloud.data.remote_table import CloudRef, RemoteTable
 from orangecontrib.cloud.gui.quit_question import ask_before_quit
+from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobState
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
-from orangecontrib.cloud.widgets.base import CANCEL_WAIT
+from orangecontrib.cloud.widgets.base import CANCEL_WAIT, MAX_RETRIES
 from orangecontrib.cloud.widgets.dev.owcloudsleeptest import OWCloudSleepTest
+from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
+from orangecontrib.cloud.widgets.task import CloudTask, run_again_if_gone
 
 TOKEN = "widget-test-token"
 
@@ -170,6 +179,54 @@ class TestCloudBaseWidget(base.WidgetTest):
         self.connect()
         self.process_events(lambda: not w.Error.not_connected.is_shown())
         assert w.connection_label.text().startswith("Connected to test-machine")
+
+    def test_goes_on_after_a_short_loss(self):
+        """Calls that fail for a moment, which the session needn't notice: the widget runs
+        again by itself when the machine answers, but not without end if that always fails."""
+        client = self.connect()
+        w = self.create_widget(OWCloudSleepTest)
+        w.on_cloud_connected = lambda: w.waits_for_machine and w.run()
+        no_answer = CloudConnectionError("No answer.")
+        w.seconds, w.steps = 60, 600
+        w.run()
+        self.wait_for_job_state(client, 0, JobState.RUNNING)
+        with patch.object(client, "job_info", side_effect=no_answer):
+            self.wait_until_finished(w)
+        assert w.Error.connection_lost.is_shown() and "goes on" in str(w.Error.connection_lost)
+        w.seconds = 0
+        self.session.check_connection()  # as every few seconds
+        self.process_events(lambda: w.results)
+        assert len(w.results) == 1 and not w.Error.active
+        # The job that nobody waits for any more doesn't go on.
+        assert client.job_info(self.job_ids[0]).state == JobState.CANCELLED
+
+        with patch.object(client, "submit_job", side_effect=no_answer) as submit:
+            w.run()
+            for _ in range(MAX_RETRIES + 3):
+                self.wait_until_finished(w)
+                self.session.check_connection()
+                self.process_events()
+            assert submit.call_count == 1 + MAX_RETRIES
+        assert "Run it again" in str(w.Error.connection_lost)
+        w.cancel()  # the user doesn't want it any more
+        self.session.check_connection()
+        self.process_events()
+        assert w.task is None and len(w.results) == 1
+
+    def test_room_for_a_longer_status(self):
+        """The controls stay whole when the status line gets longer, and the window keeps
+        its size."""
+        w = self.create_widget(OWCloudDistributions)
+        w.show()
+        w.resize(900, 600)
+        self.process_events()
+        size, area = w.size(), w.controlArea.parentWidget()
+        for text in ("Computed on the machine " + "with many versions " * n for n in (2, 0, 3, 1)):
+            w._set_cloud_status(text)
+            # Without its margin, beside the scroll bar.
+            self.process_events(lambda: area.width() >= w.controlArea.sizeHint().width() - 5)
+            assert w.size() == size
+        w.hide()
 
     def test_new_run_and_close_cancel_the_remote_job(self):
         client = self.connect()
@@ -331,6 +388,51 @@ class TestCloudBaseWidget(base.WidgetTest):
             assert ask_before_quit(w, self.session) is quits
             assert questions[1].startswith("Couldn't stop the cloud machine. No permission")
         assert self.provider.running
+
+
+def test_progress_with_recorded_steps():
+    """Replaying a table's steps takes a part of the progress bar, and nothing if the machine
+    has the table already; the bar never goes back."""
+    domain = Domain([ContinuousVariable("x")])
+    steps = tuple(("preprocess", Normalize()) for _ in range(2))
+    data = RemoteTable.placeholder(domain, CloudRef("t", "data", 5, "m", steps, (domain, domain)))
+
+    def bar(state, n_runs=1):
+        """Where the bar was during a job of 0, 50 and 100 % on ``data``."""
+        shown, table = [], SimpleNamespace(id="t")
+
+        def wait_for_job(job, on_progress, should_cancel):
+            for fraction in (0.0, 0.5, 1.0):
+                on_progress(fraction, "")
+            return SimpleNamespace(tables={"table": table})
+
+        client = SimpleNamespace(
+            table_info=lambda _: None,
+            derive=lambda *_: SimpleNamespace(id="d", state=state),
+            submit_job=lambda *_, **__: SimpleNamespace(id="j", state=JobState.QUEUED),
+            wait_for_job=wait_for_job,
+        )
+        task_state = SimpleNamespace(
+            is_interruption_requested=lambda: False,
+            set_progress_value=lambda value: shown.append(round(value)),
+            set_status=lambda _: None,
+        )
+        task, runs = CloudTask(client, task_state, "m"), []
+
+        def work(task):
+            runs.append(task.resolve(data))
+            result = task.run_job("something")
+            if len(runs) < n_runs:
+                raise CloudNotFoundError(ErrorCode.NOT_FOUND, "The table was dropped.")
+            return result
+
+        run_again_if_gone(work, task)
+        assert shown == sorted(shown)
+        return list(dict.fromkeys(shown))
+
+    assert bar(JobState.DONE) == [0, 50, 100]
+    assert bar(JobState.QUEUED) == [0, 12, 25, 38, 50, 75, 100]
+    assert bar(JobState.QUEUED, n_runs=2)[-1] == 100
 
 
 def answer_question(*buttons):

@@ -38,10 +38,11 @@ from orangecontrib.cloud.data.cloud_distances import (
     DistancesTooLargeError,
     check_memory,
 )
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, resolve
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["METRICS", "OWCloudDistances", "free"]
 
@@ -129,13 +130,12 @@ def _compute(
     task: CloudTask,
     data: Table,
     params: dict,
-    machine_id: str | None,
     sizes: Sequence[MachineType],
 ) -> _Computed:
     """Check the memory, then run the ``distances`` job (worker thread).
     ``sizes``: the machine sizes to suggest if it doesn't fit."""
     client = task.client
-    table_id = resolve(data, client, machine_id, wait=task.wait_for_job)
+    table_id = task.resolve(data)
     task.set_status("Checking the machine's memory")
     rows = client.table_info(table_id).n_rows
     columns = len(data.domain.attributes)
@@ -151,7 +151,7 @@ def _compute(
         axis=values["axis"],
         table=data,
         labels=tuple(labels) if labels is not None else None,
-        machine_id=machine_id,
+        machine_id=task.machine_id,
         size_bytes=info.size_bytes,
     )
     return _Computed(values, distances)
@@ -267,7 +267,7 @@ class OWCloudDistances(OWCloudBaseWidget):
         self.commit.now()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and is_cloud_table(self.data):
+        if self.waits_for_machine:
             self.commit.now()
 
     # ------------------------------------------------------------------
@@ -294,7 +294,7 @@ class OWCloudDistances(OWCloudBaseWidget):
 
             def work(task: CloudTask) -> _Computed:
                 free(task.client, stale)
-                return _compute(task, data, params, machine_id, sizes)
+                return _compute(task, data, params, sizes)
 
             self.run_cloud(work, on_done=self._computed)
         self._update_info()

@@ -61,10 +61,10 @@ from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
     RemoteTable,
     is_cloud_table,
-    preprocessed,
 )
 from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns, known_outcome
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudDiscretize", "fitted_notes", "make_recipe"]
 
@@ -489,8 +489,13 @@ class OWCloudDiscretize(OWCloudBaseWidget):
         self.commit.now()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.data is not None:
+        if self.waits_for_machine:
             self.commit.now()
+
+    def drop_results(self) -> None:
+        self.fitted = None
+        self._update_discretizations()
+        self._send(None)
 
     def _send(self, table: Table | None) -> None:
         self.output = table
@@ -515,12 +520,10 @@ class OWCloudDiscretize(OWCloudBaseWidget):
             self._update_discretizations()
             self._send(data)
             return
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
 
         def work(task: CloudTask) -> tuple[DiscretizeColumns, RemoteTable]:
             task.set_status("Finding cut points on all rows")
-            return recipe, preprocessed(data, recipe, task.client, machine_id, task.wait_for_job)
+            return recipe, task.preprocessed(data, recipe)
 
         self.run_cloud(work, on_done=self._fitted)
 

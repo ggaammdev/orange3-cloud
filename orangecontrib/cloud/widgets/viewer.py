@@ -60,7 +60,8 @@ from Orange.widgets.widget import Input, Msg
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.tables import MAX_PAGE_ROWS, StatsRequest, TableInfo
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudViewer", "ViewerResult", "all_rows", "column_index", "first_column"]
 
@@ -121,7 +122,6 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         #: Whether the last result is for the current choices: not while the
         #: machine computes the next one, or after that failed.
         self.up_to_date = False
-        self._pending = False
         #: The settings that hold the chosen columns, and the columns to choose from.
         self._column_models: dict[str, DomainModel] = {}
         self._group_setting: str | None = None
@@ -284,10 +284,15 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
             on_done(result)
             self.send_results()
 
-        self._pending = not self.run_cloud(work, on_done=done)
-        return not self._pending
+        return self.run_cloud(work, on_done=done)
+
+    def drop_results(self) -> None:
+        """Draw and send nothing: the last result was for other choices."""
+        self.result, self.up_to_date = None, False
+        self.replot()
+        self.send_results()
 
     def on_cloud_connected(self) -> None:
         """Refresh a view that waited for the machine."""
-        if self._pending and self.data is not None:
+        if self.waits_for_machine and self.data is not None:
             self.refresh()

@@ -180,6 +180,14 @@ class OWCloudFeatureStatistics(OWCloudViewer):
         self.Outputs.reduced_data.send(None)
         self.Outputs.statistics.send(None)
 
+    def drop_results(self) -> None:
+        selected, self.selected_vars = self.selected_vars, []
+        super().drop_results()
+        self.model.clear()
+        self.Outputs.statistics.send(None)
+        self.commit()
+        self.selected_vars = selected  # the user's, for when the statistics come
+
     def refresh(self) -> None:
         if self.data is None:
             return

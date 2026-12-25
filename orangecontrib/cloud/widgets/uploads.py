@@ -26,8 +26,9 @@ from orangecontrib.cloud.client.providers.base import (
 )
 from orangecontrib.cloud.data.estimate import MemoryEstimate, format_bytes
 from orangecontrib.cloud.gui.uploaded_files import UploadedFilesDialog
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.file_sources import machine_source
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["FileTarget", "NeedsStorage", "OWCloudUploadingWidget"]
 

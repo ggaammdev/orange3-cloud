@@ -47,7 +47,6 @@ from orangecontrib.cloud.protocol.distances import (
 )
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.recipes.selection import Mark, RowsAt, RowsAtOrder
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.distance_map import DistanceMapView, MapImage
 from orangecontrib.cloud.widgets.distances_viewer import (
     ENUMERATION,
@@ -66,6 +65,7 @@ from orangecontrib.cloud.widgets.selection import (
     selected_rows,
     to_ranges,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["MOST_DRAWN", "OWCloudDistanceMap"]
 

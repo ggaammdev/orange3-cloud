@@ -30,7 +30,8 @@ from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudLearner"]
 
@@ -111,7 +112,7 @@ class OWCloudLearner(OWCloudBaseWidget):
         self.commit.deferred()
 
     def on_cloud_connected(self) -> None:
-        if self.model is None and self.task is None and self._ready():
+        if self.waits_for_machine:
             self.commit.now()
 
     # ------------------------------------------------------------------
@@ -219,7 +220,9 @@ class OWCloudLearner(OWCloudBaseWidget):
             task.set_status(f"Downloading the model{size_text}")
             return model.download(task.client, machine_id)
 
-        started = self.run_cloud(work, on_done=lambda local: self._downloaded(model, local))
+        started = self.run_cloud(
+            work, on_done=lambda local: self._downloaded(model, local), once=True
+        )
         if started:
             self._running = "download"
         self._update_info()

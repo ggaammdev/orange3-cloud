@@ -40,6 +40,9 @@ The changes in each release of orange3-cloud.
 - **Cloud Data Table** shows the first 1,000 characters of longer texts. A few texts with a million characters kept Orange busy for most of a minute.
 - New widgets **Cloud Upload** and **Cloud Download**. Cloud Upload sends a table from your computer to the machine, for example from Datasets, Paint Data or SQL Table, and sends the same table only once. Cloud Download brings all rows of a cloud table to your computer for any other widget, and asks first when the table is large for your computer's memory. The columns and values stay exactly the same both ways. A table that was transposed on your computer keeps its old columns, so Cloud Transpose can turn it back. Tables from Orange's Create Instance can be uploaded too.
 - The Cloud widgets' message for local data names Cloud Upload.
+- After a short loss of the connection to the machine, the Cloud widgets go on by themselves with what they were doing. Until then they show and send nothing, where some kept the results of earlier settings. What you start with a button waits for you.
+- The progress bar of a Cloud widget no longer goes back when the machine first repeats the steps of a workflow for it.
+- The options at the left of a Cloud widget are no longer cut off when the text in the Cloud box gets longer.
 - Cloud Rank works on tables with sparse data.
 - The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.
 - The machine's memory no longer fills up with the tables that it makes for the steps and selections of a workflow. When work needs their memory, those unused longest go, and are made again when a widget needs them. Before, they stayed until the machine stopped, and the machine then refused new steps with "Choose a larger machine size".

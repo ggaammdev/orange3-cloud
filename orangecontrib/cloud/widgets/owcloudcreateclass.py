@@ -37,11 +37,12 @@ from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table, preprocessed
+from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.recipes.create_class import CreateClass, class_labels
 from orangecontrib.cloud.protocol.recipes.value_counts import ValueCounts
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.owcloudcategories import fetch_values
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudCreateClass"]
 
@@ -89,6 +90,8 @@ class OWCloudCreateClass(OWCloudBaseWidget):
         super().__init__()
         self.data: Table | None = None
         self.output: Table | None = None
+        #: Whether the last run was also for the output, and not only for the values.
+        self._applying = False
         #: The ``values`` statistics of the columns counted so far, by name.
         self.column_stats: dict[str, dict[str, Any]] = {}
         #: Create Class's counts for each rule (matched here, all matching).
@@ -307,8 +310,14 @@ class OWCloudCreateClass(OWCloudBaseWidget):
         self._start(apply=False)
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.data is not None:
+        if self.waits_for_machine and self._applying:
             self.apply()
+        elif self.waits_for_machine:
+            self._start(apply=False)
+
+    def drop_results(self) -> None:
+        if self._applying:
+            self._send(None)
 
     def _send(self, table: Table | None) -> None:
         self.output = table
@@ -343,6 +352,7 @@ class OWCloudCreateClass(OWCloudBaseWidget):
         """Count the column's values on the machine if they aren't known yet,
         and with ``apply``, fit the recipe on all rows and send the result."""
         self.cancel()
+        self._applying = apply
         self._clear_cloud_messages()
         data, var = self.data, self.attribute
         if data is None or var is None:
@@ -354,15 +364,14 @@ class OWCloudCreateClass(OWCloudBaseWidget):
         stats = self.column_stats.get(var.name)
         if stats is not None and not apply:
             return
-        recipe, handle = self.recipe(), self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
+        recipe = self.recipe()
 
         def work(task: CloudTask) -> tuple[dict[str, Any], Table | None]:
-            found = stats if stats is not None else fetch_values(task, data, var, machine_id)
+            found = stats if stats is not None else fetch_values(task, data, var)
             if not apply:
                 return found, None
             task.set_status("Applying the rules on all rows")
-            return found, preprocessed(data, recipe, task.client, machine_id, task.wait_for_job)
+            return found, task.preprocessed(data, recipe)
 
         self.run_cloud(work, on_done=partial(self._done, var.name, apply))
 

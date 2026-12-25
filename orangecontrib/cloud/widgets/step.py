@@ -52,7 +52,8 @@ from Orange.widgets.settings import Setting
 from Orange.widgets.widget import Input, Output
 
 from orangecontrib.cloud.data.remote_table import LocalDataError, RemoteTable, is_cloud_table
-from orangecontrib.cloud.widgets.base import CloudTask, OWCloudBaseWidget
+from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudStepWidget", "RandomSeed"]
 
@@ -127,8 +128,11 @@ class OWCloudStepWidget(OWCloudBaseWidget, openclass=True):
         self._apply_to_new_data()
 
     def on_cloud_connected(self) -> None:
-        if self.output is None and self.task is None and self.data is not None:
+        if self.waits_for_machine:
             self._apply_to_new_data()
+
+    def drop_results(self) -> None:
+        self.send_output(None)
 
     def _apply_to_new_data(self) -> None:
         self.for_new_data = True
@@ -158,16 +162,12 @@ class OWCloudStepWidget(OWCloudBaseWidget, openclass=True):
             return
         if recipe is None:
             self.send_output(data)
-        elif not self.run_cloud(partial(self._compute, data, recipe), on_done=self.show_result):
-            self.send_output(None)
+        else:
+            self.run_cloud(partial(self._compute, data, recipe), on_done=self.show_result)
 
     def _compute(self, data: RemoteTable, recipe: Preprocess, task: CloudTask) -> Any:
         task.set_status(self.working_text)
         return self.compute(task, data, recipe)
-
-    def on_exception(self, ex: Exception) -> None:
-        self.send_output(None)
-        super().on_exception(ex)
 
 
 class RandomSeed:

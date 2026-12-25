@@ -35,7 +35,6 @@ from orangecontrib.cloud.protocol.jobs import HeatMapParams, JobKind
 from orangecontrib.cloud.protocol.pickles import stable_digest
 from orangecontrib.cloud.protocol.recipes.row_clusters import InClusters
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt, RowsFilter, RowsInOrder
-from orangecontrib.cloud.widgets.base import CloudTask
 from orangecontrib.cloud.widgets.heat_map import MISSING_NAME, HeatMapView, grid_parts
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS, MAX_POINTS
 from orangecontrib.cloud.widgets.selection import (
@@ -46,6 +45,7 @@ from orangecontrib.cloud.widgets.selection import (
     recorded,
     to_ranges,
 )
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, column_index
 
 __all__ = ["MAX_PARTS", "MAX_VALUES", "OWCloudHeatMap"]
@@ -353,13 +353,6 @@ class OWCloudHeatMap(OWCloudSelectionViewer):
             return ViewerResult(info, {"heat_map": drawn})
 
         self.fetch(work, on_done or self._show)
-
-    def on_exception(self, ex: Exception) -> None:
-        super().on_exception(ex)
-        # What was drawn is of other choices than those that are shown now.
-        self.result = None
-        self.replot()
-        self.send_results()
 
     # ------------------------------------------------------------------
     # Drawing
