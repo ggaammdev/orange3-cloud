@@ -9,7 +9,8 @@ widgets pass its object ID to their jobs; :meth:`CloudDistances.download`
 brings the matrix to this computer, for small ones.
 
 :func:`check_memory` refuses, before the job runs, distances that don't fit
-in the machine's free memory; the machine checks again itself.
+in the machine's free memory, and :func:`check_linkage_memory` a clustering of
+them; the machine checks again itself.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.memory import (
     distances_memory_bytes,
     distances_too_large_message,
+    linkage_memory_bytes,
+    linkage_too_large_message,
     mds_memory_bytes,
     mds_too_large_message,
 )
@@ -37,6 +40,7 @@ __all__ = [
     "CloudDistances",
     "DistancesTooLargeError",
     "DistancesUnavailableError",
+    "check_linkage_memory",
     "check_mds_memory",
     "check_memory",
 ]
@@ -142,6 +146,21 @@ def check_mds_memory(
     free = int(FREE_SHARE * info.memory_free_bytes)
     if needed > free:
         _too_large(mds_too_large_message(n_items, axis, needed, free), needed, info, sizes)
+    return needed
+
+
+def check_linkage_memory(
+    distances: CloudDistances, linkage: str, info: InfoResponse, sizes: Sequence[MachineType] = ()
+) -> int:
+    """The memory that clustering the ``distances`` needs next to them; raises
+    :class:`DistancesTooLargeError` as :func:`check_memory` does. The machine it names has
+    room for the distances too, which have to be computed again there."""
+    n_items = distances.n_items
+    needed = linkage_memory_bytes(n_items, linkage)
+    free = int(FREE_SHARE * info.memory_free_bytes)
+    if needed > free:
+        message = linkage_too_large_message(n_items, linkage, distances.axis, needed, free)
+        _too_large(message, needed + 8 * n_items**2, info, sizes)
     return needed
 
 

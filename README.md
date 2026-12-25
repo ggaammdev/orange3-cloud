@@ -93,7 +93,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 - **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor (Formula in Orange's toolbox), Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
 - **Steps that learn from the data**, such as normalizing, discretizing or PCA, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess. **Cloud Impute** fills in missing values.
 - **Learners** come from Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...). Don't connect data to them; connect their Learner output to a Cloud widget.
-- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot, Line Plot, Bar Plot, Mosaic Display, Sieve Diagram, Heat Map, Scatter Plot, Linear Projection, Radviz, FreeViz, Silhouette Plot and Venn Diagram.
+- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot, Line Plot, Bar Plot, Mosaic Display, Sieve Diagram, Heat Map, Scatter Plot, Linear Projection, Radviz, FreeViz, Silhouette Plot, Venn Diagram, Distance Matrix and Distance Map.
 
 | Cloud widget | What it does on the machine |
 |---|---|
@@ -135,6 +135,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Silhouette Plot | Shows how well each row fits into its cluster, as Orange's Silhouette Plot, computed from all rows. For large tables it draws the outline of the bars, and a range of silhouettes that you select goes on as its rows. |
 | Cloud Venn Diagram | Shows how many rows or columns up to five tables have in common, as Orange's Venn Diagram, from all rows. The selected regions go on as a cloud table. |
 | Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |
+| Cloud Distance Matrix, Cloud Distance Map | Show a distance matrix that stays on the machine, a page at a time or as an image sorted by clustering, as Orange's Distance Matrix and Distance Map. In the image of a large matrix, each cell is the average of a block of distances, so every one counts. The selected rows go on as a cloud table. |
 
 Each widget's help page (press F1 or click "?" in the widget) explains its options. [docs/supported-widgets.md](docs/supported-widgets.md) lists what each of Orange's own widgets does on cloud data, and what to use instead of the ones that don't work.
 

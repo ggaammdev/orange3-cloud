@@ -59,7 +59,11 @@ def test_dist_matrix_pickle():
 
 
 def test_check_memory_message():
-    from orangecontrib.cloud.data.cloud_distances import DistancesTooLargeError, check_memory
+    from orangecontrib.cloud.data.cloud_distances import (
+        DistancesTooLargeError,
+        check_linkage_memory,
+        check_memory,
+    )
 
     info = InfoResponse(
         server_version="0",
@@ -78,6 +82,13 @@ def test_check_memory_message():
     with pytest.raises(DistancesTooLargeError) as exc:  # no sizes (this computer)
         check_memory(50_000, "rows", "euclidean", 0, info)
     assert "smallest" not in exc.value.message and "largest" not in exc.value.message
+    # Clustering needs memory next to the matrix. The machine it names has room for both.
+    distances = CloudDistances("o-1", 60_000, "Euclidean", "rows", table=None)
+    with pytest.raises(DistancesTooLargeError) as exc:
+        check_linkage_memory(distances, "average", info, MACHINE_TYPES)
+    assert "Hierarchical clustering (average linkage) of 60,000 rows needs" in exc.value.message
+    assert "The smallest that fits: Medium, high memory (128 GB)." in exc.value.message
+    assert exc.value.needed_bytes == pytest.approx(2.1 * 60_000**2 * 8, rel=1e-3)
 
 
 class TestCloudDistances(CloudTableTest):

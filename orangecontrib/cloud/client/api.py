@@ -49,6 +49,7 @@ from orangecontrib.cloud.client.errors import (
     CloudError,
     error_class,
 )
+from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState
@@ -86,7 +87,8 @@ __all__ = [
 #: Default timeouts: 10 s to connect, 60 s between bytes otherwise.
 DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
 
-#: Timeout of ``POST /v1/tables/{id}/stats``, which answers when it's done.
+#: Timeout of requests that go through a whole table or distance matrix, such as
+#: ``POST /v1/tables/{id}/stats``, and answer when they are done.
 STATS_TIMEOUT = httpx.Timeout(600.0, connect=10.0)
 
 #: Timeout of the cancel that :meth:`CloudClient.wait_for_job` sends, e.g.
@@ -669,6 +671,17 @@ class CloudClient:
     def delete_object(self, object_id: str) -> DeleteResponse:
         """``DELETE /v1/objects/{id}``."""
         return self._json("DELETE", f"/objects/{object_id}", DeleteResponse)
+
+    def distance_matrix(self, object_id: str) -> MatrixInfo:
+        """``GET /v1/distances/{id}``: what a distance matrix on the machine is like."""
+        path = f"/distances/{object_id}"
+        return self._json("GET", path, MatrixInfo, timeout=STATS_TIMEOUT)
+
+    def distance_cells(self, object_id: str, request: CellsRequest) -> MatrixCells:
+        """``POST /v1/distances/{id}/cells``: a page of the distances, or averages of
+        blocks of them."""
+        path = f"/distances/{object_id}/cells"
+        return self._pickle("POST", path, timeout=STATS_TIMEOUT, **_body(request))
 
 
 class _RetryStatus(CloudError):

@@ -47,7 +47,7 @@ These steps learn their settings (means, cut points, components) from the data. 
 - **Predictions**: predicts the empty row. Use Cloud Predictions.
 - **k-Means**: "Too few (1) unique data instances". Use Cloud k-Means.
 - **t-SNE**: "Input data needs at least 2 rows". Use Cloud t-SNE, and view its output with Cloud Scatter Plot.
-- **Distances**: gives the 1 × 1 matrix of the empty row, without a message. Use Cloud Distances: its matrix stays on the machine for the Cloud widgets that take distances; Orange's own widgets can't take it.
+- **Distances**: gives the 1 × 1 matrix of the empty row, without a message. Use Cloud Distances: its matrix stays on the machine for the Cloud widgets that take distances, and Cloud Distance Matrix and Cloud Distance Map show it; Orange's own widgets can't take it.
 - **Hierarchical Clustering**: with the matrix of Orange's Distances on cloud data: "Distance matrix is empty." Use Cloud Hierarchical Clustering on Cloud Distances' output.
 - **MDS**: "Input data needs at least 2 rows". Use Cloud MDS on the cloud table or on Cloud Distances' output, and view its output with Cloud Scatter Plot.
 
@@ -107,7 +107,9 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Silhouette Plot**: shows "Need at least two non-empty clusters", because it sees one empty row. Use Cloud Silhouette Plot, which computes the silhouettes of all rows, also from Cloud Distances' output, and gives Selected Data and Data as in Orange.
 - **Venn Diagram**: shows nothing or an error. Use Cloud Venn Diagram, which compares all rows of up to five cloud tables, and gives Selected Data and Data as in Orange.
 - **Louvain Clustering, DBSCAN, Manifold Learning, Correspondence Analysis, Self-Organizing Map**: compute on the empty row: an error, or nothing useful.
-- **Distance Map, Distance Matrix, Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives them only the 1 × 1 matrix of the empty row. Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot take Cloud Distances' output.
+- **Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives it only the 1 × 1 matrix of the empty row. Use Cloud Distance Matrix, which shows the matrix on the machine a page at a time, and sends the selected items on as a smaller matrix.
+- **Distance Map**: the same. Use Cloud Distance Map, which draws all distances (averages of blocks when there are more than 1,000 rows), sorted by clustering as in Orange, and gives Selected Data and Data as in Orange.
+- **Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output either, and have no Cloud version. The other widgets that take Cloud Distances' output are Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot.
 - **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.
 - **CN2 Rule Viewer**: has no cloud model to show, because CN2 Rule Induction can't train one on the machine.
 - **Pythagorean Forest**: stops with an error on a downloaded Random Forest, because it needs the training rows, which the model doesn't contain (nor one from Load Model).

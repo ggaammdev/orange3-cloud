@@ -11,9 +11,9 @@ dendrogram's order, as in the widget.
 
 **Memory.** The linkage needs the matrix's upper triangle (n (n - 1) / 2 x 8
 bytes, half the matrix) and, except for single linkage, a working copy of
-it (:func:`memory_bytes`). Before computing, the job compares that with the
-memory the worker may still use and refuses with ``payload_too_large`` if
-it doesn't fit.
+it (``linkage_memory_bytes`` in ``protocol/memory.py``). Before computing,
+the job compares that with the memory the worker may still use and refuses
+with ``payload_too_large`` if it doesn't fit.
 
 **Result.** Object ``linkage`` (SciPy's linkage matrix, (n - 1) x 4, small):
 a later job with the same linkage passes it as input ``linkage`` and only
@@ -36,15 +36,19 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
+from orangecontrib.cloud.protocol.memory import linkage_memory_bytes as memory_bytes
+from orangecontrib.cloud.protocol.memory import linkage_too_large_message
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
 __all__ = [
     "LINKAGES",
     "clusters_at_height",
+    "computed_linkage",
     "cut",
     "hclust_operation",
     "memory_bytes",
+    "ordered_leaves",
 ]
 
 #: SciPy's linkage methods, in the order of Orange's widget.
@@ -54,10 +58,6 @@ CUTS = ("clusters", "height")
 MAX_CLUSTERS = 1000
 #: Most leaves of the dendrogram's tree.
 MAX_TOP = 200
-#: Copies of the upper triangle the linkage makes (measured peak memory:
-#: single linkage reads it, the others work on a copy), plus a margin.
-LINKAGE_COPIES = {"single": 1.2}
-LINKAGE_COPIES_DEFAULT = 2.2
 #: Side of the tiles checked at a time for symmetry and infinite values.
 CHECK_BLOCK = 1024
 
@@ -107,24 +107,13 @@ def options(params: dict[str, Any]) -> Options:
     )
 
 
-def memory_bytes(n_items: int, linkage: str) -> int:
-    """Memory the linkage of ``n_items`` items needs: the upper triangle of
-    the matrix and SciPy's working copy."""
-    triangle = n_items * (n_items - 1) // 2 * 8
-    return int(LINKAGE_COPIES.get(linkage, LINKAGE_COPIES_DEFAULT) * triangle)
-
-
 def check_memory(n_items: int, linkage: str, axis: str, budget: int) -> int:
     """The memory the linkage needs; fails with ``payload_too_large`` above ``budget``."""
     needed = memory_bytes(n_items, linkage)
     if needed > budget:
-        gb = 1024**3
         raise OperationError(
             ErrorCode.PAYLOAD_TOO_LARGE,
-            f"Hierarchical clustering ({linkage} linkage) of {n_items:,} {axis} needs about "
-            f"{needed / gb:.1f} GB of memory besides the distances, but the cloud machine can "
-            f"give it {budget / gb:.1f} GB. Use a machine with more memory (Cloud settings…) "
-            f"or fewer {axis}.",
+            linkage_too_large_message(n_items, linkage, axis, needed, budget),
         )
     return needed
 
@@ -220,6 +209,36 @@ def clustered_table(data: Any, labels: np.ndarray, n_clusters: int) -> Any:
     return table
 
 
+def ordered_leaves(linkage: np.ndarray, matrix: np.ndarray) -> np.ndarray:
+    """The ``linkage`` of the matrix with its leaves in the optimal order, as Orange's
+    ``optimal_leaf_ordering`` finds it: it orders the tree, which numbers the clusters in
+    another way than SciPy does. Its time grows with the third power of the items."""
+    from Orange.clustering.hierarchical import linkage_from_tree, tree_from_linkage
+    from scipy.cluster.hierarchy import optimal_leaf_ordering
+    from scipy.spatial.distance import squareform
+
+    linkage = linkage_from_tree(tree_from_linkage(linkage))
+    return optimal_leaf_ordering(linkage, squareform(np.asarray(matrix), checks=False))
+
+
+def computed_linkage(
+    ctx: JobContext, matrix: np.ndarray, method: str, axis: str
+) -> tuple[np.ndarray, int, float]:
+    """The linkage of a job's distances, after checking the memory and the matrix. Also
+    returns the memory needed and the seconds it took."""
+    n = len(matrix)
+    budget = make_room(ctx, memory_bytes(n, method))
+    needed = check_memory(n, method, axis, budget)
+    check_matrix(matrix, ctx)
+    ctx.progress(0.1, f"{method.capitalize()} linkage of {n:,} {axis}")
+    started = time.perf_counter()
+    linkage = linkage_matrix(matrix, method)
+    seconds = time.perf_counter() - started
+    if ctx.cancelled:  # SciPy can't be stopped midway
+        raise JobCancelled()
+    return linkage, needed, seconds
+
+
 def _linkage(ctx: JobContext, matrix: np.ndarray, opts: Options, axis: str) -> tuple:
     """The linkage matrix: the input ``linkage`` if given, else computed and
     stored. Also returns the memory needed and the seconds it took."""
@@ -229,15 +248,7 @@ def _linkage(ctx: JobContext, matrix: np.ndarray, opts: Options, axis: str) -> t
         if not isinstance(z, np.ndarray) or z.shape != (n - 1, 4):
             raise OperationError(ErrorCode.BAD_REQUEST, "'linkage' isn't this matrix's linkage.")
         return z, 0, 0.0
-    budget = make_room(ctx, memory_bytes(n, opts.linkage))
-    needed = check_memory(n, opts.linkage, axis, budget)
-    check_matrix(matrix, ctx)
-    ctx.progress(0.1, f"{opts.linkage.capitalize()} linkage of {n:,} {axis}")
-    started = time.perf_counter()
-    z = linkage_matrix(matrix, opts.linkage)
-    seconds = time.perf_counter() - started
-    if ctx.cancelled:  # SciPy can't be stopped midway
-        raise JobCancelled()
+    z, needed, seconds = computed_linkage(ctx, matrix, opts.linkage, axis)
     ctx.add_object(
         "linkage", z, ObjectKind.OTHER, description=f"{opts.linkage} linkage of {n:,} {axis}"
     )

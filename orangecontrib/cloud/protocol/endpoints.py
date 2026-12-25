@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixInfo
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
@@ -202,5 +203,19 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         f"{_P}/objects/{{id}}",
         "Delete a stored object",
         response_model=DeleteResponse,
+    ),
+    Endpoint(
+        "GET",
+        f"{_P}/distances/{{id}}",
+        "What a distance matrix is like",
+        response_model=MatrixInfo,
+    ),
+    Endpoint(
+        "POST",
+        f"{_P}/distances/{{id}}/cells",
+        "Some distances of a matrix, or averages of blocks of them",
+        request_body="json",
+        request_model=CellsRequest,
+        response_body="pickle",
     ),
 )

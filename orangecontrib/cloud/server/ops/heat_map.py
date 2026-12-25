@@ -33,7 +33,7 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.heat_map import HeatMap, HeatMapPart
 from orangecontrib.cloud.protocol.jobs import HeatMapParams, JobKind
 from orangecontrib.cloud.protocol.memory import distances_memory_bytes
-from orangecontrib.cloud.server.ops.hclust import linkage_matrix
+from orangecontrib.cloud.server.ops.hclust import linkage_matrix, ordered_leaves
 from orangecontrib.cloud.server.ops.row_merging import Remembered, feature_values, merged_rows
 from orangecontrib.cloud.server.ops.stats.columns import (
     StatsError,
@@ -115,16 +115,8 @@ def _column_distances(values: np.ndarray) -> np.ndarray:
 
 def _linkage(distances: np.ndarray, ordered: bool) -> np.ndarray:
     """Ward's linkage, whose tree has the order of the leaves that Orange's has."""
-    from Orange.clustering.hierarchical import linkage_from_tree, tree_from_linkage
-    from scipy.cluster.hierarchy import optimal_leaf_ordering
-    from scipy.spatial.distance import squareform
-
     linkage = linkage_matrix(distances, "ward")
-    if not ordered:
-        return linkage
-    # Orange orders its tree, which numbers the clusters in another way.
-    linkage = linkage_from_tree(tree_from_linkage(linkage))
-    return optimal_leaf_ordering(linkage, squareform(distances, checks=False))
+    return ordered_leaves(linkage, distances) if ordered else linkage
 
 
 class _Clusterer:

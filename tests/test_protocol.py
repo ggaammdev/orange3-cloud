@@ -15,6 +15,12 @@ from pydantic import BaseModel
 
 from orangecontrib.cloud import protocol
 from orangecontrib.cloud.protocol import pickles
+from orangecontrib.cloud.protocol.distances import (
+    CellsRequest,
+    MatrixInfo,
+    OrderDistancesParams,
+    SelectDistancesParams,
+)
 from orangecontrib.cloud.protocol.endpoints import ENDPOINTS
 from orangecontrib.cloud.protocol.errors import (
     ERROR_HTTP_STATUS,
@@ -184,6 +190,19 @@ EXAMPLES: list[BaseModel] = [
         kind=StatsKind.SHARED_VALUES, columns=[0], other_table="t-2", other_columns=[1, 2]
     ),
     OBJECT,
+    MatrixInfo(
+        n_items=150,
+        axis="rows",
+        symmetric=True,
+        least=0,
+        largest=7.1,
+        zero_diagonal=True,
+        label_columns=["iris"],
+        label="iris",
+    ),
+    CellsRequest(rows=(0, 150), columns=(20, 40), block=20, order="o-2", labels="iris"),
+    OrderDistancesParams(ordered_leaves=True, merges=50),
+    SelectDistancesParams(ranges=[(0, 3), (10, 12)]),
     JobRequest(
         kind=JobKind.EVALUATE,
         inputs={"data": "t-1", "models": ["o-1", "o-2"]},

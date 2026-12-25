@@ -67,6 +67,8 @@ class JobKind(str, Enum):
     HEAT_MAP = "heat_map"  #: what Orange's Heat Map draws: rows or their clusters, and trees
     PROJECT = "project"  #: a projection into a plane: LDA, PCA, Radviz or FreeViz
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
+    ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
+    SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer

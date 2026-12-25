@@ -10,6 +10,8 @@ rows of the table that the viewer showed: each mark puts its rows into a group
   a region: a bar, a box, or a rectangle (:func:`within`);
 * :class:`RowsAt` for rows picked by their position, in the table's order or
   sorted by a column, as ranges, so that a million rows are one range;
+* :class:`RowsAtOrder` for rows picked by their position in an order that a job left on the
+  machine, such as the rows of a distance map sorted by clustering;
 * :class:`Crossing` for rows whose lines in a line plot cross the lines that the
   user drew over them;
 * ``InClusters`` (:mod:`.row_clusters`) for the rows in clusters of a heat map.
@@ -25,7 +27,8 @@ data, so a viewer sends its outputs without waiting for the machine.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+import copy
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -35,6 +38,8 @@ from Orange.data.filter import Filter, FilterContinuous, Values
 from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
+from orangecontrib.cloud.protocol.errors import RecipeError
+
 __all__ = [
     "CHANGES",
     "AnnotatedRows",
@@ -42,6 +47,7 @@ __all__ = [
     "Mark",
     "MarkColumn",
     "RowsAt",
+    "RowsAtOrder",
     "RowsFilter",
     "RowsInOrder",
     "SelectedRows",
@@ -68,6 +74,12 @@ CHANGES: dict[str, Callable[[np.ndarray, np.ndarray], np.ndarray]] = {
 #: A line that the user drew over a line plot: the name of what it does
 #: (:data:`CHANGES`), and x and y of its ends.
 Stroke = tuple[str, float, float, float, float]
+
+NO_ORDER = (
+    "The order in which these rows were selected is no longer on the cloud machine. Select "
+    "them again."
+)
+OTHER_ROWS = "The rows were selected among {:,}, but the table has {:,}."
 
 
 def as_text(value: Any) -> str:
@@ -135,6 +147,38 @@ class RowsAt(RowsFilter):
         if self.sort is None:
             return positions
         return row_order(data, self.sort, self.descending)[positions]
+
+
+class RowsAtOrder(RowsAt):
+    """The rows at ``ranges`` of positions in ``order``: the ID of an array with the rows'
+    indices, which a job left on the machine. The machine puts the array in its place."""
+
+    def __init__(self, ranges: Iterable[Sequence[int]], order: Any):
+        super().__init__(ranges)
+        self.order = order
+
+    def with_objects(self, objects: Mapping[str, Any]) -> RowsAtOrder:
+        """The same filter with the array in the place of its ID, if it's still there: the
+        table with the rows may be, and then nothing needs the array."""
+        if not isinstance(self.order, str) or self.order not in objects:
+            return self
+        return type(self)(self.ranges, objects[self.order])
+
+    def indices(self, data: Table) -> np.ndarray:
+        """The rows' indices in ``data``."""
+        if isinstance(self.order, str):
+            raise RecipeError(NO_ORDER)
+        if len(self.order) != len(data):
+            raise RecipeError(OTHER_ROWS.format(len(self.order), len(data)))
+        return self.order[super().indices(data)]
+
+
+def _marks_with(marks: Iterable[Mark], objects: Mapping[str, Any]) -> tuple[Mark, ...]:
+    """The ``marks`` with the machine's ``objects`` in the filters that name one."""
+    return tuple(
+        (group, rows.with_objects(objects) if hasattr(rows, "with_objects") else rows)
+        for group, rows in marks
+    )
 
 
 class Crossing(RowsFilter):
@@ -264,6 +308,12 @@ class SelectedRows(Preprocess):
         self.values = tuple(values)
         self.order = order
 
+    def with_objects(self, objects: Mapping[str, Any]) -> SelectedRows:
+        """The same recipe with the machine's ``objects`` in the marks that name one."""
+        recipe = copy.copy(self)
+        recipe.marks = _marks_with(self.marks, objects)
+        return recipe
+
     def domain(self, domain: Domain) -> Domain:
         """The result's domain for data with ``domain``."""
         return domain if self.name is None else with_columns(domain, [(self.name, self.values)])
@@ -317,6 +367,12 @@ class AnnotatedRows(Preprocess):
 
     def __init__(self, columns: Iterable[MarkColumn]):
         self.columns = tuple(columns)
+
+    def with_objects(self, objects: Mapping[str, Any]) -> AnnotatedRows:
+        """The same recipe with the machine's ``objects`` in the marks that name one."""
+        return type(self)(
+            column._replace(marks=_marks_with(column.marks, objects)) for column in self.columns
+        )
 
     def domain(self, domain: Domain) -> Domain:
         """The result's domain for data with ``domain``."""

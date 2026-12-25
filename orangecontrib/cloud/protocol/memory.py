@@ -1,6 +1,6 @@
 """Memory estimates that both sides make: of a table, and before a job that may
-not fit (the ``distances`` and ``mds`` jobs, whose matrices grow with the square
-of the number of items)."""
+not fit (the ``distances`` and ``mds`` jobs and the clustering of distances, whose
+matrices grow with the square of the number of items)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ __all__ = [
     "array_bytes",
     "distances_memory_bytes",
     "distances_too_large_message",
+    "linkage_memory_bytes",
+    "linkage_too_large_message",
     "mds_memory_bytes",
     "mds_too_large_message",
     "table_arrays",
@@ -108,6 +110,30 @@ def distances_too_large_message(n_items: int, axis: str, needed: int, free: int)
         f"Distances between {n_items:,} {axis} need about {needed / gb:.1f} GB of memory "
         f"(the matrix itself is {n_items * n_items * 8 / gb:.1f} GB), but the cloud machine "
         f"can give it {free / gb:.1f} GB. Use a machine with more memory (Cloud settings…) "
+        f"or fewer {axis}."
+    )
+
+
+#: Copies of the matrix's upper triangle that a hierarchical clustering makes (measured
+#: peak memory: single linkage reads it, the others work on a copy), plus a margin.
+LINKAGE_COPIES = {"single": 1.2}
+LINKAGE_COPIES_DEFAULT = 2.2
+
+
+def linkage_memory_bytes(n_items: int, linkage: str) -> int:
+    """Memory that the ``linkage`` of ``n_items`` items needs besides the distances: the
+    upper triangle of the matrix and SciPy's working copy."""
+    triangle = n_items * (n_items - 1) // 2 * 8
+    return int(LINKAGE_COPIES.get(linkage, LINKAGE_COPIES_DEFAULT) * triangle)
+
+
+def linkage_too_large_message(n_items: int, linkage: str, axis: str, needed: int, free: int) -> str:
+    """Why the machine won't cluster ``n_items`` rows or columns (``axis``)."""
+    gb = 1024**3
+    return (
+        f"Hierarchical clustering ({linkage} linkage) of {n_items:,} {axis} needs about "
+        f"{needed / gb:.1f} GB of memory besides the distances, but the cloud machine can "
+        f"give it {free / gb:.1f} GB. Use a machine with more memory (Cloud settings…) "
         f"or fewer {axis}."
     )
 

@@ -114,6 +114,8 @@ CLOUD_VERSIONS = {
     "FreeViz": "Cloud FreeViz",
     "Silhouette Plot": "Cloud Silhouette Plot",
     "Venn Diagram": "Cloud Venn Diagram",
+    "Distance Matrix": "Cloud Distance Matrix",
+    "Distance Map": "Cloud Distance Map",
 }
 
 
@@ -195,6 +197,8 @@ def test_doc_points_to_cloud_widgets():
         owclouddatainfo,
         owclouddatasampler,
         owclouddiscretize,
+        owclouddistancemap,
+        owclouddistancematrix,
         owclouddownload,
         owcloudfreeviz,
         owcloudgroupby,
@@ -260,6 +264,8 @@ def test_doc_points_to_cloud_widgets():
             owcloudfreeviz,
             owcloudsilhouetteplot,
             owcloudvenndiagram,
+            owclouddistancematrix,
+            owclouddistancemap,
         )
         for name in module.__all__
         if name.startswith("OW")

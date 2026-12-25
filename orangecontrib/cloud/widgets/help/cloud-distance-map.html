@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Distance Map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Distance Map</h1>
+<p class="summary">The distances between rows or columns as an image, as in Orange's Distance Map. The matrix stays on the machine, and every distance counts in the image, also when there are more of them than pixels.</p>
+<p><img src="images/cloud-distance-map.png" alt="Cloud Distance Map of the distances between the patients of the heart disease data, sorted by clustering, with the tree beside the map and a group of patients selected"></p>
+<h2>Inputs</h2>
+<ul><li><b>Distances</b>: the distance matrix of <a href="cloud-distances.html">Cloud Distances</a></li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the selected rows, or with all rows and only the selected features when the distances are between columns</li>
+<li><b>Data</b>: a cloud table with all rows and a column <i>Selected</i> (Yes or No). Nothing when the distances are between columns.</li>
+<li><b>Features</b>: the list of the selected features, when the distances are between columns</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Element Sorting</b>: the order of the rows and columns of the map. <b>None</b> keeps the table's order. <b>Clustering</b> puts similar ones next to each other, by a hierarchical clustering with average linkage, and draws its tree. <b>Clustering with ordered leaves</b> also turns the branches of the tree so that neighbors are as similar as possible.</li>
+<li><b>Colors</b>: the palette, and the range of distances that it covers.</li>
+<li><b>Annotations</b>: what names the rows and columns: nothing, their numbers, or a column of the table.</li>
+<li>Drag over the map to select a rectangle, or click a cell. As in Orange, the selection has the rows and the columns of the rectangle. Click the map with the right mouse button to clear it.</li>
+<li>Hold the mouse over a cell to see its distance and its row and column.</li>
+</ul>
+<h2>More than 1,000 rows</h2>
+<p>With up to 1,000 rows or columns, each cell of the map is one distance. With more, the machine divides them into at most 1,000 blocks, one after another in the order of the map, and each cell is the average of <b>all</b> distances between two blocks. With 20,000 rows, a cell stands for 20 × 20 = 400 distances. The last block can have fewer rows, and its averages are then of fewer distances. The widget says how many distances a cell stands for.</p>
+<ul>
+<li><b>The colors belong to the averages</b>: they go from 0 to the largest average. This is less than the largest distance, which the widget also says. A single large distance among small ones doesn't stand out; look at it in <a href="cloud-distance-matrix.html">Cloud Distance Matrix</a>.</li>
+<li>The cells on the diagonal include the distances of rows to themselves, which are 0.</li>
+<li><b>A selection has all rows of its cells</b>: a cell of 20 × 20 distances selects up to 40 rows. The widget says how many rows are selected.</li>
+<li>The annotations are in the tooltips: the first few of a block, and how many more it has.</li>
+<li>The tree shows its 1,000 highest merges.</li>
+</ul>
+<p>Sort such a map by clustering. In the table's order, a block mixes rows that have nothing in common, and their averages are all alike.</p>
+<h2>Memory and time</h2>
+<p>Clustering needs memory next to the matrix, about 1.1 times as much as the matrix itself: 3.3 GB for 20,000 rows. The widget checks this first. If the machine hasn't enough, it says so and names a machine size that fits, and it doesn't show a map in another order instead. There is no other limit, while Orange's widget clusters up to 25,000 rows.</p>
+<p>Ordered leaves take much longer than the clustering, and eight times longer for twice as many rows: up to half a minute for 2,000. As in Orange, they are only for up to 2,000 rows or columns. For more, the widget uses <b>Clustering</b> and says so.</p>
+<h2>Differences from Orange's widget</h2>
+<ul>
+<li>The outputs have the rows and features of the cloud table that you gave to Cloud Distances. Orange sends the data that the distances were computed from, with filled-in missing values and with the categorical columns that the distances ignore moved to the metas.</li>
+<li>When the distances are between columns, there is no <b>Data</b> output. Orange's marks the rows that have the numbers of the selected columns, which means nothing.</li>
+</ul>
+<p>The selection is saved with the workflow. It comes back for distances between as many rows or columns, if they have the same order.</p>
+<p>When the machine has stopped or the matrix is gone, run Cloud Distances again.</p>
+</body>
+</html>

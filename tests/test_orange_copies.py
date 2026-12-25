@@ -62,6 +62,9 @@ _FREEVIZ_FORCES = "Orange.projection.freeviz:FreeViz"
 _SILHOUETTE = "Orange.widgets.visualize.owsilhouetteplot"
 _VENN = "Orange.widgets.visualize.owvenndiagram"
 _DISTANCE = "Orange.distance.distance"
+_DISTANCE_MATRIX = "Orange.widgets.unsupervised.owdistancematrix"
+_DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
+_DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -510,7 +513,7 @@ COPIES: dict[str, dict[str, str]] = {
     "widgets/owcloudvenndiagram.py: the choices, the diagram and the outputs": {
         f"{_VENN}:OWVennDiagram.__init__": "d285265b44eed5fe",
         f"{_VENN}:OWVennDiagram._resize": "f814db475ecdcb3d",
-        f"{_VENN}:OWVennDiagram.insertData": "023d7f742097ac88",
+        f"{_VENN}:OWVennDiagram.insertData": "a283a45899000e15",
         f"{_VENN}:OWVennDiagram.handleNewSignals": "f82216be38c2cb87",
         f"{_VENN}:OWVennDiagram._intersection_string_attrs": "9b81fc472d7b7b0f",
         f"{_VENN}:OWVennDiagram._all_domains_same": "ca3de635da17d5a4",
@@ -532,6 +535,51 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_SILHOUETTE}:SilhouettePlot._SilhouettePlot__selectionIndices": "12b57fd9de16f4f4",
         f"{_SILHOUETTE}:BarPlotItem": "97317be3a6caa7cc",
     },
+    "server/ops/distance_cells.py: the columns that label rows, and the texts": {
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix.set_distances": "d4e8563a9d7fa300",
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix._choose_label": "029097d8a1b9a4c4",
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix._update_labels": "5fc1721e7be70add",
+        f"{_DISTANCE_MAP}:OWDistanceMap.set_items": "25473394d2b5a06b",
+        f"{_DISTANCE_MAP}:OWDistanceMap._update_labels": "a662a49baef269d1",
+    },
+    "server/ops/distance_items.py: order_distances": {
+        f"{_DISTANCE_MAP}:OWDistanceMap._cluster_tree": "8d3aadb043db28ee",
+        f"{_DISTANCE_MAP}:OWDistanceMap._ordered_cluster_tree": "c57c0458bbf2cc16",
+        f"{_DISTANCE_MAP}:OWDistanceMap._update_ordering": "37a40314af5b09b7",
+        "Orange.clustering.hierarchical:dist_matrix_linkage": "d9ce972c3847f5ac",
+        "Orange.clustering.hierarchical:dist_matrix_clustering": "2d1fcf43b6279073",
+        "Orange.clustering.hierarchical:optimal_leaf_ordering": "7702d126af10c6d3",
+    },
+    "widgets/distances_viewer.py: the labels and their contexts": {
+        f"{_DISTANCE_MATRIX}:DistanceMatrixContextHandler": "a2ab8537e4a6dddf",
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix.set_distances": "d4e8563a9d7fa300",
+        f"{_DISTANCE_MAP}:OWDistanceMap.set_items": "25473394d2b5a06b",
+    },
+    "widgets/distance_matrix_view.py: CellsModel and MatrixView": {
+        f"{_DISTANCE_MODEL}:DistMatrixModel": "9d630e4e3016b601",
+        f"{_DISTANCE_MODEL}:DistMatrixView": "056cda97a32f7dee",
+    },
+    "widgets/owclouddistancematrix.py: OWCloudDistanceMatrix": {
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix.__init__": "954044cb84e8ddcc",
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix.commit": "e0aa5e74614db00d",
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix._get_selection": "6ebb796a14ce62ea",
+        f"{_DISTANCE_MATRIX}:OWDistanceMatrix.send_report": "d7f3539dbd3b448d",
+    },
+    "widgets/distance_map.py: MapImage, TreeImage and DistanceMapView": {
+        f"{_DISTANCE_MAP}:DistanceMapItem": "4cf790038146092f",
+        f"{_DISTANCE_MAP}:OWDistanceMap.__init__": "081c377e4b19f369",
+        f"{_DISTANCE_MAP}:OWDistanceMap._setup_scene": "523fc0e913050c9e",
+        f"{_DISTANCE_MAP}:OWDistanceMap._set_labels": "190927d361fd4df8",
+        f"{_DISTANCE_MAP}:TextList": "e860e3660be17baf",
+        "Orange.widgets.utils.dendrogram:DendrogramWidget": "2eb31df20a32b503",
+    },
+    "widgets/owclouddistancemap.py: OWCloudDistanceMap": {
+        f"{_DISTANCE_MAP}:OWDistanceMap.set_distances": "8cddc20769075ab1",
+        f"{_DISTANCE_MAP}:OWDistanceMap._color_map": "461fa425c42bcba5",
+        f"{_DISTANCE_MAP}:OWDistanceMap._invalidate_selection": "99259cbfd4fc13af",
+        f"{_DISTANCE_MAP}:OWDistanceMap.commit": "8d928ef04f49707e",
+        f"{_DISTANCE_MAP}:OWDistanceMap.send_report": "34e17dfd5c01eebe",
+    },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",
     },
@@ -552,6 +600,8 @@ def fingerprint(name: str) -> str:
         obj = getattr(obj, part)
     if getattr(obj, "decorated", False):  # by Orange's gui.deferred
         obj = inspect.getclosurevars(obj.call).nonlocals["func"]
+    if getattr(obj, "__name__", "") == "summarize_wrapper":  # by an input's decorator
+        obj = inspect.getclosurevars(obj).nonlocals["method"]
     if inspect.isclass(obj) or inspect.isroutine(obj):
         text = inspect.getsource(obj)
     elif isinstance(obj, dict):

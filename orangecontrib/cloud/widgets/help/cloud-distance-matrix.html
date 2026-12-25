@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Distance Matrix</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Distance Matrix</h1>
+<p class="summary">The distances between rows or columns, as in Orange's Distance Matrix. The matrix stays on the machine, and the widget fetches only the part that is on the screen.</p>
+<p><img src="images/cloud-distance-matrix.png" alt="Cloud Distance Matrix of the distances between the patients of the heart disease data, labeled by the diagnosis, with four of them selected"></p>
+<h2>Inputs</h2>
+<ul><li><b>Distances</b>: the distance matrix of <a href="cloud-distances.html">Cloud Distances</a></li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Distances</b>: the distances between the selected rows or columns, as a smaller matrix, also kept on the machine</li>
+<li><b>Selected Data</b>: a cloud table with the selected rows. Nothing when the distances are between columns.</li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>Scroll to any part of the matrix. Its distances come from the machine when you stop, usually in a fraction of a second. The darker a cell, the larger its distance, compared with the largest one of the whole matrix.</li>
+<li><b>Labels</b>: what names the rows and columns: nothing, their numbers, or a column of the table. The labels of a categorical or numeric column have its colors. When the distances are between columns, the labels are the columns' names. Long labels are cut; hold the mouse over one to see all of it.</li>
+<li>Click a cell or drag over several to select them. As in Orange, the selection is symmetric: it has the rows and the columns of the cells, and what goes on is the distances between all of them.</li>
+</ul>
+<h2>Differences from Orange's widget</h2>
+<ul>
+<li>All columns are equally wide.</li>
+<li><b>Selected Data</b> has the rows of the cloud table that you gave to Cloud Distances. Orange sends the ones that the distances were computed from, with filled-in missing values and with the categorical columns that the distances ignore moved to the metas.</li>
+</ul>
+<p>The distances between the selected rows are a copy, so they need memory: half of the rows need a quarter of the matrix. If the machine hasn't enough, the widget says so. The selection is saved with the workflow and comes back for distances between as many rows or columns.</p>
+<p>When the machine has stopped or the matrix is gone, run Cloud Distances again.</p>
+</body>
+</html>
