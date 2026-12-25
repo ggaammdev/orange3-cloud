@@ -83,7 +83,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Mosaic Display**: stops with the error above. Use Cloud Mosaic Display, which counts all rows and scores the mosaics for "Find Informative Mosaics" on the machine. The selected cells give Selected Data and Data as in Orange.
 - **Sieve Diagram**: stops with the error above. Use Cloud Sieve Diagram, which counts all rows and scores the pairs for "Score Combinations" on the machine. The selected cells give Selected Data and Data as in Orange.
 - **Heat Map**: draws nothing, because the empty row has no values. Use Cloud Heat Map, which has Heat Map's options. A table with more than 20,000 rows is always merged by k-means, from all rows. The selected rows, or those of the selected clusters, give Selected Data and Data as in Orange.
-- **PCA**: shows an error report. Use PCA in Cloud Preprocess.
+- **PCA**: shows an error report. Use Cloud PCA, which has PCA's options and finds the components of all rows, always exactly. Its outputs are those of PCA, as cloud tables.
 - **Create Class**: refused by the machine. It counts matches on the empty row, so on a cloud table it keeps only its first rule. Use Cloud Create Class, which has Create Class's options and keeps its rules as Create Class does on all rows.
 - **Aggregate Columns**: gives local data. Use Cloud Aggregate Columns, which has Aggregate Columns' options, or Formula, e.g. `x1 + x2`.
 - **Concatenate**: puts the empty rows of its inputs together, as local data. Use Cloud Concatenate, which has Concatenate's options.

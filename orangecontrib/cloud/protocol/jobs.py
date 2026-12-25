@@ -24,6 +24,7 @@ __all__ = [
     "ObjectKind",
     "OverlapsParams",
     "OverlapsResult",
+    "PCAParams",
     "PlotScoresParams",
     "ProjectParams",
     "ProjectResult",
@@ -66,6 +67,7 @@ class JobKind(str, Enum):
     SCORE_PLOTS = "score_plots"  #: which combinations of columns make informative plots
     HEAT_MAP = "heat_map"  #: what Orange's Heat Map draws: rows or their clusters, and trees
     PROJECT = "project"  #: a projection into a plane: LDA, PCA, Radviz or FreeViz
+    PCA = "pca"  #: the principal components of all features
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -219,6 +221,16 @@ class ProjectResult(BaseModel):
     #: ``freeviz``: whether the forces were computed for each two rows. Of more rows, those
     #: of far groups are computed together (``server/ops/pair_forces.py``).
     every_pair: bool = True
+
+
+class PCAParams(BaseModel):
+    """The ``params`` of a ``pca`` job, whose result is the object ``components``, a
+    :class:`~.principal_components.PrincipalComponents`."""
+
+    #: At most this many components: there are no more than rows or columns.
+    components: int = Field(default=100, ge=1)
+    #: Divide each column by its standard deviation, but for times.
+    normalize: bool = True
 
 
 class OverlapsParams(BaseModel):

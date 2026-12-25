@@ -21,6 +21,7 @@ OPERATION_MODULES = (
     "learn",
     "mds",
     "overlaps",
+    "pca",
     "plot_scores",
     "predict",
     "project",

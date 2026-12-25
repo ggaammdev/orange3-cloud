@@ -65,6 +65,7 @@ _DISTANCE = "Orange.distance.distance"
 _DISTANCE_MATRIX = "Orange.widgets.unsupervised.owdistancematrix"
 _DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
 _DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
+_PCA = "Orange.widgets.unsupervised.owpca"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -586,6 +587,29 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_DISTANCE_MAP}:OWDistanceMap._invalidate_selection": "99259cbfd4fc13af",
         f"{_DISTANCE_MAP}:OWDistanceMap.commit": "8d928ef04f49707e",
         f"{_DISTANCE_MAP}:OWDistanceMap.send_report": "34e17dfd5c01eebe",
+    },
+    "server/ops/pca.py: the components, and protocol/principal_components.py": {
+        "Orange.projection.pca:PCA": "b6433813dfcd7ee6",
+        "Orange.preprocess.preprocess:Normalize": "b2ec3aa4c2b1328c",
+        "Orange.preprocess.normalize:Normalizer": "bc82e6823a446732",
+        "Orange.preprocess.preprocess:SklImpute": "bb54efe0b42d4160",
+        "Orange.preprocess.preprocess:Continuize": "ef9ec5815fd3115b",
+        f"{_PCA}:OWPCA._create_projector": "c29ffe8b17128781",
+    },
+    "widgets/owcloudpca.py: OWCloudPCA": {
+        f"{_PCA}:MAX_COMPONENTS": "ad57366865126e55",
+        f"{_PCA}:LINE_NAMES": "844511968ff0eb6d",
+        f"{_PCA}:OWPCA.__init__": "dab995e7e2329417",
+        f"{_PCA}:OWPCA.set_data": "beb232676cd306dd",
+        f"{_PCA}:OWPCA.on_done": "da883c4ba6331d92",
+        f"{_PCA}:OWPCA._setup_plot": "dfc834682da69fb3",
+        f"{_PCA}:OWPCA._on_cut_changed": "6a436062bb0f2250",
+        f"{_PCA}:OWPCA._update_selection_component_spin": "0fb84db11ad64ffe",
+        f"{_PCA}:OWPCA._update_selection_variance_spin": "5599b57b4b0d28b5",
+        f"{_PCA}:OWPCA._nselected_components": "c581ac099862ea48",
+        f"{_PCA}:OWPCA._update_axis": "fcb779d08c458921",
+        f"{_PCA}:OWPCA.commit": "782c23d3075a085d",
+        f"{_PCA}:OWPCA.send_report": "5e7d959817dc6905",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

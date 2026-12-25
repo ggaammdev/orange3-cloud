@@ -12,7 +12,6 @@ they are drawn, and "Data" with the column "Selected".
 
 from __future__ import annotations
 
-import contextlib
 from html import escape
 from typing import Any
 
@@ -29,7 +28,6 @@ from Orange.widgets.visualize.owheatmap import color_annotation_data, colorize, 
 from Orange.widgets.visualize.utils.heatmap import GradientColorMap, HeatmapGridWidget
 from Orange.widgets.widget import Msg
 
-from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.protocol.heat_map import HeatMap
 from orangecontrib.cloud.protocol.jobs import HeatMapParams, JobKind
 from orangecontrib.cloud.protocol.pickles import stable_digest
@@ -341,15 +339,7 @@ class OWCloudHeatMap(OWCloudSelectionViewer):
         def work(task: CloudTask) -> ViewerResult:
             table_id = task.resolve(data)
             info = task.client.table_info(table_id)
-            result = task.run_job(
-                JobKind.HEAT_MAP, {"data": table_id}, params, progress_range=(0, 0.95)
-            )
-            object_id = result.objects["heat_map"].id
-            try:
-                drawn = task.get_object(object_id, progress_range=(0.95, 1))
-            finally:
-                with contextlib.suppress(CloudError):  # gone with the machine at the latest
-                    task.client.delete_object(object_id)
+            drawn = task.job_object(JobKind.HEAT_MAP, {"data": table_id}, params, "heat_map")
             return ViewerResult(info, {"heat_map": drawn})
 
         self.fetch(work, on_done or self._show)

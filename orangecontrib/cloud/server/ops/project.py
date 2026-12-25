@@ -1,8 +1,9 @@
 """Projections of a table's rows into a plane: the ``project`` job, for Cloud Linear
 Projection, Cloud Radviz and Cloud FreeViz.
 
-Orange's own classes find the projection, on all rows of the table: its LDA and PCA with
-the settings of Orange's Linear Projection, and the scaling of its Radviz and FreeViz.
+Orange's own classes find the projection, on all rows of the table: its LDA with the
+settings of Orange's Linear Projection, and the scaling of its Radviz and FreeViz. The PCA is
+that of Cloud PCA (:mod:`.pca`), whose components are Orange's.
 The answer is a :class:`~orangecontrib.cloud.protocol.projections.Projection`, a few
 numbers from which everything else follows. The circular placement needs nothing from the
 rows, so the add-on has it without a job.
@@ -33,6 +34,7 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ProjectParams, ProjectResult
 from orangecontrib.cloud.protocol.projections import Projection, circular_anchors
 from orangecontrib.cloud.server.ops.pair_forces import EVERY_PAIR, PairForces
+from orangecontrib.cloud.server.ops.pca import principal_components
 from orangecontrib.cloud.server.ops.stats.columns import StatsError, column_values, variable
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.room import make_room
@@ -135,7 +137,8 @@ def _problem(data: Any, n_rows: int, params: ProjectParams) -> str | None:
 
 
 def projector(method: str) -> Any:
-    """Orange's projector with the settings of its widget."""
+    """Orange's projector with the settings of its widget. The PCA is for the rankings, whose
+    scores can depend on its last digits; :func:`fitted` finds the one that is drawn."""
     from Orange.preprocess import Normalize
     from Orange.projection import LDA, PCA, FreeViz, RadViz
 
@@ -149,46 +152,61 @@ def projector(method: str) -> Any:
     return RadViz() if method == "radviz" else FreeViz(scale=False, center=False)
 
 
-def _numbers(
-    domain: Any, columns: Any, anchors: np.ndarray, means: np.ndarray, method: str
-) -> Projection:
-    """The projection with these ``anchors`` for the attributes of ``domain``, which
-    Orange's preprocessors made from ``columns``, less their ``means``. Orange drops those
-    without any value, which then have no part in it."""
+def _orange_steps(var: Any) -> tuple[Any, float, float, float]:
+    """What Orange's preprocessors did to a column: its own variable, what was taken off its
+    values, what they were multiplied by then, and what stands for a missing one."""
     from Orange.preprocess.impute import ReplaceUnknowns
     from Orange.preprocess.transformation import Normalizer
 
+    offset, factor, average = 0.0, 1.0, 0.0
+    while var.compute_value is not None:
+        step = var.compute_value
+        if isinstance(step, Normalizer):
+            offset, factor = step.offset, step.factor
+        elif isinstance(step, ReplaceUnknowns):
+            average = step.value
+        var = step.variable
+    return var, offset, factor, average
+
+
+def _numbers(domain: Any, columns: Any, anchors: np.ndarray, method: str) -> Projection:
+    """The projection with these ``anchors`` for the attributes of ``domain``, which
+    Orange's preprocessors made from ``columns``. Orange drops those without any value,
+    which then have no part in it."""
     found = {}
-    for var, anchor, mean in zip(domain.attributes, anchors, means, strict=True):
-        offset, factor, average = 0.0, 1.0, 0.0
-        while var.compute_value is not None:
-            step = var.compute_value
-            if isinstance(step, Normalizer):
-                offset, factor = step.offset, step.factor
-            elif isinstance(step, ReplaceUnknowns):
-                average = step.value
-            var = step.variable
-        found[var.name] = anchor, offset + mean / factor, factor, average
+    for var, anchor in zip(domain.attributes, anchors, strict=True):
+        source, *numbers = _orange_steps(var)
+        found[source.name] = anchor, *numbers
     nothing = np.zeros(anchors.shape[1]), 0.0, 1.0, 0.0
     numbers = [found.get(var.name, nothing) for var in columns]
     anchors, offsets, factors, averages = zip(*numbers, strict=True)
-    fill = tuple(float(x) for x in averages) if method in ("lda", "pca") else None
+    fill = tuple(float(x) for x in averages) if method == "lda" else None
     return Projection.of(np.array(anchors), offsets, factors, fill=fill, by_sum=method == "radviz")
+
+
+def _principal_plane(data: Any) -> Projection:
+    """The first two principal components, as Orange's widget computes them."""
+    columns = data.domain.attributes
+    found = principal_components(data, columns, 2)
+    anchors, means = np.zeros((len(columns), len(found))), np.zeros(len(columns))
+    factors = np.ones(len(columns))
+    anchors[found.columns] = found.loadings.T
+    means[found.columns], factors[found.columns] = found.means, found.factors
+    return Projection.of(anchors, means, factors, fill=tuple(means.tolist()))
 
 
 def fitted(data: Any, method: str) -> Projection:
     """The projection that Orange's projector gives; for FreeViz, that with its scaling and
     the anchors on a circle."""
+    if method == "pca":
+        return _principal_plane(data)
     if method == "freeviz":
         domain = projector(method).preprocess(data).domain
-        anchors, means = circular_anchors(len(data.domain.attributes)), None
+        anchors = circular_anchors(len(data.domain.attributes))
     else:
         model = projector(method)(data)
         domain, anchors = model.pre_domain, np.asarray(model.components_).T
-        means = getattr(model, "mean_", None)  # PCA's, of columns that aren't normalized
-    if means is None:
-        means = np.zeros(len(anchors))
-    return _numbers(domain, data.domain.attributes, anchors, means, method)
+    return _numbers(domain, data.domain.attributes, anchors, method)
 
 
 # --------------------------------------------------------------------------

@@ -47,6 +47,7 @@ WIDGET_NAMES = {
     "AnnotatedRows": "All rows, with a selection's column",
     "ByDataIndex": "Cloud Select by Data Index",
     "ColumnCategories": "Cloud Categories",
+    "ComponentColumns": "Cloud PCA: components",
     "Concatenate": "Cloud Concatenate",
     "CreateClass": "Cloud Create Class",
     "CreatedInstance": "Cloud Create Instance: the row",

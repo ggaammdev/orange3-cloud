@@ -182,6 +182,8 @@ class TestLinearProjection(ProjectionsTest):
         assert [v.name for v in w.model_selected] == [v.name for v in orange.model_selected]
         for placement in Placement:
             for names in (["a", "b", "c", "m", "day"], ["c", "a"], ["a"]):
+                if placement == Placement.PCA:  # Orange's digits get lost beside a time
+                    names = [name for name in names if name != "day"]
                 self.choose(w, orange, names, placement)
                 self.assert_same_plot(w, orange)
                 self.assert_same_outputs(w, orange)

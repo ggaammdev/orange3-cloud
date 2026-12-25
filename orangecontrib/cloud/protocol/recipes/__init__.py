@@ -43,6 +43,9 @@ them:
   ``WithInstance``, the table with that row (Cloud Create Instance);
 * :mod:`.silhouette`: ``SilhouetteColumn``, how well each row fits into its cluster
   (Cloud Silhouette Plot);
+* :mod:`.projected`: ``ProjectedColumns``, the coordinates of a projection (Cloud Linear
+  Projection, Cloud Radviz, Cloud FreeViz);
+* :mod:`.components`: ``ComponentColumns``, the principal components (Cloud PCA);
 * :mod:`.venn`: ``VennRows`` and ``VennColumns``, what the selected regions of a Venn
   diagram have, and ``match_rows``, which rows of several tables are the same (Cloud
   Venn Diagram);

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud PCA</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud PCA</h1>
+<p class="summary">Principal component analysis of a cloud table, as Orange's PCA. The machine finds the components from all rows, never from a sample.</p>
+<p><img src="images/cloud-pca.png" alt="Cloud PCA with the scree diagram of 13 components, of which the first five explain 80% of the variance"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Transformed Data</b>: a cloud table with the chosen components (<i>PC1</i>, <i>PC2</i>, …) of each row as its features</li>
+<li><b>Data</b>: the cloud table with the chosen components as new meta columns</li>
+<li><b>Components</b>: a small table on your computer that says how much each column adds to each component, and how much of the variance the component explains</li>
+<li><b>PCA</b>: Orange's PCA with these settings, for example as a scorer for <a href="cloud-rank.html">Cloud Rank</a></li>
+</ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Components</b>: how many components go on. At 0 it says <i>All</i>: every component that was found, at most 100.</li>
+<li><b>Explained variance</b>: as many components as it takes to explain this share of the variance. You can also drag the line in the plot.</li>
+<li><b>Normalize variables</b>: divide each column by its standard deviation, so that columns with large numbers don't count more than others.</li>
+<li><b>Show only first</b>: how many components the plot shows. You can choose more of them than it shows.</li>
+</ul>
+<p>In the plot, the red line is the share of the variance that each component explains, and the other one what the components up to there explain together. The machine finds the components once. Another number of components only changes the outputs, without a new computation.</p>
+<h2>How the columns count</h2>
+<p>The same as in Orange:</p>
+<ul>
+<li>A categorical column gets a column of zeros and ones for each of its values.</li>
+<li>A missing value counts as the column's mean, and a column without any value is left out.</li>
+<li>Times aren't normalized. Their numbers are large, so they then decide the first component alone. The widget says so: leave them out with Select Columns if you don't want this.</li>
+</ul>
+<h2>Compared with Orange's PCA</h2>
+<p>The components are those of Orange's widget, but for their direction: a component may point the other way. In a few cases the numbers differ, because this widget always computes exactly:</p>
+<ul>
+<li>With more than 125 columns, Orange's widget often finds the components only approximately, and the later ones can then be far from the real ones. It finds them exactly if the table has at most 1,000 columns and ten times as many rows.</li>
+<li>When a table has columns of very different sizes, such as a time next to small numbers, or a column that has the same number in each row, Orange's result can suffer from rounding.</li>
+</ul>
+<p><i>All</i> really sends all components, where Orange's widget sends tables without any.</p>
+<h2>Large tables</h2>
+<p>A million rows with 12 columns take under a second. The number of columns matters more: the machine needs memory for the products of all columns with each other. It checks this first, and says what to do if there isn't enough. A categorical column with thousands of values counts as thousands of columns. Leave out such a column with Select Columns.</p>
+<p>If the features are constant, there is nothing to explain: a warning says so, and only the PCA output has something. Infinite values give no components. The message names their columns.</p>
+</body>
+</html>

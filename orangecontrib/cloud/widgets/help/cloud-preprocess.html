@@ -21,6 +21,7 @@
 <li>Connect its <b>Preprocessor</b> output to Cloud Preprocess's Preprocessor input, and the cloud table to Data.</li>
 </ol>
 <p>Steps that learn their settings from the data (means, cut points, components, ...) must see all rows. Orange's own widgets can't do that on a cloud table, because they see only its placeholder row, so the machine refuses those steps when they come from Orange's Preprocess, Continuize (Normalize) or Impute. Cloud Preprocess fits them on all rows with Orange's own code.</p>
+<p>For principal components with a scree diagram, use <a href="cloud-pca.html">Cloud PCA</a>.</p>
 <p>Without a recipe, the data passes through unchanged. Steps recorded after Cloud Preprocess (Select Columns, ...) work on its output as usual.</p>
 </body>
 </html>

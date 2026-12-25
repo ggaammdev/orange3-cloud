@@ -72,14 +72,18 @@ class ProjectedColumns(Preprocess):
         self.coordinates = Coordinates(variables, projection)
         self.names = tuple(names)
 
-    def domain(self, domain: Domain) -> Domain:
-        """The columns of the result for a table with ``domain``."""
-        new = tuple(
+    def new_variables(self) -> tuple[Variable, ...]:
+        """The coordinates' columns."""
+        return tuple(
             ContinuousVariable(
                 name, compute_value=ComputeValueProjector(feature=i, transform=self.coordinates)
             )
             for i, name in enumerate(self.names)
         )
+
+    def domain(self, domain: Domain) -> Domain:
+        """The columns of the result for a table with ``domain``."""
+        new = self.new_variables()
         return Domain(domain.attributes, domain.class_vars, domain.metas + new)
 
     def __call__(self, data: Table) -> Table:

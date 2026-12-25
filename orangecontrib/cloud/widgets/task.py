@@ -51,7 +51,8 @@ class CloudTask:
 
     * :attr:`client`: the machine's :class:`CloudClient`,
     * :meth:`run_job`: submit a job and wait for it, with progress, status
-      text and cancelling wired to the widget,
+      text and cancelling wired to the widget, and :meth:`job_object` for a job
+      whose answer is an object,
     * :meth:`resolve` / :meth:`n_rows` / :meth:`preprocessed`: a cloud
       table's ID on the machine, its number of rows, and the table with one
       more step that the machine computes,
@@ -258,6 +259,21 @@ class CloudTask:
                 self.set_progress(low + (high - low) * received / total)
 
         return self.client.get_object(object_id, on_progress)
+
+    def job_object(
+        self, kind: str, inputs: Mapping[str, str | list[str]], params: Mapping[str, Any], name: str
+    ) -> Any:
+        """The object ``name`` of a job's result, for what is too large for its values. It is
+        deleted on the machine then."""
+        result = self.run_job(kind, inputs, params, progress_range=(0.0, 0.95))
+        object_id = result.objects[name].id
+        try:
+            return self.get_object(object_id, progress_range=(0.95, 1.0))
+        finally:
+            try:
+                self.client.delete_object(object_id)
+            except CloudError as exc:  # it is gone with the machine at the latest
+                log.info("An object is still on the machine: %s", exc)
 
 
 def run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:

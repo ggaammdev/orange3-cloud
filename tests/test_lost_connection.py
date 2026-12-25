@@ -5,6 +5,7 @@ from conftest import SPEC
 from Orange.classification import MajorityLearner
 from Orange.data import Domain
 from Orange.data.filter import FilterContinuous, Values
+from Orange.projection import Projector
 from Orange.widgets.data.owdiscretize import DefaultKey, Methods
 from step_widgets import StepWidgetTest, small_table
 
@@ -19,6 +20,7 @@ from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
+from orangecontrib.cloud.widgets.owcloudpca import OWCloudPCA
 from orangecontrib.cloud.widgets.owcloudpurgedomain import OWCloudPurgeDomain
 from orangecontrib.cloud.widgets.owcloudrank import OWCloudRank
 from orangecontrib.cloud.widgets.owcloudsilhouetteplot import OWCloudSilhouettePlot
@@ -68,6 +70,7 @@ CHANGES = {
     OWCloudCategories: merge,
     OWCloudCreateClass: rename_class,
     OWCloudDiscretize: discretize,
+    OWCloudPCA: lambda w: w.controls.normalize.click(),
     OWCloudPurgeDomain: lambda w: w.controls.sortValues.click(),
     OWCloudRank: score,
     OWCloudDataTable: lambda w: w.sort_by("z", not w.descending),
@@ -79,8 +82,9 @@ CHANGES = {
 
 
 def content(table):
-    """What a table has, to compare it: a cloud table's steps, or the rows."""
-    if table is None:
+    """What a table has, to compare it: a cloud table's steps, or the rows. Cloud PCA's
+    projector has only the settings, and needs no machine."""
+    if table is None or isinstance(table, Projector):
         return None
     return digest(table.ref.steps) if is_cloud_table(table) else str(list(table))
 
