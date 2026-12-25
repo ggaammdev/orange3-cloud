@@ -392,7 +392,8 @@ def test_equal_rows_have_the_same_id():
 def test_cancel():
     """Comparing all columns stops after the one that it is at."""
     data = plain_table(["a", "b"], np.arange(2), np.arange(2))
-    for some in (data[:, :2], data[:, data.domain.metas]):  # numbers, and texts
+    numbers, texts = Domain(data.domain.attributes), Domain([], None, data.domain.metas)
+    for some in (data.transform(numbers), data.transform(texts)):
         check = Mock(side_effect=[None, JobCancelled()])
         with pytest.raises(JobCancelled):
             match_rows([some, some], EQUALITY, check)
