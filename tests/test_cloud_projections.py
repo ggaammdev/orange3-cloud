@@ -22,6 +22,7 @@ from Orange.data import (
     TimeVariable,
 )
 from Orange.projection import FreeViz
+from Orange.widgets.utils.classdensity import compute_density
 from Orange.widgets.visualize.owfreeviz import OWFreeViz
 from Orange.widgets.visualize.owlinearprojection import OWLinearProjection, Placement
 from Orange.widgets.visualize.owradviz import OWRadviz
@@ -234,6 +235,42 @@ class TestLinearProjection(ProjectionsTest):
             w.colors_changed()
             self.wait(w)
             assert [v.name for v in w.result.variables] == ["c", "a", "b"] and not w.Error.active
+
+    def test_color_regions(self):
+        """The regions between the points are Orange's for all of them, where Orange takes
+        1,000; those of other points or colours go at once."""
+        local = table(1500)
+        cloud = self.upload(local)
+        w, orange = self.pair(OWCloudLinearProjection, OWLinearProjection, cloud, local)
+        graph = w.graph
+        w.cb_class_density.click()
+        assert graph.density_img is None
+        self.process_events(lambda: graph.density_img is not None)
+        x, y = graph.scatterplot_item.getData()
+        assert len(x) > 1000
+        (x0, x1), (y0, y1) = graph.view_box.viewRange()
+        rgb = [pen.color().getRgb()[:3] for pen in graph.scatterplot_item.data["pen"]]
+        pixels = np.linspace(0, 1, graph.resolution)
+        places = (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)
+        expected = compute_density(pixels, pixels, *places, rgb)
+        np.testing.assert_array_equal(graph.density_img.image, expected)
+        orange.cb_class_density.click()  # where the image is
+        shown = [g.density_img.boundingRect() for g in (graph, orange.graph)]
+        assert shown[0] == shown[1]
+        # A colour chosen before the regions of another one are there.
+        for name in ("two", "three"):
+            w.attr_color = w.data.domain[name]
+            w.colors_changed()
+            assert graph.density_img is None
+        self.process_events(lambda: graph.density_img is not None)
+        image = graph.density_img.image
+        w.attr_color = None
+        w.colors_changed()
+        assert graph.density_img is None and not w.cb_class_density.isEnabled()
+        w.attr_color = w.data.domain["three"]
+        w.colors_changed()
+        self.process_events(lambda: graph.density_img is not None)
+        np.testing.assert_array_equal(graph.density_img.image, image)
 
     def test_unsuitable_target(self):
         """LDA needs three classes: as in Orange, it isn't offered, and a workflow with it

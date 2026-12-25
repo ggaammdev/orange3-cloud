@@ -212,6 +212,10 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
         """Orange's, and room for the Cloud box: the controls scroll if there are more."""
         return QSize(1132, 780)
 
+    def onDeleteWidget(self) -> None:
+        self.graph.color_regions.shut_down()
+        super().onDeleteWidget()
+
     # ------------------------------------------------------------------
     # The widget's part. Override.
 
@@ -345,6 +349,7 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
             control.setEnabled(points)
             control.setToolTip("" if points else ONLY_FOR_POINTS)
         self.cb_class_density.setEnabled(self.can_draw_density())
+        self.cb_class_density.setToolTip("" if points else ONLY_FOR_POINTS)
 
     def _place_rows(self) -> None:
         """Project the rows that are here, and find out how far they reach."""

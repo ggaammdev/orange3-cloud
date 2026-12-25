@@ -437,6 +437,10 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_RADVIZ}:OWRadvizGraph": "d15504763c55ebc5",
         f"{_FREEVIZ}:OWFreeVizGraph": "c9910efff435621a",
     },
+    "widgets/color_regions.py: the image, from all points instead of a sample": {
+        "Orange.widgets.utils.classdensity:class_density_image": "2aa4f4a86b6cf7bf",
+        "Orange.widgets.utils.classdensity:compute_density": "b30ae8fe5ac8b9a5",
+    },
     "widgets/owcloudlinearprojection.py: OWCloudLinearProjection": {
         f"{_LINEAR_PROJECTION}:OWLinearProjection": "590a49e77e7f6e1f",
     },

@@ -5,6 +5,10 @@ of the rows of a large table.
 The widget (:mod:`.projections`) gives them its points as Orange's widgets do. For a
 density it has none: the plot then has Orange's empty layer of points, so that everything
 that Orange draws around them is there, and below it the machine's counts.
+
+"Show color regions" colours the plot between the points from all of them, where Orange
+takes at most 1,000 (:mod:`.color_regions`). The regions follow the points as soon as they
+are computed; those of earlier points or colours go at once.
 """
 
 from __future__ import annotations
@@ -18,8 +22,14 @@ from Orange.widgets.utils import colorpalettes
 from Orange.widgets.visualize.owfreeviz import OWFreeVizGraph
 from Orange.widgets.visualize.owlinearprojection import OWLinProjGraph
 from Orange.widgets.visualize.owradviz import OWRadvizGraph
-from Orange.widgets.visualize.owscatterplotgraph import DiscretizedScale, ScatterPlotItem
+from Orange.widgets.visualize.owscatterplotgraph import (
+    MAX_COLORS,
+    DiscretizedScale,
+    ScatterPlotItem,
+)
+from pyqtgraph import ImageItem
 
+from orangecontrib.cloud.widgets.color_regions import ColorRegions, Regions
 from orangecontrib.cloud.widgets.plots import (
     MISSING_COLOR,
     ROWS_COLOR,
@@ -55,6 +65,16 @@ class DensityGraph:
     """A mixin before one of Orange's graphs with anchors (see the module's documentation).
     Its master is an :class:`~.projections.OWCloudProjectionWidget`."""
 
+    #: Computes the regions between the points (``None`` until Orange's graph is made).
+    color_regions: ColorRegions | None = None
+    #: The last ones that it computed, and their image.
+    _last_regions: tuple[Regions, np.ndarray] | None = None
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        super().__init__(*args, **kwargs)
+        self.color_regions = ColorRegions(self)
+        self.color_regions.ready.connect(self._regions_ready)
+
     # What the user does goes to the widget, which knows the rows.
 
     def select_by_rectangle(self, rectangle: QRectF) -> None:
@@ -88,6 +108,66 @@ class DensityGraph:
             self.update_labels()
         if hasattr(self, "set_aggregation"):  # not in Orange 3.39
             self.set_aggregation()
+
+    def clear(self) -> None:
+        """Draw nothing."""
+        super().clear()
+        if self.color_regions is not None:
+            self.color_regions.cancel()
+
+    def update_density(self) -> None:
+        """Colour the regions between the points, or not, after a change of the points, of
+        their colours or of the part of the plot that is shown."""
+        if self.color_regions is None:
+            return
+        regions, last = self._regions_to_draw(), self._last_regions
+        if regions is None or last is None or not last[0].same_points(regions):
+            self._remove_regions()
+        if regions is None:
+            self.color_regions.cancel()
+        elif last is not None and last[0].same_points(regions) and last[0].same_view(regions):
+            self._regions_ready(*last)
+        else:
+            asked = self.color_regions.asked
+            if asked is None or not (asked.same_points(regions) and asked.same_view(regions)):
+                self.color_regions.ask(regions)
+
+    def _regions_to_draw(self) -> Regions | None:
+        """What the regions are made of, as in Orange: the points with a colour of their
+        own, if there are at least two colours."""
+        points = self.scatterplot_item
+        if not self.class_density or points is None or self.master.density is not None:
+            return None
+        values = self.master.get_color_data()
+        if values is None:
+            return None
+        values = self._filter_visible(values)
+        colored = np.isfinite(values)
+        if not self.master.is_continuous_color():
+            colored &= values < MAX_COLORS - 1
+        rgb = [
+            pen.color().getRgb()[:3] if pen is not None else (255, 255, 255)
+            for pen in points.data["pen"][colored]
+        ]
+        if len(set(rgb)) <= 1:
+            return None
+        x, y = (coordinates[colored] for coordinates in points.getData())
+        view = tuple(map(tuple, self.view_box.viewRange()))
+        return Regions(x, y, np.array(rgb), view, self.resolution)
+
+    def _remove_regions(self) -> None:
+        if self.density_img is not None:
+            self.plot_widget.removeItem(self.density_img)
+            self.density_img = None
+
+    def _regions_ready(self, regions: Regions, image: np.ndarray) -> None:
+        self.color_regions.cancel()
+        self._last_regions = regions, image
+        self._remove_regions()
+        self.density_img = ImageItem(image, autoLevels=False)
+        self.density_img.setRect(regions.rectangle)
+        self.density_img.setZValue(-1)
+        self.plot_widget.addItem(self.density_img, ignoreBounds=True)
 
     def update_coordinates(self) -> None:
         """Draw the points, or the density, with the anchors."""
