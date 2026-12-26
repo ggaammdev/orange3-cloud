@@ -323,6 +323,7 @@ CHECKS: dict[str, Check] = {
     "Outliers": Check("data.owoutliers.OWOutliers"),
     # Cloud Correlations: test_cloud_correlations.py
     "Correlations": Check("data.owcorrelations.OWCorrelations"),
+    # Cloud Neighbors: test_cloud_neighbors.py
     "Neighbors": Check("data.owneighbors.OWNeighbors"),
     "Create Instance": Check("data.owcreateinstance.OWCreateInstance"),
     "Save Data": Check("data.owsave.OWSave"),

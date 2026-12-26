@@ -21,6 +21,7 @@ __all__ = [
     "JobRequest",
     "JobResult",
     "JobState",
+    "NeighborsParams",
     "ObjectInfo",
     "ObjectKind",
     "OutliersParams",
@@ -72,6 +73,7 @@ class JobKind(str, Enum):
     PCA = "pca"  #: the principal components of all features
     CORRELATIONS = "correlations"  #: the correlations between numeric columns
     OUTLIERS = "outliers"  #: which rows are outliers
+    NEIGHBORS = "neighbors"  #: how far each row is from the nearest reference row
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -275,6 +277,30 @@ class OutliersParams(BaseModel):
     random_state: int | None = Field(default=None, ge=0)
     #: A job that would take longer than this finds nothing, and only says how long: the
     #: value ``expected_seconds``.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class NeighborsParams(BaseModel):
+    """The ``params`` of a ``neighbors`` job, whose inputs are the tables ``data`` and
+    ``reference``. The result is the object ``distances``, a
+    :class:`~.neighbors.ReferenceDistances`, which stays on the machine for the recipe of
+    :mod:`~.recipes.neighbors`."""
+
+    metric: Literal[
+        "euclidean",
+        "manhattan",
+        "cosine",
+        "mahalanobis",
+        "hamming",
+        "pearson",
+        "pearson_absolute",
+        "spearman",
+        "spearman_absolute",
+        "jaccard",
+    ] = "euclidean"
+    #: ``euclidean`` and ``manhattan``: divide each numeric feature by its deviation.
+    normalize: bool = False
+    #: As in :class:`OutliersParams`.
     most_seconds: float | None = Field(default=None, ge=0)
 
 

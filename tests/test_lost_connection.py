@@ -12,7 +12,7 @@ from step_widgets import StepWidgetTest, small_table
 from orangecontrib.cloud.data.remote_table import is_cloud_table
 from orangecontrib.cloud.protocol.pickles import digest
 from orangecontrib.cloud.protocol.recipes.categories import Merge
-from orangecontrib.cloud.protocol.recipes.outliers import OutlierColumns, OutlierRows
+from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
 from orangecontrib.cloud.widgets.owcloudcategories import OWCloudCategories
 from orangecontrib.cloud.widgets.owcloudcorrelations import OWCloudCorrelations
@@ -22,6 +22,7 @@ from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
+from orangecontrib.cloud.widgets.owcloudneighbors import OWCloudNeighbors
 from orangecontrib.cloud.widgets.owcloudoutliers import OWCloudOutliers
 from orangecontrib.cloud.widgets.owcloudpca import OWCloudPCA
 from orangecontrib.cloud.widgets.owcloudpurgedomain import OWCloudPurgeDomain
@@ -74,12 +75,18 @@ def other_method(w):
     w.method_combo.activated.emit(method)
 
 
+def other_metric(w):
+    w._metric_index = 1 - w._metric_index  # Euclidean, normalized or not
+    w._metric_changed()
+
+
 #: Widgets, and a change of their settings for which the machine has to compute.
 CHANGES = {
     OWCloudCategories: merge,
     OWCloudCorrelations: lambda w: w.controls.impute_missing.click(),
     OWCloudCreateClass: rename_class,
     OWCloudDiscretize: discretize,
+    OWCloudNeighbors: other_metric,
     OWCloudOutliers: other_method,
     OWCloudPCA: lambda w: w.controls.normalize.click(),
     OWCloudPurgeDomain: lambda w: w.controls.sortValues.click(),
@@ -100,8 +107,8 @@ def content(table):
     if not is_cloud_table(table):
         return str(list(table))
     recipe = table.ref.steps[-1][1] if table.ref.steps else None
-    if isinstance(recipe, OutlierRows | OutlierColumns):
-        # Each run leaves the outliers under another ID; their numbers tell them apart.
+    if isinstance(recipe, UsesFound):
+        # Each run leaves what it found under another ID; their numbers tell them apart.
         return type(recipe).__name__, table.ref.n_rows
     return digest(table.ref.steps)
 
@@ -112,6 +119,13 @@ class TestLostConnection(StepWidgetTest):
     def setUp(self):
         super().setUp()
         self.cloud = self.upload(small_table(120, infinity=2.0))
+        #: What a widget needs besides Data, by its name.
+        self.more = {OWCloudNeighbors.name: {"reference": self.with_z(1, 5)}}
+
+    def with_z(self, low, high):
+        """Some of the rows."""
+        condition = FilterContinuous("z", FilterContinuous.Between, low, high)
+        return Values([condition])(self.cloud)
 
     def disconnect(self):
         self.session.disconnect(forget=False, wait=True)
@@ -135,14 +149,15 @@ class TestLostConnection(StepWidgetTest):
         assert not w.Error.active, self.messages(w)
         sent = self.contents(w)
         assert set(sent) != {None}
-        again, _ = self.run_widget(type(w), self.cloud, **w.settingsHandler.pack_data(w))
+        more, settings = self.more.get(w.name), w.settingsHandler.pack_data(w)
+        again, _ = self.run_widget(type(w), self.cloud, more, **settings)
         assert sent == self.contents(again)
 
     def test_no_results_of_other_settings(self):
         """After a change that the machine couldn't compute, and one whose job was cut off."""
         for cls, change in CHANGES.items():
             with self.subTest(cls.__name__):
-                w, _ = self.run_widget(cls, self.cloud)
+                w, _ = self.run_widget(cls, self.cloud, self.more.get(cls.name))
                 assert set(self.contents(w)) != {None}, self.messages(w)
                 self.disconnect()
                 change(w)
@@ -158,8 +173,7 @@ class TestLostConnection(StepWidgetTest):
         """The rows of the region before aren't sent for the one that is selected."""
         w = self.create_widget(OWCloudVennDiagram)
         for i, low in enumerate((-1, 0)):
-            rows = Values([FilterContinuous("z", FilterContinuous.Between, low, 5)])(self.cloud)
-            self.send_signal(w.Inputs.data, rows, i, widget=w)
+            self.send_signal(w.Inputs.data, self.with_z(low, 5), i, widget=w)
         self.wait_until_finished(w, timeout=60000)
 
         def select(region):

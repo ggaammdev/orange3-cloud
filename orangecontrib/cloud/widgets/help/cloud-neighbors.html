@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Neighbors</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Neighbors</h1>
+<p class="summary">Finds the rows that are nearest to some reference rows, as Orange's Neighbors. The machine compares every row of the table with every reference row, never a sample.</p>
+<p><img src="images/cloud-neighbors.png" alt="Cloud Neighbors, which found the 10 rows of a million that are nearest to 5 reference rows"></p>
+<h2>Inputs</h2>
+<ul>
+<li><b>Data</b>: a cloud table, for example from Cloud File</li>
+<li><b>Reference</b>: a cloud table with the rows whose neighbors to find. It needs the same features as Data, in any order.</li>
+</ul>
+<p>Reference is often a selection, for example <i>Selected Data</i> of <a href="cloud-data-table.html">Cloud Data Table</a> or <a href="cloud-scatter-plot.html">Cloud Scatter Plot</a>, or a row from <a href="cloud-create-instance.html">Cloud Create Instance</a>. Rows from this computer first go to the machine with <a href="cloud-upload.html">Cloud Upload</a>.</p>
+<h2>Outputs</h2>
+<ul><li><b>Neighbors</b>: the nearest rows, the nearest first, a cloud table. The new column <i>distance</i> has the distance to the nearest of the reference rows.</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Options</h2>
+<ul>
+<li><b>Distance metric</b>: how the distance is measured. The metrics are those of <a href="cloud-distances.html">Cloud Distances</a>. The averages and deviations that some of them need come from all rows of Data.</li>
+<li><b>Limit number of neighbors to</b>: how many rows to give, for all reference rows together. Without it, you get all rows, sorted by their distance.</li>
+<li><b>Include reference example</b>: adds the reference rows after the neighbors. They have no distance.</li>
+</ul>
+<p>To get all rows within some distance, turn the limit off and connect Orange's Select Rows with a condition on <i>distance</i>.</p>
+<p>Another number of neighbors is there at once, because the machine keeps the distances of all rows. Only another metric or another table needs a new comparison.</p>
+<p>Reference rows that come from Data itself are left out, because they would be their own nearest neighbors. The widget says so. It recognizes them by the identity that rows keep in all tables made from the same loaded table, not by their values. So if you load the same file twice, or upload rows of it, they do count as neighbors, at the distance 0.</p>
+<h2>Large tables</h2>
+<p>For 1,000,000 rows with 9 features, a machine with 8 processors takes less than a second for a few reference rows, about 2 seconds for 1,000 and about 3 minutes for 100,000. The time grows with the rows, the reference rows and the features.</p>
+<p>The machine tries a small part first. If the whole work takes more than a minute, the widget says how long, and a button stops it. Work of more than 2 hours isn't started. Take fewer reference rows with <a href="cloud-data-sampler.html">Cloud Data Sampler</a> then.</p>
+<p>The machine also checks its memory first, and says what to do if there isn't enough.</p>
+<h2>Good to know</h2>
+<ul>
+<li><b>Categorical features</b> count as equal or different for the Euclidean, Manhattan and Hamming distances. Mahalanobis, Pearson and Spearman take them as numbers, as in Orange, and the widget says which ones.</li>
+<li><b>Missing values</b>: Euclidean, Manhattan, Cosine and Jaccard count what is expected of a random value. For the others they are replaced by the feature's average or most frequent value, and the widget says so.</li>
+<li><b>Manhattan (normalized)</b> leaves out features in which more than half of the rows have the same value, as in Orange. The widget names them.</li>
+<li><b>Rows at the same distance</b> stay in the table's order, so the last neighbors may be other ones than Orange's. With Hamming, Jaccard and Spearman there are many such rows.</li>
+</ul>
+<h2>Compared with Orange's Neighbors</h2>
+<p>With the same settings, it gives the rows and the distances that Orange 3.41 gives, but not in these cases, in which Orange's are wrong:</p>
+<ul>
+<li><b>Rows without a distance.</b> Cosine isn't defined for a row with only zeros, nor Pearson and Spearman for a row with the same value in all features. Orange gives such rows the distance 0, so that they are the nearest ones. Here their distance is missing, they come last, and the widget says how many there are. Such reference rows don't count.</li>
+<li><b>Very small distances between large numbers</b>, such as times: Orange loses the last digits of Euclidean distances, here they are exact.</li>
+<li><b>Infinite values</b>, and Mahalanobis distances of <b>features that follow from each other</b>: the widget refuses them and names the features. Orange gives wrong numbers or an error.</li>
+<li><b>Jaccard</b> with missing values in numbers other than 0 and 1, or with a feature without any values, which Orange counts in the wrong way.</li>
+<li><b>Sparse tables</b> give the same distances as other tables, also normalized ones.</li>
+</ul>
+<p>The machine keeps the distances until the widget computes others. If it can't make the output again because it has forgotten them, it says so. Then compute them again with this widget.</p>
+</body>
+</html>

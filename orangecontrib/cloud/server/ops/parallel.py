@@ -14,12 +14,30 @@ from orangecontrib.cloud.server.ops.parts import RecipeParts
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.worker import JobContext
 
-__all__ = ["Progress", "Report", "in_processes", "in_threads"]
+__all__ = ["JobProgress", "Progress", "Report", "in_processes", "in_threads"]
 
 #: Gets how much is done of how much, and may raise an error to end the work.
 Report = Callable[[int, int], None]
 #: Gives the :data:`Report` of the work that takes the job's progress from one share to another.
 Progress = Callable[[float, float], Report]
+
+
+class JobProgress:
+    """How far a job is, with the ``status`` that it shows, and the cores that it has."""
+
+    def __init__(self, ctx: JobContext, status: str):
+        self.ctx, self.status = ctx, status
+        self.threads = worker_threads()
+
+    def progress(self, start: float, stop: float) -> Report:
+        """For the work that takes the job's progress from ``start`` to ``stop``. It raises an
+        error when the job is cancelled."""
+
+        def report(done: int, total: int) -> None:
+            self.ctx.check_cancelled()
+            self.ctx.progress(start + (stop - start) * done / max(total, 1), self.status)
+
+        return report
 
 
 def in_threads(

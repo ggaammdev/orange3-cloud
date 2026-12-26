@@ -8,9 +8,8 @@ are; the outputs are recorded steps that use this
 them. What an earlier job found is deleted at the next run, when no output uses it any more.
 
 One class SVM and Local Outlier Factor compare rows with each other, so their time grows much
-faster than the table. Therefore the first job only says how long it would take if that is more
-than a minute (``most_seconds``). The widget shows it and starts another job, which the user
-can stop.
+faster than the table. The widget says how long a long run takes, and the user can stop it
+(:mod:`~orangecontrib.cloud.widgets.finding`).
 
 The parameters differ from Orange's widget where that offers values with which its methods
 fail: the contamination is 1 to 50% for all of them, and the support fraction at most 1.
@@ -37,18 +36,14 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Msg, Output
 
 from orangecontrib.cloud.data.remote_table import RemoteTable, recorded
-from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind, OutliersParams
 from orangecontrib.cloud.protocol.recipes.outliers import OutlierColumns, OutlierRows
-from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
 from orangecontrib.cloud.widgets.owclouddistances import free
-from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudOutliers"]
 
-#: The widget says how long a run takes if it is longer than this (seconds).
-LONG_RUNTIME = 60.0
 #: The most features for the covariance, as in Orange.
 MAX_FEATURES = owoutliers.OWOutliers.MAX_FEATURES
 #: The methods of the job, in the order of Orange's.
@@ -75,7 +70,7 @@ class _Found(NamedTuple):
     values: dict[str, Any]
 
 
-class OWCloudOutliers(OWCloudStepWidget):
+class OWCloudOutliers(OWCloudFindingWidget):
     """Finds the outliers among the rows of a cloud table."""
 
     name = "Cloud Outliers"
@@ -90,12 +85,10 @@ class OWCloudOutliers(OWCloudStepWidget):
         outliers = Output("Outliers", Table, doc="The rows that are outliers, a cloud table.")
         data = Output("Data", Table, doc="All rows, with a column that says which are outliers.")
 
-    class Warning(OWCloudBaseWidget.Warning):
+    class Warning(OWCloudFindingWidget.Warning):
         disabled_cov = Msg("Too many features for covariance estimation.")
-        long_runtime = Msg("{} takes {} for {:,} rows (a rough estimate). Press Stop to cancel.")
 
-    class Information(OWCloudBaseWidget.Information):
-        stopped = Msg('Stopped. Press "Start" to find the outliers with these settings.')
+    class Information(OWCloudFindingWidget.Information):
         without_target = Msg(
             "The method learned only from the {:,} rows with a target value, as in Orange, "
             "and judged the other {:,} by them."
@@ -115,10 +108,6 @@ class OWCloudOutliers(OWCloudStepWidget):
 
     def __init__(self):
         super().__init__()
-        #: The last run's result, while its outputs are sent.
-        self.found: _Found | None = None
-        #: Objects on the machine to delete at the next run: (machine ID, ID).
-        self._unused: list[tuple[str | None, str]] = []
         box = gui.vBox(self.controlArea, "Method")
         self.method_names = [method.name for method in owoutliers.OWOutliers.METHODS]
         self.method_combo = gui.comboBox(
@@ -128,8 +117,7 @@ class OWCloudOutliers(OWCloudStepWidget):
         self.info_label = QLabel()
         box = gui.vBox(self.controlArea, "Result")
         box.layout().addWidget(self.info_label)
-        self.run_button = gui.button(box, self, "Stop", callback=self.toggle_run)
-        self.run_button.setVisible(False)
+        self.add_run_button(box)
         gui.auto_apply(self.buttonsArea, self, "auto_commit")
         self._show_editor()
         self._update_info()
@@ -161,8 +149,7 @@ class OWCloudOutliers(OWCloudStepWidget):
 
     def data_changed(self) -> None:
         """Offer the covariance only if there aren't too many features, as Orange."""
-        self.Information.clear()
-        self._offer_run(None)
+        super().data_changed()
         possible = not self._too_many_features()
         self.method_combo.model().item(COVARIANCE).setEnabled(possible)
         if self.outlier_method == COVARIANCE and not possible:
@@ -173,31 +160,25 @@ class OWCloudOutliers(OWCloudStepWidget):
         return self.data is not None and len(self.data.domain.attributes) > MAX_FEATURES
 
     def check(self) -> bool:
-        self.Information.clear()
-        self._offer_run(None)
         self.Warning.disabled_cov(shown=self._too_many_features())
-        return True
+        return super().check()
 
     def recipe(self) -> _Request:
         """The job for the settings."""
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        unused = [object_id for machine, object_id in self._unused if machine == machine_id]
-        self._unused = [(m, object_id) for m, object_id in self._unused if m != machine_id]
         parameters = self.editors[self.outlier_method].get_parameters()
-        return _Request(OutliersParams(method=METHODS[self.outlier_method], **parameters), unused)
+        params = OutliersParams(method=METHODS[self.outlier_method], **parameters)
+        return _Request(params, self.unused_objects())
 
     def compute(self, task: CloudTask, data: RemoteTable, recipe: _Request) -> _Found:
-        """Find the outliers, after saying how long that takes if it is long."""
+        """Find the outliers, and record the outputs' steps."""
         free(task.client, recipe.unused)
-        inputs, params = {"data": task.resolve(data)}, recipe.params.model_dump()
-        job = task.client.submit_job(
-            JobKind.OUTLIERS, inputs, {**params, "most_seconds": LONG_RUNTIME}
-        )
-        result = task.wait_for_job(job, of_whole_task=True)
-        if "outliers" not in result.objects:
-            task.send_partial((result.values["expected_seconds"], task.n_rows(data)))
-            result = task.run_job(JobKind.OUTLIERS, inputs, params)
+
+        def takes(duration: str, _: dict[str, Any]) -> str:
+            name = self.method_names[METHODS.index(recipe.params.method)]
+            return f"{name} takes {duration} for {task.n_rows(data):,} rows"
+
+        inputs = {"data": task.resolve(data)}
+        result = self.find(task, JobKind.OUTLIERS, inputs, recipe.params, takes)
         object_id, values = result.objects["outliers"].id, result.values
         n_rows, n_outliers = values["rows"], values["outliers"]
         steps = (
@@ -208,36 +189,12 @@ class OWCloudOutliers(OWCloudStepWidget):
         tables = (recorded(data, step, step.domain(data.domain), n) for step, n in steps)
         return _Found(*tables, object_id, task.machine_id, values)
 
-    def on_partial_result(self, result: tuple[float, int]) -> None:
-        """How long the run will take, and the rows."""
-        seconds, n_rows = result
-        name = self.method_names[self.outlier_method]
-        self.Warning.long_runtime(name, rough_duration(seconds), n_rows)
-        self._offer_run("Stop")
-
-    def _offer_run(self, text: str | None) -> None:
-        """Show the button that stops a long run or starts it again, or hide it."""
-        self.run_button.setVisible(text is not None)
-        self.run_button.setText(text or "Stop")
-
-    def toggle_run(self) -> None:
-        """Stop a long run, or start it again."""
-        if self.task is None:
-            self.commit.now()
-            return
-        self.cancel()
-        self.Warning.long_runtime.clear()
-        self.send_output(None)
-        self.Information.stopped()
-        self._offer_run("Start")
-
     # ------------------------------------------------------------------
     # The result
 
     def show_result(self, result: _Found) -> None:
         """Send the outputs, and say what the user should know about them."""
-        self._offer_run(None)
-        self.Warning.long_runtime.clear()
+        self.run_ended()
         self.send_output(result.inliers, result)
         values, method = result.values, self.outlier_method
         others = values["rows"] - values["learned_from"]
@@ -248,19 +205,13 @@ class OWCloudOutliers(OWCloudStepWidget):
 
     def send_output(self, table: Table | None, found: _Found | None = None) -> None:
         """Send the outputs that a job ``found``, or nothing."""
-        if self.found is not None:
-            self._unused.append((self.found.machine_id, self.found.object_id))
+        self.forget_found()
         self.output, self.found = table, found
         inliers, outliers, data = found[:3] if found is not None else (None, None, None)
         self.Outputs.inliers.send(inliers)
         self.Outputs.outliers.send(outliers)
         self.Outputs.data.send(data)
         self._update_info()
-
-    def on_exception(self, ex: Exception) -> None:
-        self._offer_run(None)
-        self.Warning.long_runtime.clear()
-        super().on_exception(ex)
 
     def _update_info(self) -> None:
         text = "No outliers found yet."

@@ -57,6 +57,7 @@ WIDGET_NAMES = {
     "ImputeColumns": "Cloud Impute",
     "Melt": "Cloud Melt",
     "MergeData": "Cloud Merge Data",
+    "NeighborRows": "Cloud Neighbors",
     "OutlierColumns": "Cloud Outliers",
     "OutlierRows": "Cloud Outliers: the outliers, or the inliers",
     "PivotTable": "Cloud Pivot Table",

@@ -69,6 +69,7 @@ _PCA = "Orange.widgets.unsupervised.owpca"
 _CORRELATIONS = "Orange.widgets.data.owcorrelations"
 _OUTLIERS = "Orange.widgets.data.owoutliers"
 _DETECTION = "Orange.classification.outlier_detection"
+_NEIGHBORS = "Orange.widgets.data.owneighbors:OWNeighbors"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -664,6 +665,45 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_OUTLIERS}:OWOutliers.commit": "ad41c9e509b432c1",
         f"{_OUTLIERS}:OWOutliers.on_done": "8de255996cd34a1f",
         f"{_OUTLIERS}:OWOutliers.send_report": "6a826aea69461221",
+    },
+    "widgets/owcloudneighbors.py: OWCloudNeighbors": {
+        f"{_NEIGHBORS}.__init__": "50934f3ab203b9c6",
+        f"{_NEIGHBORS}.set_data": "5ac2bfbe88d469c5",
+        f"{_NEIGHBORS}.set_ref": "0c9118d25eea52ad",
+        f"{_NEIGHBORS}.compute_distances": "d6017ea57dc9edee",
+        f"{_NEIGHBORS}.commit": "7481c0440281d2f7",
+    },
+    "server/ops/neighbors.py, protocol/recipes/neighbors.py: the rows, their order": {
+        f"{_NEIGHBORS}.compute_distances": "d6017ea57dc9edee",
+        f"{_NEIGHBORS}._compute_indices": "ee8ee47001ecdc8b",
+        f"{_NEIGHBORS}._data_with_similarity": "f08f416b35e6eb2b",
+    },
+    "server/ops/neighbor_distances.py: the distances": {
+        "Orange.distance.base:FittedDistance.fit": "856cc326da5721f9",
+        "Orange.distance.base:FittedDistance.get_discrete_stats": "5e343b8705b10831",
+        "Orange.distance.base:FittedDistance.fit_rows": "521767bd5d5528fe",
+        "Orange.distance.base:FittedDistanceModel.continuous_columns": "31f4dbc79f7f966e",
+        "Orange.distance.base:FittedDistanceModel.discrete_columns": "42d6ad244ee2a4c5",
+        "Orange.distance.base:DistanceModel.__call__": "92511cd4bea42e51",
+        f"{_DISTANCE}:EuclideanRowsModel": "88959840568417fc",
+        f"{_DISTANCE}:Euclidean": "6ccda208b1eca4f5",
+        f"{_DISTANCE}:ManhattanRowsModel": "eaebf04cc286923a",
+        f"{_DISTANCE}:Manhattan": "5385e71b1522cf17",
+        f"{_DISTANCE}:Cosine": "641497e3e42873d1",
+        f"{_DISTANCE}:JaccardModel": "bc07be81557c579f",
+        f"{_DISTANCE}:Jaccard": "7802202ba57f0a53",
+        f"{_DISTANCE}:CorrelationDistanceModel": "fc43b5df00e5e5c2",
+        f"{_DISTANCE}:SpearmanModel": "ec8a90c69d096165",
+        f"{_DISTANCE}:_spearmanr2": "d17b4621d0e26c70",
+        f"{_DISTANCE}:_corrcoef2": "a4de8e55d5d3d069",
+        f"{_DISTANCE}:PearsonModel": "033ed03ba3474a8d",
+        f"{_DISTANCE}:Mahalanobis": "f034c1cdeba75a9d",
+        f"{_DISTANCE}:MahalanobisModel": "e2d6a853d7ff54ac",
+        f"{_DISTANCE}:Hamming": "ef72707946ff12dd",
+        f"{_DISTANCE}:HammingRowsModel": "638acedc0fb3e966",
+        "Orange.preprocess.preprocess:RemoveNaNColumns": "c023f7d1232047cc",
+        "Orange.preprocess.preprocess:Impute": "f6ea78dc51d35083",
+        "Orange.preprocess.impute:Average": "70132ea34c1770b5",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

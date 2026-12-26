@@ -672,7 +672,7 @@ def _with_inputs(ctx: JobContext, steps: list[tuple[str, Any]]) -> list[tuple[st
 
     def with_inputs(step: Any) -> Any:
         if isinstance(step, TablesRecipe):
-            return step.with_tables(table_for)
+            step = step.with_tables(table_for)
         return step.with_objects(ctx.store.objects) if hasattr(step, "with_objects") else step
 
     return [(kind, with_inputs(step)) for kind, step in steps]

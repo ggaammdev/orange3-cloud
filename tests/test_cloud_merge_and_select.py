@@ -19,12 +19,14 @@ from Orange.widgets.data.owselectbydataindex import OWSelectByDataIndex
 from step_widgets import StepWidgetTest, small_table
 
 from orangecontrib.cloud.protocol.errors import RecipeError
+from orangecontrib.cloud.protocol.neighbors import ReferenceDistances
 from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.recipes.aggregate import AggregatedColumn
 from orangecontrib.cloud.protocol.recipes.concatenate import Concatenate
 from orangecontrib.cloud.protocol.recipes.data_index import ByDataIndex, Rows
 from orangecontrib.cloud.protocol.recipes.group_by import GroupBy
 from orangecontrib.cloud.protocol.recipes.merge import MergeData, Merging, RowKey
+from orangecontrib.cloud.protocol.recipes.neighbors import NeighborRows
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
 from orangecontrib.cloud.protocol.recipes.sampling import (
     Sample,
@@ -294,6 +296,7 @@ def test_steps_keep_the_row_ids(tmp_path):
     data, extra = small_table(), other_table()
     other = OtherTable("Extra Data", extra)
     condition = data_filter.FilterContinuous("z", data_filter.FilterContinuous.Greater, 0)
+    z = data.get_column("z")
     steps = [
         ("transform", Domain(data.domain[:3], None, data.domain.metas)),
         ("filter", data_filter.Values([condition])),
@@ -306,6 +309,7 @@ def test_steps_keep_the_row_ids(tmp_path):
         ("preprocess", Concatenate([other])),
         ("preprocess", merge(data, extra, Merging.OUTER, (RowKey.INDEX, RowKey.INDEX))),
         ("preprocess", ByDataIndex(OtherTable("Data Subset", data[::2]), Rows.MATCHING)),
+        ("preprocess", NeighborRows(ReferenceDistances(z, z > 1), 9, other)),
     ]
     known = np.concatenate([data.ids, extra.ids])
     for step in steps:

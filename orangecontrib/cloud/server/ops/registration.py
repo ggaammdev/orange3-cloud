@@ -21,6 +21,7 @@ OPERATION_MODULES = (
     "kmeans",
     "learn",
     "mds",
+    "neighbors",
     "outliers",
     "overlaps",
     "pca",

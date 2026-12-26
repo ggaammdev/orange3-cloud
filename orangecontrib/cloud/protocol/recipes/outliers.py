@@ -16,8 +16,6 @@ values there.
 
 from __future__ import annotations
 
-import copy
-from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -25,41 +23,23 @@ from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
-from orangecontrib.cloud.protocol.errors import RecipeError
-from orangecontrib.cloud.protocol.outliers import FoundOutliers
+from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.protocol.recipes.selection import as_slice, filled
 
 __all__ = ["OutlierColumns", "OutlierRows"]
 
-NOT_THERE = (
-    "Which rows are outliers is no longer known on the cloud machine. Find them again with "
-    "Cloud Outliers."
-)
-OTHER_ROWS = "The outliers were found among {:,} rows, but the table has {:,}."
 
+class _WithOutliers(UsesFound, Preprocess):
+    """A step that needs what an ``outliers`` job ``found``."""
 
-class _WithOutliers(Preprocess):
-    """A step that needs the outliers which a job ``found``: the object's ID."""
+    GONE = (
+        "Which rows are outliers is no longer known on the cloud machine. Find them again with "
+        "Cloud Outliers."
+    )
+    OTHER_ROWS = "The outliers were found among {:,} rows, but the table has {:,}."
 
     def __init__(self, found: Any):
         self.found = found
-
-    def with_objects(self, objects: Mapping[str, Any]) -> _WithOutliers:
-        """The same recipe with the outliers in the place of their ID, if they're still
-        there: the table that it makes may be, and then nothing needs them."""
-        if self.found not in objects:
-            return self
-        recipe = copy.copy(self)
-        recipe.found = objects[self.found]
-        return recipe
-
-    def outliers_of(self, data: Table) -> FoundOutliers:
-        """The outliers, if they are those of ``data``."""
-        if isinstance(self.found, str):
-            raise RecipeError(NOT_THERE)
-        if len(self.found) != len(data):
-            raise RecipeError(OTHER_ROWS.format(len(self.found), len(data)))
-        return self.found
 
 
 class OutlierRows(_WithOutliers):
@@ -75,12 +55,12 @@ class OutlierRows(_WithOutliers):
 
     def result_share(self, data: Table) -> float:
         """The rows of the result, as a share of the table's."""
-        found = self.outliers_of(data)
+        found = self.found_for(data)
         n_rows = found.n_outliers if self.outliers else len(found) - found.n_outliers
         return n_rows / max(1, len(found))
 
     def __call__(self, data: Table) -> Table:
-        rows = np.flatnonzero(self.outliers_of(data).is_outlier == self.outliers)
+        rows = np.flatnonzero(self.found_for(data).is_outlier == self.outliers)
         return data[as_slice(rows)]
 
 
@@ -108,7 +88,7 @@ class OutlierColumns(_WithOutliers):
         return (per_row + 8 * new) * len(data)
 
     def __call__(self, data: Table) -> Table:
-        found = self.outliers_of(data)
+        found = self.found_for(data)
         columns = [np.where(found.is_outlier, 0.0, 1.0)]
         if self.distances:
             columns.append(found.mahalanobis)

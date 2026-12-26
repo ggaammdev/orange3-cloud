@@ -36,7 +36,7 @@ from orangecontrib.cloud.server.worker import (
     OperationError,
     WorkerStore,
 )
-from orangecontrib.cloud.widgets import owcloudoutliers
+from orangecontrib.cloud.widgets import finding, owcloudoutliers
 from orangecontrib.cloud.widgets.owcloudoutliers import OWCloudOutliers
 
 SVM, COVARIANCE, LOF, FOREST = range(4)
@@ -126,7 +126,7 @@ class TestCloudOutliers(StepWidgetTest):
 
     def test_long_runs(self):
         """The widget says how long it takes, and the user can stop it and start it again."""
-        with patch.object(owcloudoutliers, "LONG_RUNTIME", 0.0):
+        with patch.object(finding, "LONG_RUNTIME", 0.0):
             w = self.create_widget(OWCloudOutliers, stored_settings={"outlier_method": COVARIANCE})
             self.send_signal(w.Inputs.data, self.cloud, widget=w)
             self.wait_until_finished(w, timeout=60000)
@@ -137,12 +137,11 @@ class TestCloudOutliers(StepWidgetTest):
                 partial.side_effect = lambda w, result: submitted.append(result)
                 w.commit.now()
                 self.wait_until_finished(w, timeout=60000)
-            ((seconds, n_rows),) = submitted
-            assert seconds > 0 and n_rows == 300
+            assert submitted == ["Covariance Estimator takes about a minute for 300 rows"]
 
             w.commit.now()
-            w.on_partial_result((90.0, 300))
-            assert "about 2 minutes" in str(w.Warning.long_runtime) and w.run_button.isVisibleTo(w)
+            w.on_partial_result("It takes long")
+            assert "It takes long (" in str(w.Warning.long_runtime) and w.run_button.isVisibleTo(w)
             w.run_button.click()
             assert w.task is None and self.outputs(w) == [None] * 3
             assert w.Information.stopped.is_shown() and w.run_button.text() == "Start"

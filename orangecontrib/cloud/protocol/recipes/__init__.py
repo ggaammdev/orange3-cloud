@@ -48,11 +48,15 @@ them:
 * :mod:`.components`: ``ComponentColumns``, the principal components (Cloud PCA);
 * :mod:`.outliers`: ``OutlierRows`` and ``OutlierColumns``, the rows that a job found to
   be outliers, or the others, and all rows with a column that says which (Cloud Outliers);
+* :mod:`.neighbors`: ``NeighborRows``, the rows that are nearest to the reference rows, with
+  their distances (Cloud Neighbors);
 * :mod:`.venn`: ``VennRows`` and ``VennColumns``, what the selected regions of a Venn
   diagram have, and ``match_rows``, which rows of several tables are the same (Cloud
   Venn Diagram);
 * :mod:`.other_tables`: ``TablesRecipe``, the base class of recipes that use
   more tables than the one they are a step of;
+* :mod:`.found`: ``UsesFound``, for a recipe that needs what a job found for each row and
+  left on the machine;
 * :mod:`.learned`: ``LearnedFormula``, the formula of a column whose values come
   from something large that was learned from the data, which stays on the machine;
 * :mod:`.value_counts`: a column's values and their counts on all rows, which

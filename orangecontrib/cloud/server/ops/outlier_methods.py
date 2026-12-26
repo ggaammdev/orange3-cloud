@@ -34,9 +34,13 @@ from sklearn.base import clone
 
 from orangecontrib.cloud.protocol.jobs import OutliersParams
 from orangecontrib.cloud.server.ops import outlier_factor, robust_covariance
-from orangecontrib.cloud.server.ops.parallel import Report, in_processes, in_threads
-from orangecontrib.cloud.server.resources import memory_budget, worker_threads
-from orangecontrib.cloud.server.worker import JobContext
+from orangecontrib.cloud.server.ops.parallel import (
+    JobProgress,
+    Report,
+    in_processes,
+    in_threads,
+)
+from orangecontrib.cloud.server.resources import memory_budget
 
 __all__ = ["METHODS", "Method", "MethodFailed", "Run"]
 
@@ -60,21 +64,8 @@ class MethodFailed(ValueError):
     """The method can't be used for these rows; the message says why."""
 
 
-class Run:
+class Run(JobProgress):
     """What the methods use of the job: its progress, and its cores."""
-
-    def __init__(self, ctx: JobContext, status: str):
-        self.ctx, self.status = ctx, status
-        self.threads = worker_threads()
-
-    def progress(self, start: float, stop: float) -> Report:
-        """For the work that takes the job's progress from ``start`` to ``stop``."""
-
-        def report(done: int, total: int) -> None:
-            self.ctx.check_cancelled()
-            self.ctx.progress(start + (stop - start) * done / max(total, 1), self.status)
-
-        return report
 
     def by_time(self, start: float, stop: float, seconds: float) -> Report:
         """The same for work that doesn't say how far it is, but takes about ``seconds``."""
