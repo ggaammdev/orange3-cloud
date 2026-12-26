@@ -25,7 +25,7 @@ the outcome is "learner fails".
 
 A replayed table that differs from Orange's output on the full table is a
 wrong result. Only checks whose ``outcome`` is "wrong" may give one, and the
-doc lists their widgets as not supported. The default run checks that the doc
+doc names the Cloud widget to use for them. The default run checks that the doc
 and the checks name the same widgets, that none of the installed Orange's
 widgets is missing, that the doc's "replayed" widgets replay and that the
 widgets on the Cloud widgets' outputs work;
@@ -68,12 +68,11 @@ DOC = Path(__file__).parents[1] / "docs" / "supported-widgets.md"
 #: The doc's sections, by a word in their heading, and the outcomes their
 #: widgets may give.
 SECTIONS = {
-    "replayed": {"replayed"},
-    "Preprocess": {"refused", "nothing"},
-    "nothing": {"nothing", "crash"},
-    "outputs": {"nothing", "works"},
+    "as in Orange": {"replayed"},
+    "Learners": {"nothing"},
+    "results and models": {"nothing", "works"},
+    "Have a Cloud widget": {"nothing", "refused", "crash", "stopped", "no input"},
     "your computer": {"no input", "nothing"},
-    "Not supported": {"nothing", "refused", "crash", "stopped"},
 }
 
 #: Orange's widgets that have a Cloud widget for (part of) their job: the doc points to it.
@@ -169,10 +168,13 @@ def doc_lines() -> dict[str, str]:
 
 def doc_entries() -> dict[str, str]:
     """{widget name: section, a key of :data:`SECTIONS`} from the doc."""
-    entries, section = {}, None
+    entries, section, chapter = {}, None, None
     for line in DOC.read_text().splitlines():
-        if line.startswith("## "):
+        if line.startswith(("## ", "### ")):
             section = next((key for key in SECTIONS if key in line), None)
+            if line.startswith("## "):
+                chapter = section
+            section = section or chapter
         elif section and (m := re.match(r"- \*\*(.+?)\*\*", line)):
             for name in m.group(1).split(", "):
                 entries[name] = section
@@ -449,11 +451,17 @@ class SupportedWidgetsTest(CloudTableTest):
 
 
 def test_doc_lists_the_checked_widgets():
-    """The doc lists exactly the checked widgets, each in a known section."""
-    documented = doc_entries()
+    """The doc lists exactly the checked widgets, each in a section that says how to use it.
+    What gives nothing or a wrong result with a cloud table has a Cloud widget in its entry."""
+    documented, lines = doc_entries(), doc_lines()
     assert set(documented) == {name.split(":")[0] for name in CHECKS}
     wrong = {name.split(":")[0] for name, check in CHECKS.items() if check.outcome == "wrong"}
-    assert wrong and all(documented[name] == "Not supported" for name in wrong)
+    assert wrong and all(documented[name] == "Have a Cloud widget" for name in wrong)
+    for name, section in documented.items():
+        if section in ("Have a Cloud widget", "your computer"):
+            assert re.search(
+                r"[Uu]se Cloud|connect Cloud|Cloud \w+ takes|Put Cloud", lines[name]
+            ), name
 
 
 def test_doc_lists_every_orange_widget():
@@ -472,7 +480,7 @@ def test_doc_lists_every_orange_widget():
 
 
 class TestReplayed(SupportedWidgetsTest):
-    """The doc's "replayed on all rows" widgets replay, with Orange's results,
+    """The doc's widgets that work as in Orange replay, with Orange's results,
     and the widgets it lists for the Cloud widgets' outputs work."""
 
     __test__ = True
@@ -481,7 +489,7 @@ class TestReplayed(SupportedWidgetsTest):
         sections = doc_entries()
         for name in CHECKS:
             section = sections[name.split(":")[0]]
-            if section in ("replayed", "outputs") and installed(name):
+            if section in ("as in Orange", "results and models") and installed(name):
                 self.check_documented(name, section, *self.observe(name))
 
 
