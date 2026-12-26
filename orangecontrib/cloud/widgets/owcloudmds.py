@@ -20,7 +20,6 @@ SMACOF needs (several n x n matrices), and warns before long runs.
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -34,8 +33,6 @@ from Orange.widgets.utils.annotated_data import ANNOTATED_DATA_SIGNAL_NAME
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient
-from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.client.providers.sizes import DISK_DEFAULT_GB, MachineType
 from orangecontrib.cloud.data.cloud_distances import (
     CloudDistances,
@@ -89,7 +86,7 @@ class _Embedded:
 
     values: dict[str, Any]
     table: Table  #: a cloud table, or local between columns
-    stored: list[tuple[str, str]]  #: what the job kept on the machine: (kind, ID)
+    stored: str  #: the ID of the table or object that the job left on the machine
 
 
 def _inputs(
@@ -129,21 +126,11 @@ def _embed(
         info = result.tables["table"]
         task.set_status("Fetching the domain")
         table = RemoteTable.from_info(info, client.table_domain(info.id), task.machine_id)
-        return _Embedded(result.values, table, [("table", info.id)])
+        return _Embedded(result.values, table, info.id)
     info = result.objects["embedding"]
     task.set_status("Fetching the positions")
     embedding = client.get_object(info.id)
-    return _Embedded(result.values, columns_table(distances, embedding), [("object", info.id)])
-
-
-def _free(client: CloudClient, stored: list[tuple[str, str]]) -> None:
-    """Delete replaced tables and objects on the machine (best effort)."""
-    for kind, item_id in stored:
-        with contextlib.suppress(CloudError):
-            if kind == "table":
-                client.delete_table(item_id)
-            else:
-                client.delete_object(item_id)
+    return _Embedded(result.values, columns_table(distances, embedding), info.id)
 
 
 class OWCloudMDS(OWCloudBaseWidget):
@@ -196,10 +183,8 @@ class OWCloudMDS(OWCloudBaseWidget):
         #: The last finished job's values (items, iterations, stress, timings).
         self.values: dict[str, Any] = {}
         self.output: Table | None = None
-        #: Tables and objects on the machine to delete at the next run:
-        #: (machine ID, kind, ID); ``_stored`` the current output's.
-        self._stored: list[tuple[str | None, str, str]] = []
-        self._stale: list[tuple[str | None, str, str]] = []
+        #: The ID of the current output's table or object on the machine.
+        self._stored: str | None = None
         self._init_controls()
         self._update_info()
 
@@ -283,25 +268,20 @@ class OWCloudMDS(OWCloudBaseWidget):
         self.Warning.long_runtime.clear()
         size_hints().set(self, None)
         self._clear_output()
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        stale = [(kind, i) for m, kind, i in self._stale if m == machine_id]
-        self._stale = []
         data, distances, params = self.data, self.distances, self._params()
         _, sizes = self.size_choices()
-
-        def work(task: CloudTask) -> _Embedded:
-            _free(task.client, stale)
-            return _embed(task, data, distances, params, sizes)
-
-        if self.run_cloud(work, on_done=lambda result: self._embedded(result, machine_id)):
+        if self.run_cloud(
+            lambda task: _embed(task, data, distances, params, sizes), on_done=self._embedded
+        ):
             self.run_button.setText("Stop")
         self._update_info()
 
+    def still_used(self) -> set[str]:
+        return set() if self._stored is None else {self._stored}
+
     def _clear_output(self) -> None:
         """Send nothing; the replaced output is deleted at the next run."""
-        self._stale += self._stored
-        self._stored = []
+        self._stored = None
         self.output = None
         self.Outputs.annotated_data.send(None)
 
@@ -311,12 +291,12 @@ class OWCloudMDS(OWCloudBaseWidget):
         if seconds >= LONG_RUNTIME:
             self.Warning.long_runtime(result, rough_duration(seconds))
 
-    def _embedded(self, embedded: _Embedded, machine_id: str | None) -> None:
+    def _embedded(self, embedded: _Embedded) -> None:
         self.run_button.setText("Start")
         self.Warning.long_runtime.clear()
         self.values = embedded.values
         self.output = embedded.table
-        self._stored = [(machine_id, kind, i) for kind, i in embedded.stored]
+        self._stored = embedded.stored
         self.Outputs.annotated_data.send(embedded.table)
         self._update_info()
 

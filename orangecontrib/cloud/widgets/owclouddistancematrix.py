@@ -41,7 +41,7 @@ from orangecontrib.cloud.widgets.selection import (
     n_positions,
     selected_rows,
 )
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudDistanceMatrix", "selected_distances"]
 
@@ -102,11 +102,9 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
 
     def __init__(self):
         super().__init__()
-        #: What "Distances" has sent last, for which items, and whether it is a copy that
-        #: the machine made for it.
+        #: What "Distances" has sent last, and for which items.
         self._output: CloudDistances | None = None
         self._output_ranges: list[Range] = []
-        self._output_copied = False
         self._add_controls()
         self.model = CellsModel(self)
         self.view = MatrixView()
@@ -150,10 +148,9 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
 
     def refresh(self) -> None:
         """Get what the machine says of new distances."""
-        distances, stale = self.distances, self.take_stale()
+        distances = self.distances
 
         def work(task: CloudTask) -> MatrixInfo:
-            free(task.client, stale)
             object_id = distances.resolve(task.machine_id)
             task.set_status("Reading the distances")
             with reading_matrix():
@@ -260,13 +257,10 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
         self._send_distances(None, [])
         if not ranges:
             return
-        stale = self.take_stale()
-
-        def work(task: CloudTask) -> CloudDistances:
-            free(task.client, stale)
-            return selected_distances(task, distances, ranges)
-
-        self.run_cloud(work, on_done=lambda selected: self._send_distances(selected, ranges))
+        self.run_cloud(
+            lambda task: selected_distances(task, distances, ranges),
+            on_done=lambda selected: self._send_distances(selected, ranges),
+        )
 
     def _selected_rows(self) -> Table | None:
         """The selected rows of the cloud table; between columns there are none."""
@@ -281,13 +275,13 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
     def _send_distances(self, output: CloudDistances | None, ranges: list[Range]) -> None:
         """Send the distances between the items at ``ranges``. A copy that they replace is
         deleted at the next run."""
-        old, copied = self._output, self._output_copied
-        if old is not None and copied:
-            self._stale.append((old.machine_id, old.object_id))
-        self._output, self._output_ranges = output, ranges
-        self._output_copied = output is not None and output is not self.distances
+        old, self._output, self._output_ranges = self._output, output, ranges
         if output is not old:
             self.Outputs.distances.send(output)
+
+    def still_used(self) -> set[str]:
+        """The copy for the selected items; if all are, the output is the input."""
+        return set() if self._output is None else {self._output.object_id}
 
     # ------------------------------------------------------------------
 

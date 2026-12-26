@@ -33,7 +33,7 @@ from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
 from orangecontrib.cloud.widgets.owclouddistances import EUCLIDEAN_NORMALIZED, METRICS
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudNeighbors"]
 
@@ -63,8 +63,6 @@ class _Request(NamedTuple):
     included: OtherTable | None
     #: The distances, if they are on the machine already.
     found: _Found | None
-    #: Objects of earlier runs on the machine that nothing uses any more.
-    unused: list[str]
 
 
 class _Result(NamedTuple):
@@ -191,20 +189,21 @@ class OWCloudNeighbors(OWCloudFindingWidget):
     def recipe(self) -> _Request:
         """What to ask the machine for."""
         reference = other_table(self.reference, "Reference")  # refuses a table of this computer
-        if self.found is not None and self.found[1:3] != (self.machine_id, self.metric_id):
-            self.forget_found()
+        found = self.found
+        if found is not None and found[1:3] != (self.machine_id, self.metric_id):
+            found = None
+            if self.output is None:  # else it needs them until it is replaced
+                self.forget_found()
         return _Request(
             self.metric_id,
             self.n_neighbors if self.limit_neighbors else None,
             self.reference,
             reference if self.include_reference else None,
-            self.found,
-            self.unused_objects(),
+            found,
         )
 
     def compute(self, task: CloudTask, data: RemoteTable, recipe: _Request) -> _Result:
         """Find the distances, if they aren't known, and record the step that uses them."""
-        free(task.client, recipe.unused)
         found = recipe.found
         if found is None or not task.has_object(found.object_id):
             found = self._distances(task, data, recipe)

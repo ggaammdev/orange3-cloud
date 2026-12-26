@@ -17,6 +17,7 @@ it has a ``MatrixInfo``, it calls :meth:`~OWCloudDistancesViewer.set_info`.
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
@@ -181,8 +182,6 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
         self.distances: CloudDistances | None = None
         #: What the machine says of all distances.
         self.matrix_info: MatrixInfo | None = None
-        #: Objects on the machine to delete at the next run: (machine ID, object ID).
-        self._stale: list[tuple[str | None, str]] = []
         self.loader = PageLoader(self)
         self.loader.loaded.connect(self._page_loaded)
         self.loader.failed.connect(self._page_failed)
@@ -337,13 +336,9 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
         self.loader.cancel()
         super().onDeleteWidget()
 
-    def take_stale(self) -> list[str]:
-        """The IDs of the objects on this machine that can go now."""
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        stale = [i for m, i in self._stale if m == machine_id]
-        self._stale = []
-        return stale
+    @abstractmethod
+    def still_used(self) -> set[str]:
+        """The objects on the machine that the widget's jobs made for it."""
 
     def cloud_status_text(
         self, info: InfoResponse | None, handle: MachineHandle | None, runtime: float | None

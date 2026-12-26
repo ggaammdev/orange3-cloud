@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import threading
 import time
+from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from Orange.data import ContinuousVariable, Domain
 from Orange.preprocess import Normalize
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 
+from orangecontrib.cloud.client import session
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.client.errors import CloudConnectionError, CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import (
@@ -32,7 +34,7 @@ from orangecontrib.cloud.client.session import CloudSession, HandleStore, Sessio
 from orangecontrib.cloud.data.remote_table import CloudRef, RemoteTable
 from orangecontrib.cloud.gui.quit_question import ask_before_quit
 from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.protocol.jobs import JobState
+from orangecontrib.cloud.protocol.jobs import JobResult, JobState, ObjectInfo, ObjectKind
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
 from orangecontrib.cloud.widgets.base import CANCEL_WAIT, MAX_RETRIES
 from orangecontrib.cloud.widgets.dev.owcloudsleeptest import OWCloudSleepTest
@@ -271,6 +273,30 @@ class TestCloudBaseWidget(base.WidgetTest):
             assert future.done()  # ... and isn't repeated
         direct.cancel_job(self.job_ids[0])
 
+    def test_deleting_what_is_left_waits_for_nothing(self):
+        """The network drops packets while the machine should delete what a deleted widget's
+        jobs left there: neither the widget nor quitting Orange waits for that."""
+        proxy = CuttableProxy(self.provider.url)
+        self.addCleanup(proxy.close)
+        self.session.provider = SharedMachineProvider(proxy.url, self.provider.cert)
+        self.connect()
+        w = self.create_widget(OWCloudSleepTest)
+        model = ObjectInfo(
+            id="o", kind=ObjectKind.MODEL, type="Model", created_at=datetime.now(timezone.utc)
+        )
+        w._left.add("m1", JobResult(job_id="j", kind="fit", objects={"model": model}))
+        with (
+            proxy.cut(),
+            patch.object(OWCloudSleepTest, "still_used", lambda _: set()),
+            patch.object(session, "CLEAN_UP_WAIT", 0.01),
+        ):
+            w.onDeleteWidget()
+            (deleting,) = self.session._clean_ups
+            self.session.shutdown()
+            assert not deleting.done()
+            proxy.drop_connections()
+            assert deleting.result(timeout=60) is None  # and it is no error
+
     def test_failing_job_shows_the_remote_traceback(self):
         self.connect()
         w = self.create_widget(OWCloudSleepTest)
@@ -404,7 +430,7 @@ def test_progress_with_recorded_steps():
         def wait_for_job(job, on_progress, should_cancel, **_):
             for fraction in (0.0, 0.5, 1.0):
                 on_progress(fraction, "")
-            return SimpleNamespace(tables={"table": table})
+            return SimpleNamespace(tables={"table": table}, objects={})
 
         client = SimpleNamespace(
             table_info=lambda _: None,

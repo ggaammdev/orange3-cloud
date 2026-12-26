@@ -20,7 +20,7 @@ from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.local_model import LocalModel, model_name, prepare
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import LoadModelRequest
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["AUTOMATIC_BYTES", "ModelsRequest", "ModelsSent", "NotUploaded", "send_models"]
 
@@ -41,7 +41,9 @@ class ModelsRequest:
     sent_before: frozenset[str] = frozenset()
     #: What is known of the models already, by their ``id()``.
     prepared: dict[int, LocalModel] = field(default_factory=dict)
-    #: The models of earlier runs on this machine: their keys and object IDs.
+    #: The models of earlier runs on this machine: their keys and object IDs. It is the
+    #: widget's own, and each model that is sent is there at once: so the widget knows it
+    #: also if the run is cut off.
     on_machine: dict[str, str] = field(default_factory=dict)
     #: The keys of the models that other widgets use.
     others: frozenset[str] = frozenset()
@@ -96,7 +98,7 @@ def send_models(
             known = prepare(model, check)
         prepared[id(model)] = known
     if not prepared:
-        free(task.client, _unused(request, {}))
+        _free_unused(task, request, {})
         return ModelsSent({}, {}, 0.0)
     wanted = {model.key: model for model in prepared.values()}
     stored = {info.content_key: info.id for info in task.client.list_objects()}
@@ -104,21 +106,21 @@ def send_models(
     missing = [model for key, model in wanted.items() if key not in on_machine]
     if not all(map(request.may_send, missing)):
         return NotUploaded(prepared, missing)
-    free(task.client, _unused(request, wanted))  # first, to make room
+    _free_unused(task, request, wanted)  # first, to make room
     if missing:
         task.send_partial(missing)
     total, done = sum(model.size_bytes for model in missing) or 1, 0
     for model in missing:
         low, high = (SENDING * sent / total for sent in (done, done + model.size_bytes))
-        on_machine[model.key] = _send(task, model, low, high)
+        on_machine[model.key] = request.on_machine[model.key] = _send(task, model, low, high)
         done += model.size_bytes
     return ModelsSent(prepared, on_machine, SENDING if missing else 0.0)
 
 
-def _unused(request: ModelsRequest, wanted: Iterable[str]) -> list[str]:
-    """The IDs of the models of earlier runs that no widget needs any more."""
-    needed = request.others.union(wanted)
-    return [object_id for key, object_id in request.on_machine.items() if key not in needed]
+def _free_unused(task: CloudTask, request: ModelsRequest, wanted: Iterable[str]) -> None:
+    """Delete the models of earlier runs that no widget needs any more."""
+    unused = request.on_machine.keys() - request.others.union(wanted)
+    task.free([request.on_machine.pop(key) for key in unused])
 
 
 def _send(task: CloudTask, model: LocalModel, low: float, high: float) -> str:

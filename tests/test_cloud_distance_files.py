@@ -2,6 +2,7 @@
 loads again unchanged, from storage (a fake S3) and from this computer, in both formats, and the
 other Cloud widgets take it. Files of Orange give what Orange's Distance File reads."""
 
+import concurrent.futures
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -217,6 +218,9 @@ class TestCloudDistanceFiles(test_aws_storage.AwsWidgetTest):
         self.finish(again)
         new = self.get_output(again.Outputs.distances, widget=again)
         assert new.object_id != distances.object_id and not self.messages(again)
+        again.onDeleteWidget()  # the matrix stays for the workflow
+        concurrent.futures.wait(self.session._clean_ups)
+        self.client.object_info(new.object_id)
         assert distances.table.ref.table_id not in {t.id for t in self.client.list_tables()}
         # Saved after another change: loaded again, and the last one is deleted.
         settings = again.settingsHandler.pack_data(again)

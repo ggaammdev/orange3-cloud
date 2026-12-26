@@ -5,7 +5,7 @@ The methods, their parameters (Orange's own editors) and the outputs are those o
 Outliers. The machine finds the outliers in an ``outliers`` job and keeps which rows they
 are; the outputs are recorded steps that use this
 (:mod:`~orangecontrib.cloud.protocol.recipes.outliers`), so they are made when a widget needs
-them. What an earlier job found is deleted at the next run, when no output uses it any more.
+them. What an earlier job found is deleted once the outputs of another one replace its own.
 
 One class SVM and Local Outlier Factor compare rows with each other, so their time grows much
 faster than the table. The widget says how long a long run takes, and the user can stop it
@@ -40,7 +40,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind, OutliersParams
 from orangecontrib.cloud.protocol.recipes.outliers import OutlierColumns, OutlierRows
 from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudOutliers"]
 
@@ -49,14 +49,6 @@ MAX_FEATURES = owoutliers.OWOutliers.MAX_FEATURES
 #: The methods of the job, in the order of Orange's.
 SVM, COVARIANCE, LOF, ISOLATION_FOREST = range(4)
 METHODS = ("svm", "covariance", "lof", "isolation_forest")
-
-
-class _Request(NamedTuple):
-    """What the machine has to do."""
-
-    params: OutliersParams
-    #: Objects of earlier runs on the machine that nothing uses any more.
-    unused: list[str]
 
 
 class _Found(NamedTuple):
@@ -164,28 +156,26 @@ class OWCloudOutliers(OWCloudFindingWidget):
         self.Warning.disabled_cov(shown=self._too_many_features())
         return super().check()
 
-    def recipe(self) -> _Request:
-        """The job for the settings."""
+    def recipe(self) -> OutliersParams:
+        """The job's params for the settings."""
         parameters = self.editors[self.outlier_method].get_parameters()
-        params = OutliersParams(method=METHODS[self.outlier_method], **parameters)
-        return _Request(params, self.unused_objects())
+        return OutliersParams(method=METHODS[self.outlier_method], **parameters)
 
-    def compute(self, task: CloudTask, data: RemoteTable, recipe: _Request) -> _Found:
+    def compute(self, task: CloudTask, data: RemoteTable, recipe: OutliersParams) -> _Found:
         """Find the outliers, and record the outputs' steps."""
-        free(task.client, recipe.unused)
 
         def takes(duration: str, _: dict[str, Any]) -> str:
-            name = self.method_names[METHODS.index(recipe.params.method)]
+            name = self.method_names[METHODS.index(recipe.method)]
             return f"{name} takes {duration} for {task.n_rows(data):,} rows"
 
         inputs = {"data": task.resolve(data)}
-        result = self.find(task, JobKind.OUTLIERS, inputs, recipe.params, takes)
+        result = self.find(task, JobKind.OUTLIERS, inputs, recipe, takes)
         object_id, values = result.objects["outliers"].id, result.values
         n_rows, n_outliers = values["rows"], values["outliers"]
         steps = (
             (OutlierRows(object_id, outliers=False), n_rows - n_outliers),
             (OutlierRows(object_id, outliers=True), n_outliers),
-            (OutlierColumns(object_id, distances=recipe.params.method == "covariance"), n_rows),
+            (OutlierColumns(object_id, distances=recipe.method == "covariance"), n_rows),
         )
         tables = (recorded(data, step, step.domain(data.domain), n) for step, n in steps)
         return _Found(*tables, object_id, task.machine_id, values)

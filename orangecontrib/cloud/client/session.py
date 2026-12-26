@@ -10,7 +10,8 @@ and the settings dialog use it; they never talk to providers.
   ``concurrent.futures.Future`` and report through Qt signals, which Qt
   delivers to receivers in the GUI thread. With ``wait=True`` they run in the
   calling thread and return the result, which also works in a plain Python
-  shell without a Qt event loop.
+  shell without a Qt event loop. Deleting what nobody uses any more on the
+  machine (:meth:`clean_up`) has a thread of its own.
 * **Heartbeat.** While connected, and when a Qt application exists, a timer
   calls ``GET /v1/info`` every 30 s (:meth:`check_connection`). It doesn't
   count as activity, so the machine still stops after its idle timeout; the
@@ -51,7 +52,7 @@ import json
 import logging
 import threading
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from enum import Enum
 from pathlib import Path
 from typing import Any, TypeVar
@@ -85,6 +86,9 @@ T = TypeVar("T")
 #: Default of :meth:`CloudSession.start_machine`'s time limits: use the
 #: user's settings.
 FROM_SETTINGS: Any = object()
+
+#: Seconds that quitting Orange waits for :meth:`CloudSession.clean_up`.
+CLEAN_UP_WAIT = 2.0
 
 
 class SessionState(str, Enum):
@@ -219,6 +223,8 @@ class CloudSession(QObject):
         # operations don't queue behind it.
         self._sign_in_executor = ThreadPoolExecutor(1, thread_name_prefix="orange3-cloud-sign-in")
         self._sign_in: tuple[Future[None], threading.Event] | None = None
+        self._clean_up_executor = ThreadPoolExecutor(1, thread_name_prefix="orange3-cloud-clean")
+        self._clean_ups: list[Future[None]] = []
 
         self._connectionChanged.connect(self._on_connection_changed)
         app = QCoreApplication.instance()
@@ -545,15 +551,36 @@ class CloudSession(QObject):
             self.infoChanged.emit(info)
         return True
 
+    def clean_up(self, work: Callable[[CloudClient], None]) -> None:
+        """Run ``work(client)`` in the background: requests that delete what nobody uses any
+        more on the machine, with short timeouts. Without a connection it isn't run, and a
+        request that fails isn't repeated: nobody waits for them, and all goes with the
+        machine at the latest."""
+        client = self._client
+        if client is None or self._state is not SessionState.CONNECTED:
+            return
+
+        def op() -> None:
+            with client.giving_up_when(lambda: True):
+                work(client)
+
+        self._clean_ups = [future for future in self._clean_ups if not future.done()]
+        try:
+            self._clean_ups.append(self._clean_up_executor.submit(op))
+        except RuntimeError as exc:  # shut down
+            log.debug("Orange quits, so nothing is deleted on the machine: %s", exc)
+
     def shutdown(self) -> None:
         """Stop the background work (when Orange quits). The machine keeps
-        running and is reattached on the next start."""
+        running and is reattached on the next start. What is being deleted on it gets
+        :data:`CLEAN_UP_WAIT` seconds."""
         self._cancel.set()
         self.cancel_sign_in()
         if self._timer is not None:
             self._timer.stop()
-        self._executor.shutdown(wait=False, cancel_futures=True)
-        self._sign_in_executor.shutdown(wait=False, cancel_futures=True)
+        wait(self._clean_ups, CLEAN_UP_WAIT)
+        for executor in (self._executor, self._sign_in_executor, self._clean_up_executor):
+            executor.shutdown(wait=False, cancel_futures=True)
 
     # ------------------------------------------------------------------
     # Internals (called with self._lock held, unless noted)

@@ -19,7 +19,7 @@
 <p>Connect a learner widget's <b>Learner</b> output here, and don't connect the cloud table to the learner widget itself: with a cloud table as input, Orange's learner widgets say "Data contains a single target value", because they see only the placeholder row.</p>
 <p>The model's size shows after training. <b>Download model</b> asks first when it's larger than 100 MB: some models contain the training data (k-nearest neighbours, and Orange's trees).</p>
 <p>Orange's viewers show a downloaded model as they show one that was trained on your computer. Models other than Orange's Tree don't contain the rows that they were trained on, so what needs these rows doesn't work: a selected node of a forest's tree or a selected rule gives no data, and for a forest with a numeric target, Pythagorean Forest can't color the nodes, and Tree Viewer can't show its trees.</p>
-<p>Random forests and other learners that use one core by default use all of the machine's cores, also inside of Stacking, Calibrated Learner and AdaBoost; the model is the same. Training again deletes the previous model on the machine.</p>
+<p>Random forests and other learners that use one core by default use all of the machine's cores, also inside of Stacking, Calibrated Learner and AdaBoost; the model is the same. Training again deletes the previous model on the machine. So does deleting the widget or closing the workflow.</p>
 <p><b>Stop</b> ends the training at once, and <b>Start</b> begins it again.</p>
 <h2>Learners that take long</h2>
 <ul>

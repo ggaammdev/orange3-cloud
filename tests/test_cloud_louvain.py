@@ -95,9 +95,9 @@ class TestCloudLouvainClustering(StepWidgetTest):
         with pytest.raises(Exception, match="Find them again with Cloud Louvain Clustering"):
             self.rows(first.transform(Domain(first.domain.metas[-1:])))
 
-        self.client.delete_object(w.compared.object_id)  # as when the worker restarts
-        lost = w.compared.object_id
-        self.assert_same_clusters(self.commit(w), self.rows(third))
+        rows, lost = self.rows(third), w.compared.object_id
+        self.client.delete_object(lost)  # as when the worker restarts
+        self.assert_same_clusters(self.commit(w), rows)
         assert w.compared.object_id != lost
         third = self.outputs(w)[0]
 

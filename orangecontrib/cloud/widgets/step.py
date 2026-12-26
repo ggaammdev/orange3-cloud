@@ -154,6 +154,7 @@ class OWCloudStepWidget(OWCloudBaseWidget, openclass=True):
                 raise LocalDataError()
             if data is None or not self.check():
                 self.send_output(None)
+                self.delete_unused()
                 return
             recipe = self.recipe()
         except LocalDataError as exc:

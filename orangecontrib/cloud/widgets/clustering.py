@@ -23,7 +23,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table, recorded
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["ClusteredTable", "Compared", "OWCloudClusteringWidget", "Request"]
 
@@ -47,8 +47,6 @@ class Request(NamedTuple):
     compared: Compared | None
     #: What a subclass needs in the worker thread for the second job.
     settings: Any
-    #: Objects of earlier runs on the machine that nothing uses any more.
-    unused: list[str]
 
 
 class ClusteredTable(NamedTuple):
@@ -108,8 +106,8 @@ class OWCloudClusteringWidget(OWCloudFindingWidget, openclass=True):
         super().data_changed()
         self.compared = None
 
-    def used_objects(self) -> set[str]:
-        used = super().used_objects()
+    def still_used(self) -> set[str]:
+        used = super().still_used()
         return used if self.compared is None else used | {self.compared.object_id}
 
     def check(self) -> bool:
@@ -122,12 +120,10 @@ class OWCloudClusteringWidget(OWCloudFindingWidget, openclass=True):
         params = self.compare_params()
         if self.compared is not None and self.compared[1:3] != (self.machine_id, params):
             self.compared = None
-        settings = self.cluster_settings()
-        return Request(params, self.compared, settings, self.unused_objects())
+        return Request(params, self.compared, self.cluster_settings())
 
     def compute(self, task: CloudTask, data: RemoteTable, recipe: Request) -> ClusteredTable:
         """Compare the rows if necessary, find the clusters, and record the output's step."""
-        free(task.client, recipe.unused)
         if recipe.compared is not None:
             try:
                 return self._find_clusters(task, data, recipe, recipe.compared)
@@ -171,12 +167,9 @@ class OWCloudClusteringWidget(OWCloudFindingWidget, openclass=True):
         if not self.can_compute() or not self.check():
             return
         data, recipe = self.data, self.recipe()
-
-        def work(task: CloudTask) -> None:
-            free(task.client, recipe.unused)
-            self._compare(task, data, recipe)
-
-        self.run_cloud(work, on_done=lambda _: None)
+        self.run_cloud(
+            lambda task: self._compare(task, data, recipe), on_done=lambda compared: None
+        )
 
     def can_compute(self) -> bool:
         """Whether there is a cloud table to compute with."""

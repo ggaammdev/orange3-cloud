@@ -12,9 +12,8 @@ machine already takes nothing. The bar never goes back.
 
 from __future__ import annotations
 
-import contextlib
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from Orange.widgets.utils.concurrent import TaskState
@@ -35,9 +34,10 @@ from orangecontrib.cloud.data.remote_table import (
     resolve,
 )
 from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobResult
+from orangecontrib.cloud.protocol.jobs import JobInfo, JobResult, JobState
+from orangecontrib.cloud.widgets.left_on_machine import LeftOnMachine
 
-__all__ = ["CloudTask", "free", "run_again_if_gone"]
+__all__ = ["CloudTask", "run_again_if_gone"]
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +59,7 @@ class CloudTask:
       more step that the machine computes,
     * :meth:`set_progress` / :meth:`set_status` for other steps,
     * :meth:`send_partial`: hand something to the widget before the end,
+    * :meth:`free`: delete what the task doesn't need any more on the machine,
     * :meth:`is_cancelled`: check it in long loops of your own.
     """
 
@@ -68,6 +69,7 @@ class CloudTask:
         state: TaskState,
         machine_id: str | None = None,
         lost_jobs: list[str] | None = None,
+        left: LeftOnMachine | None = None,
     ):
         self.client = client
         #: The machine's ``MachineHandle.machine_id``.
@@ -75,6 +77,8 @@ class CloudTask:
         self._state = state
         #: Gets the jobs that go on without the task, because the connection broke.
         self._lost_jobs = [] if lost_jobs is None else lost_jobs
+        #: Gets what the jobs leave on the machine, except for replayed tables.
+        self._left = LeftOnMachine() if left is None else left
         #: Where the task's own work begins on the progress bar (0 to 1), and where the bar is.
         self._begin = self._bar = 0.0
         #: Results of the jobs run so far (for the status line's runtime).
@@ -158,6 +162,7 @@ class CloudTask:
         except CloudConnectionError:
             self._lost_jobs.append(job.id)
             raise
+        self._left.add(self.machine_id, result)
         if not of_whole_task:
             self.set_progress(high)
         return result
@@ -179,11 +184,14 @@ class CloudTask:
 
     def cancel_lost_jobs(self) -> None:
         """Cancel the jobs of earlier tasks that go on, for nobody, since the connection
-        to the machine broke. Those that replay a table's steps go on: other widgets may
-        wait for them, and this one needs the table again."""
+        to the machine broke, and note what those left that are done. Those that replay a
+        table's steps go on: other widgets may wait for them, and this one needs the table
+        again."""
         while self._lost_jobs:
+            job_id = self._lost_jobs[-1]
             try:
-                self.client.cancel_job(self._lost_jobs[-1])
+                if self.client.cancel_job(job_id).state is JobState.DONE:
+                    self._left.add(self.machine_id, self.client.job_result(job_id))
             except CloudNotFoundError as exc:
                 log.debug("The job is gone, as is its machine: %s", exc)
             self._lost_jobs.pop()
@@ -302,17 +310,11 @@ class CloudTask:
         try:
             return self.get_object(object_id, progress_range=(0.95, 1.0))
         finally:
-            try:
-                self.client.delete_object(object_id)
-            except CloudError as exc:  # it is gone with the machine at the latest
-                log.info("An object is still on the machine: %s", exc)
+            self.free([object_id])
 
-
-def free(client: CloudClient, object_ids: list[str]) -> None:
-    """Delete objects that nothing uses any more on the machine (best effort)."""
-    for object_id in object_ids:
-        with contextlib.suppress(CloudError):
-            client.delete_object(object_id)
+    def free(self, ids: Iterable[str]) -> None:
+        """Delete tables and objects that nothing uses any more on the machine (best effort)."""
+        self._left.delete(self.client, ids)
 
 
 def run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:

@@ -66,7 +66,7 @@ from orangecontrib.cloud.widgets.selection import (
     selected_rows,
     to_ranges,
 )
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["MOST_DRAWN", "OWCloudDistanceMap"]
 
@@ -117,7 +117,7 @@ def _ordered(
     order_id, tree_id = (result.objects[name].id for name in ("order", "tree"))
     task.set_status("Fetching the tree")
     tree = task.get_object(tree_id)
-    free(task.client, [tree_id])
+    task.free([tree_id])
     items = task.get_object(order_id) if distances.axis == "columns" else None
     return _Order(order_id, task.machine_id, result.values["digest"], tree, items)
 
@@ -203,8 +203,11 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
     def is_shown(self) -> bool:
         return self._map is not None
 
+    def still_used(self) -> set[str]:
+        """The orders, which the outputs name too."""
+        return {order.object_id for order in self._orders.values()}
+
     def clear_view(self) -> None:
-        self._stale += [(order.machine_id, order.object_id) for order in self._orders.values()]
         self._orders = {}
         self._clear_map()
         self.commit.now()
@@ -239,12 +242,11 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
         """Get the map in the chosen order."""
         self._limit_sorting()
         size_hints().set(self, None)
-        distances, sorting, stale = self.distances, self.sorting, self.take_stale()
+        distances, sorting = self.distances, self.sorting
         known = self._orders.get(sorting)
         _, sizes = self.size_choices()
 
         def work(task: CloudTask) -> _Map:
-            free(task.client, stale)
             object_id = distances.resolve(task.machine_id)
             task.set_status("Reading the distances")
             with reading_matrix():

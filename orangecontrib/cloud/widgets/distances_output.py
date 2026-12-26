@@ -2,9 +2,8 @@
 Distances, Cloud Distance Transformation and Cloud Distance File. It also says what the status
 bar shows of one.
 
-A subclass calls :meth:`~OWCloudDistancesOutput.clear_output` before a run, whose work deletes
-:meth:`~OWCloudDistancesOutput.take_stale`, and :meth:`~OWCloudDistancesOutput.send_distances`
-after it.
+A subclass calls :meth:`~OWCloudDistancesOutput.clear_output` before a run, which then deletes the
+matrix that the widget sent before, and :meth:`~OWCloudDistancesOutput.send_distances` after it.
 """
 
 from __future__ import annotations
@@ -46,34 +45,23 @@ class OWCloudDistancesOutput(OWCloudBaseWidget, openclass=True):
 
     def __init__(self):
         super().__init__()
-        #: What the widget has sent, and whether it is its own matrix: the one that it got
-        #: may also go on as it is.
+        #: What the widget has sent.
         self.output: CloudDistances | None = None
-        self._is_own = False
-        #: Matrices on the machine to delete at the next run: (machine ID, ID).
-        self._stale: list[tuple[str | None, str]] = []
+
+    def still_used(self) -> set[str]:
+        return set() if self.output is None else {self.output.object_id}
 
     def clear_output(self) -> None:
         """Send nothing, and take the messages back. The matrix that the widget made is
         deleted at the next run."""
-        if self.output is not None and self._is_own:
-            self._stale.append((self.output.machine_id, self.output.object_id))
         self.output = None
         self.Outputs.distances.send(None)
         self._clear_cloud_messages()
         size_hints().set(self, None)
 
-    def take_stale(self) -> list[str]:
-        """The IDs of the matrices on this machine that can go now."""
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        stale = [i for m, i in self._stale if m == machine_id]
-        self._stale = []
-        return stale
-
-    def send_distances(self, distances: CloudDistances, is_own: bool = True) -> None:
-        """Send the ``distances``. ``is_own``: whether they were made for this widget."""
-        self.output, self._is_own = distances, is_own
+    def send_distances(self, distances: CloudDistances) -> None:
+        """Send the ``distances``."""
+        self.output = distances
         self.Outputs.distances.send(distances)
 
     def on_exception(self, ex: Exception) -> None:

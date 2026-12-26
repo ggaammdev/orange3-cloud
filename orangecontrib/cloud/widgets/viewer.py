@@ -339,6 +339,11 @@ class OWCloudViewer(OWCloudBaseWidget, openclass=True):
         self.replot()
         self.send_results()
 
+    def still_used(self) -> set[str]:
+        """Nothing: what the viewers' jobs answer is deleted once it is here. Override in one
+        whose job leaves something on the machine."""
+        return set()
+
     def on_cloud_connected(self) -> None:
         """Refresh a view that waited for the machine."""
         if self.waits_for_machine and self.data is not None:

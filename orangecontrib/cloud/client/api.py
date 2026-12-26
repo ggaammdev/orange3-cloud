@@ -105,7 +105,8 @@ DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
 STATS_TIMEOUT = httpx.Timeout(600.0, connect=10.0)
 
 #: Timeout of the cancel that :meth:`CloudClient.wait_for_job` sends, e.g.
-#: when a widget closes or Orange quits: it doesn't wait long for the machine.
+#: when a widget closes or Orange quits, and of what is deleted then: they don't
+#: wait long for the machine.
 CANCEL_TIMEOUT = httpx.Timeout(5.0, connect=3.0)
 
 #: :meth:`CloudClient.wait_for_job` asks for the job's state this often at first (seconds).
@@ -307,6 +308,10 @@ class CloudClient:
                 response.status_code,
             ) from exc
 
+    def _delete(self, path: str, quick: bool) -> DeleteResponse:
+        options = {"timeout": CANCEL_TIMEOUT} if quick else {}
+        return self._json("DELETE", path, DeleteResponse, **options)
+
     def _pickle(self, method: str, path: str, **kwargs) -> Any:
         response = self._send(method, path, **kwargs)
         content_type = response.headers.get("content-type", "").split(";")[0].strip()
@@ -490,9 +495,9 @@ class CloudClient:
         """``DELETE /v1/downloads/{id}``."""
         return self._json("DELETE", f"/downloads/{download_id}", DeleteResponse)
 
-    def delete_table(self, table_id: str) -> DeleteResponse:
-        """``DELETE /v1/tables/{id}``."""
-        return self._json("DELETE", f"/tables/{table_id}", DeleteResponse)
+    def delete_table(self, table_id: str, quick: bool = False) -> DeleteResponse:
+        """``DELETE /v1/tables/{id}``. ``quick``: with :data:`CANCEL_TIMEOUT`."""
+        return self._delete(f"/tables/{table_id}", quick)
 
     def derive(
         self,
@@ -711,9 +716,9 @@ class CloudClient:
         :class:`CloudNotFoundError` if the machine doesn't have it any more."""
         return self._json("GET", f"/objects/{object_id}/info", ObjectInfo)
 
-    def delete_object(self, object_id: str) -> DeleteResponse:
-        """``DELETE /v1/objects/{id}``."""
-        return self._json("DELETE", f"/objects/{object_id}", DeleteResponse)
+    def delete_object(self, object_id: str, quick: bool = False) -> DeleteResponse:
+        """``DELETE /v1/objects/{id}``. ``quick``: with :data:`CANCEL_TIMEOUT`."""
+        return self._delete(f"/objects/{object_id}", quick)
 
     def load_model(self, request: LoadModelRequest) -> JobInfo:
         """``POST /v1/models``: start a job that keeps an uploaded model as an object."""

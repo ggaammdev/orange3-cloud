@@ -15,7 +15,6 @@ from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table, Tim
 from Orange.widgets.unsupervised.owsom import OWSOM, PieChart
 from step_widgets import StepWidgetTest, small_table
 
-from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import resolve
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.self_organizing_map import MapGrid
@@ -212,8 +211,7 @@ class TestCloudSelfOrganizingMap(StepWidgetTest):
             self.wait_until_finished(w)
             self.process_events(lambda: w.result.stats["color"] is w.attr_color)
             assert w.seed != seed and w.found.object_id != first and not w.selection
-            with pytest.raises(CloudNotFoundError):
-                self.client.get_object(first)
+            assert first not in self.on_machine()
 
             w.run_button.click()
             w.run_button.click()

@@ -4,6 +4,7 @@ Select Columns → Select Rows → Feature Constructor → Continuize on a cloud
 table, then Cloud Test & Score, against the same widgets on the full table.
 """
 
+import concurrent.futures
 import shutil
 import sys
 import tempfile
@@ -349,6 +350,12 @@ class CloudTableTest(base.WidgetTest):
         self.session.shutdown()
         CloudSession._instance = self._previous
         shutil.rmtree(self.state, ignore_errors=True)
+
+    def on_machine(self):
+        """The IDs of the tables and objects there, after what is deleted in the background."""
+        concurrent.futures.wait(self.session._clean_ups)
+        client = self.session.client
+        return {info.id for info in (*client.list_tables(), *client.list_objects())}
 
     # Orange's own widgets
 

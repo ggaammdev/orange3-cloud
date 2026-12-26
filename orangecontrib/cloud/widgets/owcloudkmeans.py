@@ -12,7 +12,6 @@ name as such. The clustered data stays on the machine and goes out as a
 
 from __future__ import annotations
 
-import contextlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,8 +26,6 @@ from Orange.widgets.utils.annotated_data import ANNOTATED_DATA_SIGNAL_NAME
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient
-from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS
@@ -61,19 +58,8 @@ class _Clustered:
 
     values: dict[str, Any]
     results: dict[int, _KResult]
-    #: What the job stored on the machine: (kind, ID), kind "table" or "object".
-    stored: list[tuple[str, str]]
-    machine_id: str | None
-
-
-def _free(client: CloudClient, stored: list[tuple[str, str]]) -> None:
-    """Delete replaced tables and objects on the machine (best effort)."""
-    for kind, item_id in stored:
-        with contextlib.suppress(CloudError):
-            if kind == "table":
-                client.delete_table(item_id)
-            else:
-                client.delete_object(item_id)
+    #: The IDs of the tables and objects that the job left on the machine.
+    stored: set[str]
 
 
 def _clustered(task: CloudTask, data: Table, params: dict) -> _Clustered:
@@ -83,8 +69,7 @@ def _clustered(task: CloudTask, data: Table, params: dict) -> _Clustered:
     result = task.run_job(
         JobKind.KMEANS, inputs={"data": table_id}, params=params, progress_range=(0.0, 0.95)
     )
-    stored = [("table", info.id) for info in result.tables.values()]
-    stored += [("object", info.id) for info in result.objects.values()]
+    stored = {info.id for made in (result.tables, result.objects) for info in made.values()}
     outputs: dict[int, dict[str, Any]] = {}
     if "outputs" in result.objects:
         task.set_status("Fetching the centroids")
@@ -99,7 +84,7 @@ def _clustered(task: CloudTask, data: Table, params: dict) -> _Clustered:
             k_result.table = RemoteTable.from_info(info, outputs[k]["domain"], task.machine_id)
             k_result.centroids = outputs[k]["centroids"]
         results[k] = k_result
-    return _Clustered(values, results, stored, task.machine_id)
+    return _Clustered(values, results, stored)
 
 
 class OWCloudKMeans(OWCloudBaseWidget):
@@ -159,9 +144,8 @@ class OWCloudKMeans(OWCloudBaseWidget):
         self.results: dict[int, _KResult] = {}
         #: The last job's values (rows, silhouette kind, timings).
         self.values: dict[str, Any] = {}
-        #: Tables and objects on the machine: (machine ID, kind, ID).
-        self._stored: list[tuple[str | None, str, str]] = []
-        self._stale: list[tuple[str | None, str, str]] = []
+        #: The IDs of the results' tables and objects on the machine.
+        self._stored: set[str] = set()
         self._pending_selection = self.selection
         self._running = False
         self._init_controls()
@@ -299,8 +283,7 @@ class OWCloudKMeans(OWCloudBaseWidget):
         self.Information.simplified.clear()
         self.results = {}
         self.values = {}
-        self._stale += self._stored
-        self._stored = []
+        self._stored = set()
         self.table_model.clear_scores()
         if unconditional:
             self.commit.now()
@@ -368,26 +351,22 @@ class OWCloudKMeans(OWCloudBaseWidget):
         QTimer.singleShot(100, self.adjustSize)
 
     def _run(self, data: Table, ks: list[int]) -> None:
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        stale = [(kind, i) for m, kind, i in self._stale if m == machine_id]
-        self._stale = []
         params = self._params(ks)
         self.Outputs.annotated_data.send(None)  # the replaced tables are deleted
         self.Outputs.centroids.send(None)
-
-        def work(task: CloudTask) -> _Clustered:
-            _free(task.client, stale)
-            return _clustered(task, data, params)
-
-        self._running = self.run_cloud(work, on_done=self._clustered)
+        self._running = self.run_cloud(
+            lambda task: _clustered(task, data, params), on_done=self._clustered
+        )
         self._update_info()
+
+    def still_used(self) -> set[str]:
+        return self._stored
 
     def _clustered(self, clustered: _Clustered) -> None:
         self._running = False
         self.values = clustered.values
         self.results.update(clustered.results)
-        self._stored += [(clustered.machine_id, kind, i) for kind, i in clustered.stored]
+        self._stored |= clustered.stored
         self._show_results()
 
     def _show_results(self) -> None:

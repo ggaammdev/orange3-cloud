@@ -15,7 +15,6 @@ time it will take.
 
 from __future__ import annotations
 
-import contextlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,8 +27,6 @@ from Orange.widgets.utils.annotated_data import ANNOTATED_DATA_SIGNAL_NAME
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient
-from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind
@@ -71,7 +68,6 @@ class _Embedded:
 
     values: dict[str, Any]
     table: RemoteTable
-    machine_id: str | None
 
 
 def _embed(task: CloudTask, data: Table, params: dict) -> _Embedded:
@@ -87,14 +83,7 @@ def _embed(task: CloudTask, data: Table, params: dict) -> _Embedded:
     info = result.tables["table"]
     task.set_status("Fetching the domain")
     table = RemoteTable.from_info(info, client.table_domain(info.id), task.machine_id)
-    return _Embedded(result.values, table, task.machine_id)
-
-
-def _free(client: CloudClient, table_ids: list[str]) -> None:
-    """Delete replaced tables on the machine (best effort)."""
-    for table_id in table_ids:
-        with contextlib.suppress(CloudError):
-            client.delete_table(table_id)
+    return _Embedded(result.values, table)
 
 
 class OWCloudTSNE(OWCloudBaseWidget):
@@ -149,8 +138,6 @@ class OWCloudTSNE(OWCloudBaseWidget):
         #: The last finished job's values (rows, timings, KL divergence).
         self.values: dict[str, Any] = {}
         self.output: RemoteTable | None = None
-        #: Tables on the machine to delete at the next run: (machine ID, ID).
-        self._stale: list[tuple[str | None, str]] = []
         self._init_controls()
         self._update_info()
 
@@ -305,24 +292,16 @@ class OWCloudTSNE(OWCloudBaseWidget):
         self.Information.modified.clear()
         self.Warning.long_runtime.clear()
         self._clear_output()
-        handle = self.session.handle
-        machine_id = handle.machine_id if handle is not None else None
-        stale = [i for m, i in self._stale if m == machine_id]
-        self._stale = []
         data, params = self.data, self._params()
-
-        def work(task: CloudTask) -> _Embedded:
-            _free(task.client, stale)
-            return _embed(task, data, params)
-
-        if self.run_cloud(work, on_done=self._embedded):
+        if self.run_cloud(lambda task: _embed(task, data, params), on_done=self._embedded):
             self.run_button.setText("Stop")
         self._update_info()
 
+    def still_used(self) -> set[str]:
+        return set() if self.output is None else {self.output.ref.table_id}
+
     def _clear_output(self) -> None:
         """Send nothing; the replaced table is deleted at the next run."""
-        if self.output is not None:
-            self._stale.append((self.output.ref.machine_id, self.output.ref.table_id))
         self.output = None
         self.Outputs.annotated_data.send(None)
 

@@ -35,7 +35,7 @@ from orangecontrib.cloud.widgets import (
     sections,
 )
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudFeatureAsPredictor"]
 
@@ -138,8 +138,6 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
         self.fitted: _Fitted | None = None
         #: Whether the last run made the model, and not only looked at the column.
         self._applied = True
-        #: Replaced models, deleted on the machine at the next run.
-        self._stale: list[CloudModel] = []
 
         box = gui.vBox(self.controlArea, True)
         self.column_combo = QComboBox()
@@ -258,6 +256,9 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
         self.ranges[self.column.name] = found
         self._update_controls()
 
+    def still_used(self) -> set[str]:
+        return set() if self.fitted is None else {self.fitted.model.object_id}
+
     @gui.deferred
     def commit(self) -> None:
         """Make the learner, and its model on the machine (a ``fit`` job)."""
@@ -268,11 +269,10 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
         if self.column is None:
             return
         data, column, wanted = self.data, self.column, self.apply_transformation_setting
-        known, stale = self.ranges.get(column.name), self._stale
+        known = self.ranges.get(column.name)
         self._applied = True
 
         def fit(task: CloudTask) -> _Fitted | None:
-            free(task.client, [m.object_id for m in stale if m.machine_id == task.machine_id])
             table_id, target = task.resolve(data), data.domain.class_var
             found = known or (0, 1)
             if column.is_continuous and known is None:
@@ -285,8 +285,7 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
             result = task.run_job(JobKind.FIT, {"data": table_id}, objects={"learner": learner})
             return _fitted(result, data, table_id, learner, task.machine_id)
 
-        if self.run_cloud(fit, on_done=self._done):
-            self._stale = []
+        self.run_cloud(fit, on_done=self._done)
 
     def _done(self, fitted: _Fitted | None) -> None:
         if fitted is None:
@@ -295,8 +294,6 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
 
     def _send(self, fitted: _Fitted | None) -> None:
         """Send the learner and the model, or ``None`` for nothing."""
-        if self.fitted is not None:
-            self._stale.append(self.fitted.model)
         self.fitted = fitted
         self.Outputs.learner.send(fitted and fitted.learner)
         self.Outputs.model.send(fitted and fitted.model)

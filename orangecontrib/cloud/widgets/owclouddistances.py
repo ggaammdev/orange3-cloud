@@ -35,7 +35,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["METRICS", "OWCloudDistances"]
 
@@ -249,14 +249,9 @@ class OWCloudDistances(OWCloudDistancesOutput):
         if data is not None and not is_cloud_table(data):
             self._show_error(self.Error.cloud_error, LOCAL_DATA)
         elif data is not None:
-            stale, params = self.take_stale(), self._params()
-            _, sizes = self.size_choices()
-
-            def work(task: CloudTask) -> _Computed:
-                free(task.client, stale)
-                return _compute(task, data, params, sizes)
-
-            self.run_cloud(work, on_done=self._computed)
+            params, (_, sizes) = self._params(), self.size_choices()
+            self.run_cloud(lambda task: _compute(task, data, params, sizes), on_done=self._computed)
+        self.delete_unused()
         self._update_info()
 
     def _computed(self, computed: _Computed) -> None:

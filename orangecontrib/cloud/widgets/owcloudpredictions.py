@@ -13,7 +13,6 @@ table shows their scores on all rows, computed on the machine.
 
 from __future__ import annotations
 
-import contextlib
 import weakref
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -31,7 +30,7 @@ from Orange.widgets.settings import Setting, SettingProvider
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, MultiInput, Output
 
-from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.cloud_model import CloudModel, ModelUnavailableError
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.local_model import LocalModel, model_name
@@ -158,8 +157,6 @@ class OWCloudPredictions(OWCloudBaseWidget):
         self.not_uploaded: list[LocalModel] = []
         self.uploading: list[LocalModel] = []
         self.predicted: _Predicted | None = None
-        #: Replaced prediction tables, deleted on the machine at the next run.
-        self._stale: list[_Predicted] = []
 
         box = gui.vBox(self.controlArea, "Scores")
         self.target_combo = gui.comboBox(
@@ -243,8 +240,6 @@ class OWCloudPredictions(OWCloudBaseWidget):
     # Predicting
 
     def _clear(self) -> None:
-        if self.predicted is not None:
-            self._stale.append(self.predicted)
         self.predicted = None
         self.Outputs.predictions.send(None)
         self.Error.predictor_failed.clear()
@@ -253,13 +248,15 @@ class OWCloudPredictions(OWCloudBaseWidget):
         self.not_uploaded = []
 
     def _models_request(self, clicked: bool, machine_id: str | None) -> ModelsRequest:
-        on_this_machine = self.sent_to == machine_id
-        others = (w.sent.on_machine for w in self._widgets if w is not self)
+        if self.sent_to != machine_id:
+            self.sent, self.sent_to = ModelsSent(self.sent.prepared, {}, 0.0), machine_id
+        # list(): another widget may be sending its models.
+        others = (list(w.sent.on_machine) for w in self._widgets if w is not self)
         return ModelsRequest(
             clicked=clicked,
             sent_before=frozenset(self.uploaded_keys),
             prepared=dict(self.sent.prepared),
-            on_machine=dict(self.sent.on_machine) if on_this_machine else {},
+            on_machine=self.sent.on_machine,
             others=frozenset(key for keys in others for key in keys),
         )
 
@@ -295,15 +292,9 @@ class OWCloudPredictions(OWCloudBaseWidget):
         data, models = self.data, list(self.predictors)
         handle = self.session.handle
         machine_id = handle.machine_id if handle is not None else None
-        stale, self._stale = self._stale, []
         request = self._models_request(clicked, machine_id)
 
         def work(task: CloudTask) -> _Predicted | NotUploaded:
-            client = task.client
-            for old in stale:  # free the replaced predictions (best effort)
-                if old.info is not None and old.machine_id == machine_id:
-                    with contextlib.suppress(CloudError):
-                        client.delete_table(old.info.id)
             sent = send_models(task, _local(models), request)
             if isinstance(sent, NotUploaded):
                 return sent
@@ -327,14 +318,18 @@ class OWCloudPredictions(OWCloudBaseWidget):
             table = None
             if info is not None:
                 task.set_status("Fetching the predictions' columns")
-                table = RemoteTable.from_info(info, client.table_domain(info.id), machine_id)
+                table = RemoteTable.from_info(info, task.client.table_domain(info.id), machine_id)
             return _Predicted(sent, result.values, table, info, machine_id)
 
         if self.run_cloud(work, on_done=self._worked):
             self._running = True  # after run_cloud, whose cancel() resets it
-        else:
-            self._stale = stale + self._stale
         self._update_info()
+
+    def still_used(self) -> set[str]:
+        """The predictions. :func:`~.send_models` deletes models that no widget needs any more;
+        the others stay also without the widget, since an opened workflow finds them there."""
+        info = None if self.predicted is None else self.predicted.info
+        return set() if info is None else {info.id}
 
     def on_partial_result(self, models: list[LocalModel]) -> None:
         """These models go to the machine now."""

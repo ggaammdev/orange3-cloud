@@ -17,7 +17,6 @@ sizes. Changing only the cut doesn't compute the linkage again.
 
 from __future__ import annotations
 
-import contextlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,8 +31,7 @@ from Orange.widgets.utils.graphicsview import GraphicsWidgetView
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, Output
 
-from orangecontrib.cloud.client.api import CloudClient
-from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
+from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.cloud_distances import CloudDistances
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.jobs import JobKind
@@ -70,19 +68,9 @@ class _Clustered:
     values: dict[str, Any]
     outputs: dict[str, Any]
     table: Table | None  #: the output (a cloud table, or local between columns)
-    #: What the job stored on the machine: (kind, ID), kind "table" or "object".
-    stored: list[tuple[str, str]]
+    #: The IDs of the tables and objects that the job left on the machine for the output.
+    stored: set[str]
     linkage_id: str | None  #: the linkage object (new, or the reused one)
-
-
-def _free(client: CloudClient, stored: list[tuple[str, str]]) -> None:
-    """Delete replaced tables and objects on the machine (best effort)."""
-    for kind, item_id in stored:
-        with contextlib.suppress(CloudError):
-            if kind == "table":
-                client.delete_table(item_id)
-            else:
-                client.delete_object(item_id)
 
 
 def columns_table(distances: CloudDistances, labels: np.ndarray, n_clusters: int) -> Table:
@@ -114,8 +102,8 @@ def _clustered(
 ) -> _Clustered:
     """Cluster on the machine and fetch the small outputs (worker thread)."""
     result, reused = _run(task, distances, params, linkage_id)
-    stored = [("table", info.id) for info in result.tables.values()]
-    stored += [("object", info.id) for name, info in result.objects.items() if name != "linkage"]
+    stored = {info.id for info in result.tables.values()}
+    stored |= {info.id for name, info in result.objects.items() if name != "linkage"}
     task.set_status("Fetching the dendrogram")
     outputs = task.client.get_object(result.objects["outputs"].id)
     values = result.values
@@ -179,10 +167,8 @@ class OWCloudHierarchicalClustering(OWCloudBaseWidget):
         self.clustering: dict[str, Any] = {}
         #: The linkage on the machine: ((machine, distances, linkage), object ID).
         self._linkage: tuple[tuple, str] | None = None
-        #: Tables and objects on the machine to delete at the next run:
-        #: (machine ID, kind, ID); ``_stored`` the current output's.
-        self._stored: list[tuple[str | None, str, str]] = []
-        self._stale: list[tuple[str | None, str, str]] = []
+        #: The IDs of the current output's tables and objects on the machine.
+        self._stored: set[str] = set()
         self._init_controls()
         self._init_plot()
         self._update_info()
@@ -280,37 +266,25 @@ class OWCloudHierarchicalClustering(OWCloudBaseWidget):
         self._clear_cloud_messages()
         distances = self.distances
         if distances is not None:
-            handle = self.session.handle
-            machine_id = handle.machine_id if handle is not None else None
-            stale = [(kind, i) for m, kind, i in self._stale if m == machine_id]
-            self._stale = []
             params = self._params()
             key = (distances.machine_id, distances.object_id, params["linkage"])
-            linkage_id = self._reusable_linkage(key)
-
-            def work(task: CloudTask) -> _Clustered:
-                _free(task.client, stale)
-                return _clustered(task, distances, params, linkage_id)
-
-            self.run_cloud(work, on_done=lambda result: self._clustered(result, key))
+            if self._linkage is not None and self._linkage[0] != key:
+                self._linkage = None
+            linkage_id = None if self._linkage is None else self._linkage[1]
+            self.run_cloud(
+                lambda task: _clustered(task, distances, params, linkage_id),
+                on_done=lambda result: self._clustered(result, key),
+            )
         self._update_info()
 
-    def _reusable_linkage(self, key: tuple) -> str | None:
-        """The linkage object for ``key``; another one becomes stale."""
-        if self._linkage is None:
-            return None
-        old_key, object_id = self._linkage
-        if old_key == key:
-            return object_id
-        self._stale.append((old_key[0], "object", object_id))
-        self._linkage = None
-        return None
+    def still_used(self) -> set[str]:
+        """The output, and the linkage for other cuts."""
+        return self._stored if self._linkage is None else self._stored | {self._linkage[1]}
 
     def _clear_output(self) -> None:
         """Send nothing and clear the plot; the replaced outputs are deleted
         at the next run."""
-        self._stale += self._stored
-        self._stored = []
+        self._stored = set()
         self.values = {}
         self.clustering = {}
         self.Warning.clear()
@@ -322,8 +296,7 @@ class OWCloudHierarchicalClustering(OWCloudBaseWidget):
 
     def _clustered(self, clustered: _Clustered, key: tuple) -> None:
         self.values, self.clustering = clustered.values, clustered.outputs
-        machine_id = key[0]
-        self._stored = [(machine_id, kind, i) for kind, i in clustered.stored]
+        self._stored = clustered.stored
         if clustered.linkage_id is not None:
             self._linkage = (key, clustered.linkage_id)
         n_clusters = clustered.values["clusters"]

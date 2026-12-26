@@ -30,7 +30,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["INVERSIONS", "NORMALIZATIONS", "OWCloudDistanceTransformation"]
 
@@ -169,18 +169,17 @@ class OWCloudDistanceTransformation(OWCloudDistancesOutput):
         distances = self.distances
         done = [choice.done for choice in self._chosen if choice.done]
         if distances is not None and not done:
-            self.send_distances(distances, is_own=False)
+            self.send_distances(distances)  # another widget's
         elif distances is not None:
             normalization, inversion = (choice.key for choice in self._chosen)
             params = TransformDistancesParams(normalization=normalization, inversion=inversion)
             metric = f"{distances.metric} ({', '.join(done)})"
-            stale, (_, sizes) = self.take_stale(), self.size_choices()
-
-            def work(task: CloudTask) -> _Transformed:
-                free(task.client, stale)
-                return _transform(task, distances, params, metric, sizes)
-
-            self.run_cloud(work, on_done=self._transformed)
+            _, sizes = self.size_choices()
+            self.run_cloud(
+                lambda task: _transform(task, distances, params, metric, sizes),
+                on_done=self._transformed,
+            )
+        self.delete_unused()
         self._update_info()
 
     def _transformed(self, transformed: _Transformed) -> None:

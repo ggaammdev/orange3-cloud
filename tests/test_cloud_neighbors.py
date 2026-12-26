@@ -14,7 +14,6 @@ from Orange.preprocess import Impute, RemoveNaNColumns
 from Orange.widgets.data.owneighbors import OWNeighbors
 from step_widgets import StepWidgetTest
 
-from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import resolve
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.neighbors import ReferenceDistances
@@ -140,8 +139,7 @@ class TestCloudNeighbors(StepWidgetTest):
         w.controls._metric_index.activated.emit(list(METRICS).index(COSINE))
         self.wait_until_finished(w, timeout=60000)
         assert w.metric_id == COSINE and w.found.object_id != found
-        with pytest.raises(CloudNotFoundError):
-            self.client.get_object(found)
+        assert found not in self.on_machine()
         with pytest.raises(Exception, match="Compute them again with Cloud Neighbors"):
             self.rows(never_made)
         again, (same,) = self.reopened(w, self.cloud, more)

@@ -30,7 +30,10 @@
   :meth:`~OWCloudBaseWidget.on_cloud_connected` lets it go on once the machine can be
   reached (again), whether or not the session noticed that it was gone. Whatever ends a
   run without a result calls :meth:`~OWCloudBaseWidget.drop_results` first, so that the
-  widget keeps nothing that belongs to other settings than its present ones.
+  widget keeps nothing that belongs to other settings than its present ones;
+* **memory**: a widget whose jobs leave something on the machine says what it uses of it
+  (:meth:`~OWCloudBaseWidget.still_used`), and the rest is deleted
+  (:mod:`~orangecontrib.cloud.widgets.left_on_machine`).
 
 Writing a Cloud widget::
 
@@ -107,6 +110,7 @@ from orangecontrib.cloud.gui.settings_dialog import show_settings_dialog
 from orangecontrib.cloud.gui.stop_machine import can_stop, confirm_stop
 from orangecontrib.cloud.protocol.jobs import JobResult
 from orangecontrib.cloud.protocol.machine import InfoResponse
+from orangecontrib.cloud.widgets.left_on_machine import LeftOnMachine
 from orangecontrib.cloud.widgets.summaries import show_counted_rows
 from orangecontrib.cloud.widgets.task import CloudTask, run_again_if_gone
 
@@ -256,6 +260,8 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         self._once = False
         #: Jobs that may still run on the machine, because the connection broke.
         self._lost_jobs: list[str] = []
+        #: What the widget's jobs left on machines.
+        self._left = LeftOnMachine()
         self._init_cloud_box()
         self._keep_controls_wide = _KeepControlsWide(self)
         self.controlArea.installEventFilter(self._keep_controls_wide)
@@ -402,6 +408,35 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         super().cancel()
 
     # ------------------------------------------------------------------
+    # What the jobs leave on the machine
+
+    def still_used(self) -> set[str] | None:
+        """The IDs of the tables and objects on the machine that the widget sends, shows or
+        needs for its next run. Everything else that its jobs left there is deleted
+        (:mod:`~orangecontrib.cloud.widgets.left_on_machine`). Override; ``None``: the
+        widget's jobs leave nothing, or something that isn't to be deleted, as a loaded file."""
+        return None
+
+    def kept_when_deleted(self) -> set[str]:
+        """The IDs of what stays on the machine when the widget is deleted, or its workflow
+        closed: what the workflow uses again when it is opened. Override."""
+        return set()
+
+    def delete_unused(self) -> None:
+        """Delete what the widget doesn't use any more on the machine, in the background,
+        unless a run has begun, which does that first. Called at the end of each run; call it
+        when the widget stops using something without a run."""
+        used = self.still_used()
+        if used is not None and self.task is None:
+            self._delete_all_but(used)
+
+    def _delete_all_but(self, used: set[str]) -> None:
+        handle, left = self.session.handle, self._left
+        unused = left.unused(handle.machine_id if handle is not None else None, used)
+        if unused:
+            self.session.clean_up(lambda client: left.delete(client, unused, quick=True))
+
+    # ------------------------------------------------------------------
     # Running
 
     def run_cloud_job(
@@ -460,14 +495,16 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
             self.Error.not_connected()
             return False
         client, info, handle = session.client, session.last_info, session.handle
-        callback = on_done or self.on_cloud_result
+        callback, used = on_done or self.on_cloud_result, self.still_used()
 
         def work(state: TaskState) -> _Outcome:
             machine_id = handle.machine_id if handle is not None else None
-            task = CloudTask(client, state, machine_id, self._lost_jobs)
+            task = CloudTask(client, state, machine_id, self._lost_jobs, self._left)
             # Once cancelled, its failed calls aren't repeated, so it ends soon.
             with client.giving_up_when(task.is_cancelled):
                 task.cancel_lost_jobs()
+                if used is not None:  # what a run left that ended just now, too
+                    task.free(self._left.unused(machine_id, used))
                 value = run_again_if_gone(fn, task)
             return _Outcome(value, callback, info, handle, task.job_results, task.counted)
 
@@ -541,6 +578,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         )
         show_counted_rows(self, outcome.counted)
         outcome.callback(outcome.value)
+        self.delete_unused()
 
     def on_partial_result(self, result: Any) -> None:
         pass
@@ -563,6 +601,8 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
             self._show_error(self.Error.cloud_error, ex.message, ex.remote_traceback)
         else:
             self._show_error(self.Error.cloud_error, str(ex) or type(ex).__name__, exc=ex)
+        if not isinstance(ex, CloudConnectionError):
+            self.delete_unused()
 
     def _show_error(
         self,
@@ -595,6 +635,8 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
 
     def onDeleteWidget(self) -> None:
         self._stop_tasks()
+        if self.still_used() is not None:
+            self._delete_all_but(self.kept_when_deleted())
         self._disconnect_session()
         size_hints().set(self, None)  # what its data needed
         super().onDeleteWidget()

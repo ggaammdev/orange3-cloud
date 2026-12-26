@@ -43,7 +43,7 @@ from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
 from orangecontrib.cloud.widgets.file_sources import address_problem, file_source, upload_progress
 from orangecontrib.cloud.widgets.reading import OWCloudReadingWidget
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import FileTarget, NeedsStorage
 
 __all__ = ["OWCloudDistanceFile"]
@@ -114,7 +114,7 @@ def _distances(task: CloudTask, saved: dict[str, Any], name: str) -> CloudDistan
 
 def _delete(task: CloudTask, saved: dict[str, Any]) -> None:
     """Delete the matrix that the widget loaded before, and its table (best effort)."""
-    free(task.client, [saved["object_id"]])
+    task.free([saved["object_id"]])
     with contextlib.suppress(CloudError):
         task.client.delete_table(saved["table_id"])
 
@@ -240,6 +240,14 @@ class OWCloudDistanceFile(OWCloudDistancesOutput, OWCloudReadingWidget):
         chosen = self.location, self.auto_symmetric
         return (self.loaded.get("location"), self.loaded.get("auto_symmetric")) == chosen
 
+    def still_used(self) -> set[str]:
+        """What was loaded last: the workflow uses it again when it is opened, while the same
+        machine runs. The next load deletes it."""
+        return {self.loaded[key] for key in ("object_id", "table_id") if key in self.loaded}
+
+    def kept_when_deleted(self) -> set[str]:
+        return self.still_used()
+
     def _show_info(self) -> None:
         if self._is_loaded():
             n, axis = self.output.n_items, self.output.axis
@@ -299,7 +307,6 @@ class OWCloudDistanceFile(OWCloudDistancesOutput, OWCloudReadingWidget):
         here = self.loaded.get("machine_id") == request.target.machine_id
         saved, reuse = self.loaded if here else {}, auto and self._is_saved()
         self.clear_output()
-        self.take_stale()  # it is what was saved
         self.Warning.missing.clear()
         self.Information.notes.clear()
         started = self.run_cloud(

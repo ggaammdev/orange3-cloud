@@ -143,8 +143,6 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
         self.test_data: Table | None = None
         self.learners: list[Learner] = []
         self.evaluation: _Evaluation | None = None
-        #: Replaced results, deleted on the machine at the next evaluation.
-        self._stale: list[_Evaluation] = []
 
         box = gui.vBox(self.controlArea, "Sampling")
         rbox = gui.radioButtons(box, self, "resampling", callback=self._param_changed)
@@ -246,8 +244,6 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
     # Evaluation
 
     def _clear(self) -> None:
-        if self.evaluation is not None:
-            self._stale.append(self.evaluation)
         self.evaluation = None
         self.Outputs.evaluations_results.send(None)
         for message in (
@@ -262,6 +258,10 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
             self.Information.not_downloaded,
         ):
             message.clear()
+
+    def still_used(self) -> set[str]:
+        info = None if self.evaluation is None else self.evaluation.results_info
+        return set() if info is None else {info.id}
 
     def _check(self) -> bool:
         """Show why the inputs can't be evaluated, without the machine."""
@@ -312,18 +312,10 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
         )
         handle = self.session.handle
         machine_id = handle.machine_id if handle is not None else None
-        stale, self._stale = self._stale, []
         limit = CONFIRM_DOWNLOAD_BYTES
         verb = "Testing" if test_on_test else "Cross-validating"
 
         def work(task: CloudTask) -> _Evaluation:
-            for old in stale:  # free the replaced results' memory (best effort)
-                if old.machine_id == machine_id:
-                    try:
-                        if old.results_info is not None:
-                            task.client.delete_object(old.results_info.id)
-                    except CloudError as exc:  # best effort: the job still runs
-                        log.warning("Couldn't delete the replaced results: %s", exc)
             inputs = {"data": task.resolve(data)}
             if test_on_test:
                 inputs["test_data"] = task.resolve(test)
@@ -341,8 +333,6 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
 
         if self.run_cloud(work, on_done=self._evaluated):
             self.running = "evaluate"  # after run_cloud, whose cancel() resets it
-        else:
-            self._stale = stale + self._stale
         self.show_run()
 
     def _evaluated(self, evaluation: _Evaluation) -> None:

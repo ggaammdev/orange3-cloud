@@ -28,7 +28,7 @@ from Orange.widgets.utils.colorpalettes import BinnedContinuousPalette, Palette
 from Orange.widgets.utils.itemmodels import DomainModel
 from Orange.widgets.utils.localization import pl
 from Orange.widgets.utils.widgetpreview import WidgetPreview
-from Orange.widgets.widget import Msg
+from Orange.widgets.widget import Msg, Output
 
 from orangecontrib.cloud.data.remote_table import RemoteTable, recorded
 from orangecontrib.cloud.protocol.jobs import JobKind, SOMColorsParams, SOMParams
@@ -50,7 +50,7 @@ from orangecontrib.cloud.widgets.selection import (
     group_names,
 )
 from orangecontrib.cloud.widgets.step import RandomSeed
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult
 
 __all__ = ["OWCloudSelfOrganizingMap"]
@@ -152,6 +152,9 @@ class OWCloudSelfOrganizingMap(RandomSeed, KeepsFound, OWCloudSelectionViewer):
         self._training = self._stopped = False
         #: The settings of the map that is there or in work (:meth:`_settings`).
         self._used_settings: tuple | None = None
+        #: The maps that the outputs need, by the outputs' names: not always :attr:`found`,
+        #: if they wait for "Send Selection".
+        self._sent_maps: dict[str, str] = {}
         self._add_controls()
         self.view = MapView()
         self.view.selection_changed.connect(self._select)
@@ -269,12 +272,10 @@ class OWCloudSelfOrganizingMap(RandomSeed, KeepsFound, OWCloudSelectionViewer):
         data, color, trained = self.data, self._color_to_draw(), self.found
         column = None if color is None else data.domain.index(color)
         params = self._new_params() if trained is None else trained.params
-        unused = self.unused_objects()
         self.Information.stopped.clear()
         self._settings_changed()
 
         def work(task: CloudTask) -> ViewerResult:
-            free(task.client, unused)
             table_id = task.resolve(data)
             info, there = task.client.table_info(table_id), trained
             if (
@@ -315,6 +316,21 @@ class OWCloudSelfOrganizingMap(RandomSeed, KeepsFound, OWCloudSelectionViewer):
         else:
             self.found = result
             self._show_state()
+
+    # ------------------------------------------------------------------
+    # The maps on the machine
+
+    def still_used(self) -> set[str]:
+        return super().still_used().union(self._sent_maps.values())
+
+    def sends_found(self) -> bool:
+        return bool(self.still_used() - super().still_used())
+
+    def send_nothing(self) -> None:
+        self.commit.now()  # the result is gone already
+
+    def run_again(self) -> None:
+        self.refresh()
 
     # ------------------------------------------------------------------
     # Start and Stop
@@ -497,6 +513,17 @@ class OWCloudSelfOrganizingMap(RandomSeed, KeepsFound, OWCloudSelectionViewer):
 
     # ------------------------------------------------------------------
     # Outputs
+
+    def _send(self, output: Output, table: Table | None) -> None:
+        super()._send(output, table)
+        self._sent_maps.pop(output.name, None)
+        if table is not None:
+            self._sent_maps[output.name] = table.ref.steps[-1][1].found
+
+    def send_outputs(self) -> None:
+        """Send the selection, and delete the map of the outputs before it."""
+        super().send_outputs()
+        self.delete_unused()
 
     def _table(self, all_rows: bool) -> RemoteTable | None:
         """The rows of the selected cells, or all rows in the map, with its columns."""

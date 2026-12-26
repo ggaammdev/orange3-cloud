@@ -54,6 +54,7 @@ Some results differ from Orange's on purpose, where Orange's widget gives a wron
 - The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.
 - The progress bar no longer goes back when the machine first repeats the steps of a workflow, and the options at the left are no longer cut off when the text in the Cloud box gets longer.
 - Sorting Cloud Data Table by a text column no longer takes the memory of the longest text for every row.
+- Models, distance matrices and tables that a Cloud widget made no longer stay in the machine's memory after you delete the widget or close its workflow. The same goes for some that were left when the connection was lost, or when you changed something just as the machine finished.
 
 ## 1.0.4
 

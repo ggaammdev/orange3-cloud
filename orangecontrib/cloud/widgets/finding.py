@@ -9,22 +9,28 @@ Map, only has the mixin :class:`KeepsFound`.
   Stop button, and starts another job without this limit.
 * **What was found** stays in :attr:`KeepsFound.found`, with the ID of the object on the
   machine. The outputs' steps name it
-  (:class:`~orangecontrib.cloud.protocol.recipes.found.UsesFound`), so it stays there until
-  :meth:`~KeepsFound.forget_found`. The next run deletes all objects of the widget's jobs that
-  it doesn't use any more, also those of a run that was cut off.
+  (:class:`~orangecontrib.cloud.protocol.recipes.found.UsesFound`), so it stays there while the
+  widget sends them, also during a run that finds something else.
+* **Memory.** If the machine then has no room for both, the widget sends nothing any more, and
+  the run begins again without what was found before (:meth:`~KeepsFound.on_exception`).
 """
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
+from AnyQt.QtCore import QTimer
 from AnyQt.QtWidgets import QWidget
 from Orange.widgets import gui
 from Orange.widgets.widget import Msg
 from pydantic import BaseModel
 
+from orangecontrib.cloud.client.errors import CloudError
+from orangecontrib.cloud.data.cloud_distances import DistancesTooLargeError
 from orangecontrib.cloud.protocol.durations import rough_duration
+from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, JobResult
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
@@ -35,6 +41,12 @@ __all__ = ["LONG_RUNTIME", "LONG_RUNTIME_TEXT", "Found", "KeepsFound", "OWCloudF
 #: The widget says how long a run takes if it is longer than this (seconds).
 LONG_RUNTIME = 60.0
 LONG_RUNTIME_TEXT = "{} (a rough estimate). Press Stop to cancel."
+
+
+def _is_too_large(ex: Exception) -> bool:
+    """Whether a run didn't begin because the machine has too little free memory for it."""
+    refused = isinstance(ex, CloudError) and ex.code == ErrorCode.PAYLOAD_TOO_LARGE
+    return refused or isinstance(ex, DistancesTooLargeError)
 
 
 class Found(Protocol):
@@ -52,8 +64,6 @@ class KeepsFound:
         super().__init__(*args, **kwargs)
         #: What the last job found, while it can be used.
         self.found: Found | None = None
-        #: All objects that the widget's jobs left on a machine: (machine ID, ID).
-        self._left: list[tuple[str | None, str]] = []
 
     @property
     def machine_id(self) -> str | None:
@@ -62,20 +72,33 @@ class KeepsFound:
         return handle.machine_id if handle is not None else None
 
     def forget_found(self) -> None:
-        """What was found isn't used any more: the next run deletes it."""
+        """What was found isn't used any more, unless an output still needs it."""
         self.found = None
 
-    def used_objects(self) -> set[str]:
-        """The objects that the widget still uses. Override to add others."""
+    def still_used(self) -> set[str]:
+        """What was found. Extend it with other objects."""
         return set() if self.found is None else {self.found.object_id}
 
-    def unused_objects(self) -> list[str]:
-        """The objects of this machine to delete now."""
-        here, used = self.machine_id, self.used_objects()
-        unused = [left for left in self._left if left[0] == here and left[1] not in used]
-        for left in unused:  # not a new list: a run that was cut off may still add to it
-            self._left.remove(left)
-        return [object_id for _, object_id in unused]
+    @abstractmethod
+    def sends_found(self) -> bool:
+        """Whether an output needs what an earlier run found."""
+
+    @abstractmethod
+    def send_nothing(self) -> None:
+        """Clear the outputs, whether or not they wait for the user, and forget what they
+        need."""
+
+    @abstractmethod
+    def run_again(self) -> None:
+        """Do what the last run was to do."""
+
+    def on_exception(self, ex: Exception) -> None:
+        """Also try again, once, without what the outputs need, if that took the memory."""
+        again = self.sends_found() and _is_too_large(ex)
+        super().on_exception(ex)
+        if again:
+            self.send_nothing()
+            QTimer.singleShot(0, self.run_again)  # a task can't start while the last one ends
 
     def find(
         self,
@@ -94,7 +117,6 @@ class KeepsFound:
             duration = rough_duration(result.values["expected_seconds"])
             task.send_partial(takes(duration, result.values))
             result = task.run_job(kind, inputs, given)
-        self._left += [(task.machine_id, info.id) for info in result.objects.values()]
         return result
 
 
@@ -131,8 +153,23 @@ class OWCloudFindingWidget(KeepsFound, OWCloudStepWidget, openclass=True):
         self.cancel()
         self.run_ended()
         self.send_output(None)
+        self.delete_unused()
         self.Information.stopped()
         self._offer_run("Start")
+
+    def sends_found(self) -> bool:
+        return self.output is not None
+
+    def send_nothing(self) -> None:
+        self.send_output(None)
+        self.forget_found()
+
+    def run_again(self) -> None:
+        self._apply_to_new_data()
+
+    def on_cloud_connected(self) -> None:
+        if self.waits_for_machine:
+            self.run_again()
 
     def run_ended(self) -> None:
         """Take back what the widget said about the run."""

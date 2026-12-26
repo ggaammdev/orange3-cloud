@@ -40,7 +40,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind, ManifoldParams
 from orangecontrib.cloud.protocol.recipes.embedding import EmbeddingColumns
 from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.task import CloudTask, free
+from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudManifoldLearning"]
 
@@ -57,8 +57,6 @@ class _Request(NamedTuple):
     name: str  #: of the method
     #: The machines to suggest if this one is too small.
     sizes: list[MachineType]
-    #: Objects of earlier runs on the machine that nothing uses any more.
-    unused: list[str]
 
 
 class _Found(NamedTuple):
@@ -187,11 +185,10 @@ class OWCloudManifoldLearning(OWCloudFindingWidget):
         }
         params = ManifoldParams(method=METHODS[method], n_components=self.act_components, **given)
         sizes = self.size_choices()[1]
-        return _Request(params, self.method_names[method], sizes, self.unused_objects())
+        return _Request(params, self.method_names[method], sizes)
 
     def compute(self, task: CloudTask, data: RemoteTable, recipe: _Request) -> _Found:
         """Embed the rows, and record the output's step."""
-        free(task.client, recipe.unused)
         inputs = {"data": task.resolve(data)}
         n_rows, info = task.n_rows(data), task.client.info()
         check_embedding_memory(
