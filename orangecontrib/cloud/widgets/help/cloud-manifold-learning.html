@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Manifold Learning</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Manifold Learning</h1>
+<p class="summary">Places the rows of a cloud table in a few dimensions, so that rows that are near each other stay near, as Orange's Manifold Learning, with all rows and on the machine. View the result with Cloud Scatter Plot.</p>
+<p><img src="images/cloud-manifold-learning.png" alt="Cloud Manifold Learning after Isomap of 10,000 rows"></p>
+<h2>Input</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Output</h2>
+<ul><li><b>Transformed Data</b>: the cloud table with a new meta column for each component (<i>C0</i>, <i>C1</i>, …)</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Methods</h2>
+<ul>
+<li><b>t-SNE</b> shows which rows are near each other, and pulls groups of rows apart. <b>Perplexity</b> is about how many near rows count for each one. <a href="cloud-t-sne.html">Cloud t-SNE</a> has more options, for two components.</li>
+<li><b>MDS</b> keeps the distances between all rows as well as it can.</li>
+<li><b>Isomap</b> connects each row with its nearest <b>neighbors</b>, and keeps the distances along these connections. So it can unroll data that lies on a bent surface.</li>
+<li><b>Locally Linear Embedding</b> describes each row by its nearest <b>neighbors</b>, and looks for places with the same descriptions. <b>Modified</b>, <b>Hessian eigenmap</b> and <b>Local</b> (tangent space alignment) are variants that need more neighbors and are often better.</li>
+<li><b>Spectral Embedding</b> places rows that are connected near each other: each row with the nearest tenth of all rows (<b>Nearest neighbors</b>), or all rows, the nearer the more (<b>RBF kernel</b>).</li>
+</ul>
+<p><b>Components</b> is the number of new columns. As in Orange, there are at most as many as the table has features. t-SNE makes at most three here.</p>
+<p>Large numbers count more than small ones: the methods use the values as they are, as in Orange. To give all features the same weight, normalize them first with Orange's Preprocess and <a href="cloud-preprocess.html">Cloud Preprocess</a>.</p>
+<h2>Large tables</h2>
+<p>Most of these methods compare all rows with each other, so ten times as many rows take a hundred times the memory, and at least as much more time. The widget checks the machine's memory first. If there isn't enough, it says how much the method needs and which machine is large enough. On a machine with 8 processors:</p>
+<ul>
+<li><b>t-SNE</b>: 100,000 rows take 1.5 minutes and 1 GB of memory, 1,000,000 rows 8 GB, or less with a smaller perplexity.</li>
+<li><b>MDS</b>: 20,000 rows take 20 seconds, from random positions 100 seconds, and hardly any memory besides the table.</li>
+<li><b>Isomap</b>: 20,000 rows take 25 seconds and 2 GB, 100,000 rows 40 GB.</li>
+<li><b>Spectral Embedding</b> with the nearest neighbors: 60,000 rows take 2 minutes and 5 GB, 100,000 rows 11 GB.</li>
+<li><b>Locally Linear Embedding</b>, and Spectral Embedding with the RBF kernel: 20,000 rows take 100 seconds and 4 GB, 100,000 rows 80 GB.</li>
+</ul>
+<p>If a method takes more than a minute, the widget says how long, and a button stops it. Work of more than 2 hours isn't started. For a table with a million rows, use t-SNE or <a href="cloud-pca.html">Cloud PCA</a>, or take fewer rows with <a href="cloud-data-sampler.html">Cloud Data Sampler</a>.</p>
+<h2>What the widget says about the result</h2>
+<ul>
+<li><b>Disconnected graph</b>: with so few neighbors, there are groups of rows without a connection between them. Isomap then connects the groups where they are nearest. The other methods can't tell where the groups are, and some components only tell them apart. Choose more neighbors.</li>
+<li><b>The neighbors of some rows don't tell where they are</b>: many embeddings fit as well as this one. This happens with Locally Linear Embedding if several rows are equal, or with too few neighbors.</li>
+<li><b>Rows that aren't neighbors of another row</b> have no place with Hessian eigenmap and Local, so they have missing values.</li>
+</ul>
+<h2>Good to know</h2>
+<ul>
+<li><b>Categorical features</b> become a column for each value, and <b>missing values</b> the feature's average, as in Orange. Sparse data is refused, as there.</li>
+<li>The new columns have no formula, so other data that Orange's Apply Domain or Predictions transforms has missing values there.</li>
+<li>The machine keeps the embedding until the widget makes another. If it can't make the output again because it has forgotten it, it says so. Then click <b>Apply</b> here.</li>
+</ul>
+<h2>Compared with Orange's Manifold Learning</h2>
+<p>With the same settings, the numbers are the same, except that an axis can point the other way: Orange leaves that to chance. These things differ:</p>
+<ul>
+<li><b>Random starts.</b> The machine starts the same way each time, so it finds the same embedding again. Orange's t-SNE, and its MDS from random positions, find another one each time.</li>
+<li><b>Locally Linear Embedding</b> stops with an error in Orange if rows are equal or have no place ("Factor is exactly singular"). Here you get an embedding, and a message if it isn't the only one.</li>
+<li><b>Hessian eigenmap and Local</b> give the same embedding, here as in Orange.</li>
+<li><b>t-SNE</b> with Chebyshev or Jaccard distances fails in Orange with 1,000 rows or more, and with three components with 10,000 or more. Here it works. With 1,000 rows or more, the embedding is as good as Orange's, but not the same.</li>
+<li><b>Rows that are equally near.</b> Where a table has many of them, for example with only categorical features, another computer may connect a row with others of them, and give another embedding.</li>
+<li><b>A table in which all rows are equal</b> is refused, because there is nothing to tell them apart.</li>
+</ul>
+</body>
+</html>

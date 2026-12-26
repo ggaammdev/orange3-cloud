@@ -1,6 +1,7 @@
 """The base of the Cloud widgets whose job finds something for each row, leaves it on the
 machine for the steps of the widget's outputs, and may take many minutes: Cloud Outliers,
-Cloud Neighbors, and those of :mod:`~orangecontrib.cloud.widgets.clustering`.
+Cloud Neighbors, Cloud Manifold Learning, and those of
+:mod:`~orangecontrib.cloud.widgets.clustering`.
 
 * **Long runs.** :meth:`OWCloudFindingWidget.find` runs the job, which first only says how long
   it would take if that is more than a minute (the param ``most_seconds``). The widget shows

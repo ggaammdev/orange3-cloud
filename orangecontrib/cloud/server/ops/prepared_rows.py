@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.memory import prepared_columns
 from orangecontrib.cloud.server.ops.cross_products import ColumnValues, Moments, summary
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError
@@ -87,7 +88,7 @@ def stays_sparse(table: Any) -> bool:
 
 def n_columns(table: Any) -> int:
     """How many columns the prepared rows have, at most."""
-    return sum(len(var.values) if var.is_discrete else 1 for var in table.domain.attributes)
+    return prepared_columns(table.domain)
 
 
 def prepared_bytes(table: Any) -> int:

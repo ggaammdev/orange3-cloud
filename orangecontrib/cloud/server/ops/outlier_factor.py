@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from orangecontrib.cloud.server.ops.nearest_rows import NeighborSearch, search_bytes
+from orangecontrib.cloud.server.ops.nearest_rows import NeighborSearch, search_bytes, without_itself
 from orangecontrib.cloud.server.ops.parallel import Report
 
 __all__ = ["FEW_ROWS", "Factors", "bytes_needed"]
@@ -38,16 +38,6 @@ def bytes_needed(n_rows: int, n_neighbors: int) -> int:
     return search_bytes(n_rows, n_neighbors + 1) + 40 * n_rows
 
 
-def _others(distances: np.ndarray, rows: np.ndarray, first: int) -> tuple[np.ndarray, np.ndarray]:
-    """The nearest rows but for the row itself, for rows that are at ``first`` and after it,
-    as scikit-learn leaves them out: if a row isn't among its nearest ones, because more
-    rows are equal to it, the first one goes."""
-    kept = rows != np.arange(first, first + len(rows))[:, None]
-    kept[kept.all(axis=1), 0] = False
-    shape = len(rows), rows.shape[1] - 1
-    return distances[kept].reshape(shape), rows[kept].reshape(shape)
-
-
 class Factors:
     """The local outlier factors of the rows of ``search``, and of others among them.
     scikit-learn gives them with the opposite sign, and so does this class."""
@@ -62,12 +52,12 @@ class Factors:
         #: isn't its own neighbour: scikit-learn's ``negative_outlier_factor_``.
         self.reach, self.densities, self.negative = (np.empty(len(rows)) for _ in range(3))
         for part in parts:
-            self.reach[part] = _others(distances[part], rows[part], part.start)[0][:, -1]
+            self.reach[part] = without_itself(distances[part], rows[part], part.start)[0][:, -1]
         for part in parts:
-            others = _others(distances[part], rows[part], part.start)
+            others = without_itself(distances[part], rows[part], part.start)
             self.densities[part] = self._density(*others)
         for part in parts:
-            _, others = _others(distances[part], rows[part], part.start)
+            _, others = without_itself(distances[part], rows[part], part.start)
             self.negative[part] = self._compared(others, self.densities[part])
 
     def _parts(self, n_rows: int) -> list[slice]:

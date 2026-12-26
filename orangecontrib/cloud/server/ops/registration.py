@@ -22,6 +22,7 @@ OPERATION_MODULES = (
     "kmeans",
     "learn",
     "louvain",
+    "manifold",
     "mds",
     "neighbors",
     "outliers",

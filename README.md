@@ -138,6 +138,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Neighbors | Finds the rows nearest to some reference rows, such as a selection, among all rows, with the distances of Orange's Neighbors. |
 | Cloud DBSCAN | Finds clusters where many rows are close together, as Orange's DBSCAN, among all rows. Its plot shows the distances of all rows, and dragging the line to another neighborhood distance finds the new clusters in a moment. |
 | Cloud Louvain Clustering | Finds groups of similar rows in the network of each row's nearest rows, as Orange's Louvain Clustering, for tables of up to some 100,000 rows. |
+| Cloud Manifold Learning | Places all rows in a few dimensions with t-SNE, MDS, Isomap, Locally Linear Embedding or Spectral Embedding, as Orange's Manifold Learning. Most of them compare all rows with each other, so it checks the machine's memory first, and names a machine that has enough. |
 | Cloud Silhouette Plot | Shows how well each row fits into its cluster, as Orange's Silhouette Plot, computed from all rows. For large tables it draws the outline of the bars, and a range of silhouettes that you select goes on as its rows. |
 | Cloud Venn Diagram | Shows how many rows or columns up to five tables have in common, as Orange's Venn Diagram, from all rows. The selected regions go on as a cloud table. |
 | Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |

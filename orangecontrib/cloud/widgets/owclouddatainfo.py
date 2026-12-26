@@ -54,6 +54,7 @@ WIDGET_NAMES = {
     "CreatedInstance": "Cloud Create Instance: the row",
     "DensityColumns": "Cloud DBSCAN",
     "DiscretizeColumns": "Cloud Discretize",
+    "EmbeddingColumns": "Cloud Manifold Learning",
     "GroupBy": "Cloud Group By",
     "GroupedData": "Cloud Pivot Table: grouped data",
     "ImputeColumns": "Cloud Impute",

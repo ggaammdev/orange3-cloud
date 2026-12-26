@@ -24,6 +24,7 @@ from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistribution
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 from orangecontrib.cloud.widgets.owcloudlouvainclustering import OWCloudLouvainClustering
+from orangecontrib.cloud.widgets.owcloudmanifoldlearning import OWCloudManifoldLearning
 from orangecontrib.cloud.widgets.owcloudneighbors import OWCloudNeighbors
 from orangecontrib.cloud.widgets.owcloudoutliers import OWCloudOutliers
 from orangecontrib.cloud.widgets.owcloudpca import OWCloudPCA
@@ -66,6 +67,12 @@ def other_group(name):
     return change
 
 
+def other_embedding(w):
+    method = 2 if w.manifold_method_index != 2 else 4  # Isomap, Spectral Embedding
+    w.controls.manifold_method_index.setCurrentIndex(method)
+    w.controls.manifold_method_index.activated.emit(method)
+
+
 def other_distance(w):
     w.distance_idx = 1 - w.distance_idx
     w._compute_again()
@@ -95,6 +102,7 @@ CHANGES = {
     OWCloudDBSCAN: lambda w: w.controls.normalize.click(),
     OWCloudDiscretize: discretize,
     OWCloudLouvainClustering: other_resolution,
+    OWCloudManifoldLearning: other_embedding,
     OWCloudNeighbors: other_metric,
     OWCloudOutliers: other_method,
     OWCloudPCA: lambda w: w.controls.normalize.click(),

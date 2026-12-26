@@ -45,6 +45,8 @@ _WRITER = "Orange.data.io_base:_FileWriter"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
 _DBSCAN = "Orange.widgets.unsupervised.owdbscan"
 _LOUVAIN = "Orange.widgets.unsupervised.owlouvainclustering"
+_MANIFOLD = "Orange.widgets.unsupervised.owmanifoldlearning"
+_EMBEDDINGS = "Orange.projection.manifold"
 _COMMUNITIES = "community.community_louvain"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
@@ -760,6 +762,26 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_COMMUNITIES}:__insert": "9d80132448005b1e",
         f"{_COMMUNITIES}:__modularity": "dcc0012e909c4e99",
         f"{_COMMUNITIES}:__randomize": "704893196d4431c2",
+    },
+    "widgets/owcloudmanifoldlearning.py: OWCloudManifoldLearning": {
+        f"{_MANIFOLD}:ManifoldParametersEditor": "bbdcfd11c91a8bc4",
+        f"{_MANIFOLD}:TSNEParametersEditor": "acb6fdcf01108afd",
+        f"{_MANIFOLD}:MDSParametersEditor": "a90dd14b05d91dd6",
+        f"{_MANIFOLD}:IsomapParametersEditor": "46048528e432583f",
+        f"{_MANIFOLD}:LocallyLinearEmbeddingParametersEditor": "a55bc99dc71f30b5",
+        f"{_MANIFOLD}:SpectralEmbeddingParametersEditor": "c29f2379a3905c2e",
+        f"{_MANIFOLD}:OWManifoldLearning.__init__": "f891aec979b000de",
+        f"{_MANIFOLD}:OWManifoldLearning.commit": "738dae797131a6bc",
+        f"{_MANIFOLD}:OWManifoldLearning.get_method_parameters": "863f3eb769616f46",
+        f"{_MANIFOLD}:OWManifoldLearning.send_report": "9974eb4e0ba96018",
+    },
+    "server/ops/manifold_methods.py, graph_embeddings.py, protocol/recipes/embedding.py": {
+        f"{_MANIFOLD}:OWManifoldLearning._create_output_table": "2fe7e3ad609ef19b",
+        f"{_EMBEDDINGS}:MDS": "603c563721defc2b",
+        f"{_EMBEDDINGS}:Isomap": "93f797f265c7a0b2",
+        f"{_EMBEDDINGS}:LocallyLinearEmbedding": "22ce6971bfdc6e91",
+        f"{_EMBEDDINGS}:SpectralEmbedding": "b9dd6ad1e3b34802",
+        f"{_EMBEDDINGS}:TSNE": "e8302a44c45cde56",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

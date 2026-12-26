@@ -9,8 +9,9 @@ widgets pass its object ID to their jobs; :meth:`CloudDistances.download`
 brings the matrix to this computer, for small ones.
 
 :func:`check_memory` refuses, before the job runs, distances that don't fit
-in the machine's free memory, and :func:`check_linkage_memory` a clustering of
-them; the machine checks again itself.
+in the machine's free memory, :func:`check_linkage_memory` a clustering of
+them, and :func:`check_embedding_memory` the methods of Cloud Manifold Learning, which
+compare all rows too; the machine checks again itself.
 """
 
 from __future__ import annotations
@@ -23,23 +24,30 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import MachineType
 from orangecontrib.cloud.client.providers.sizes import largest_memory_gb, smallest_machine_type
 from orangecontrib.cloud.data.remote_table import RemoteTable, RemoteTableError
+from orangecontrib.cloud.protocol.jobs import ManifoldParams
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.memory import (
     distances_memory_bytes,
     distances_too_large_message,
+    embedding_memory_bytes,
+    embedding_too_large_message,
     linkage_memory_bytes,
     linkage_too_large_message,
     mds_memory_bytes,
     mds_too_large_message,
+    prepared_columns,
 )
 
 if TYPE_CHECKING:
+    from Orange.data import Domain
+
     from orangecontrib.cloud.client.api import CloudClient
 
 __all__ = [
     "CloudDistances",
     "DistancesTooLargeError",
     "DistancesUnavailableError",
+    "check_embedding_memory",
     "check_linkage_memory",
     "check_mds_memory",
     "check_memory",
@@ -64,7 +72,8 @@ class DistancesUnavailableError(RemoteTableError):
 
 
 class DistancesTooLargeError(RemoteTableError):
-    """The distances need more memory than the machine has free."""
+    """The distances, or work that compares all rows, need more memory than the machine has
+    free."""
 
     def __init__(self, message: str, needed_bytes: int):
         super().__init__(message)
@@ -161,6 +170,23 @@ def check_linkage_memory(
     if needed > free:
         message = linkage_too_large_message(n_items, linkage, distances.axis, needed, free)
         _too_large(message, needed + 8 * n_items**2, info, sizes)
+    return needed
+
+
+def check_embedding_memory(
+    params: ManifoldParams,
+    name: str,
+    table: tuple[int, Domain],
+    info: InfoResponse,
+    sizes: Sequence[MachineType] = (),
+) -> int:
+    """The memory that embedding a ``table`` (its rows and columns) with the method called
+    ``name`` needs; raises :class:`DistancesTooLargeError` as :func:`check_memory` does."""
+    n_rows, domain = table
+    needed = embedding_memory_bytes(params, n_rows, prepared_columns(domain))
+    free = int(FREE_SHARE * info.memory_free_bytes)
+    if needed > free:
+        _too_large(embedding_too_large_message(name, n_rows, needed, free), needed, info, sizes)
     return needed
 
 

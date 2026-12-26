@@ -1,5 +1,5 @@
 """The nearest rows of each row of a table, for many rows: for Cloud Outliers' Local Outlier
-Factor, Cloud DBSCAN and Cloud Louvain Clustering.
+Factor, Cloud DBSCAN, Cloud Louvain Clustering and Cloud Manifold Learning.
 
 There are several ways to find them, and which is the fastest depends on the values:
 
@@ -27,11 +27,20 @@ from sklearn.neighbors import NearestNeighbors
 
 from orangecontrib.cloud.server.ops.parallel import Report, in_threads
 
-__all__ = ["POWERS", "NeighborSearch", "Way", "all_pairs", "directions", "lengths", "search_bytes"]
+__all__ = [
+    "POWERS",
+    "NeighborSearch",
+    "Way",
+    "all_pairs",
+    "directions",
+    "lengths",
+    "search_bytes",
+    "without_itself",
+]
 
 #: The metrics that a tree can use, and for which scikit-learn compares all pairs on all
 #: cores, with the power of the differences that they add up.
-POWERS = {"euclidean": 2, "manhattan": 1, "minkowski": 2}
+POWERS = {"euclidean": 2, "manhattan": 1, "minkowski": 2, "chebyshev": np.inf}
 #: A tree isn't tried with more columns: it would have to look at nearly all rows.
 MOST_TREE_COLUMNS = 40
 #: How many pairs each core compares at a time (about 0.8 s), and for the other metrics,
@@ -45,6 +54,18 @@ def search_bytes(n_rows: int, k: int) -> int:
     """The memory for the ``k`` nearest rows of each row and their distances, and for the
     pairs that are compared at a time (measured)."""
     return n_rows * 12 * k + 24 * STORED_PAIRS
+
+
+def without_itself(
+    distances: np.ndarray, rows: np.ndarray, first: int = 0
+) -> tuple[np.ndarray, np.ndarray]:
+    """The nearest rows but for the row itself, for rows that are at ``first`` and after it,
+    as scikit-learn leaves them out: if a row isn't among its nearest ones, because more
+    rows are equal to it, the first one goes."""
+    kept = rows != np.arange(first, first + len(rows))[:, None]
+    kept[kept.all(axis=1), 0] = False
+    shape = len(rows), rows.shape[1] - 1
+    return distances[kept].reshape(shape), rows[kept].reshape(shape)
 
 
 def directions(X: Any) -> tuple[Any, np.ndarray]:

@@ -1,6 +1,7 @@
 """Memory estimates that both sides make: of a table, and before a job that may
 not fit (the ``distances`` and ``mds`` jobs and the clustering of distances, whose
-matrices grow with the square of the number of items)."""
+matrices grow with the square of the number of items, and so do some of the ``manifold``
+job's)."""
 
 from __future__ import annotations
 
@@ -8,17 +9,23 @@ import sys
 from collections.abc import Iterator
 from typing import Any
 
+from orangecontrib.cloud.protocol.jobs import ManifoldParams
+
 __all__ = [
     "DISTANCE_DATA_COPIES",
     "DISTANCE_METRICS",
+    "FEW_ROWS",
     "MDS_MATRICES",
     "array_bytes",
     "distances_memory_bytes",
     "distances_too_large_message",
+    "embedding_memory_bytes",
+    "embedding_too_large_message",
     "linkage_memory_bytes",
     "linkage_too_large_message",
     "mds_memory_bytes",
     "mds_too_large_message",
+    "prepared_columns",
     "table_arrays",
     "table_memory",
 ]
@@ -159,4 +166,60 @@ def mds_too_large_message(n_items: int, axis: str, needed: int, free: int) -> st
         f"MDS of {n_items:,} {axis} needs about {needed / gb:.1f} GB of memory, but the cloud "
         f"machine can give it {free / gb:.1f} GB. Use a machine with more memory "
         f"(Cloud settings…) or fewer {axis}."
+    )
+
+
+#: Up to so many rows, the ``manifold`` job compares them with the calls of Orange's code, and
+#: keeps the lengths of their paths with 64 bits.
+FEW_ROWS = 10_000
+#: Copies of the prepared data that a ``manifold`` job makes, with room for its small arrays.
+EMBEDDING_DATA_COPIES = 4
+#: Its memory for comparing the rows, also for finding the nearest ones of a large table.
+COMPARING_BYTES, SEARCH_BYTES = 0.2e9, 0.8e9
+#: For a row: t-SNE's, and for each unit of the perplexity; for a neighbor of Isomap and
+#: Locally Linear Embedding; and to divide a matrix into triangles.
+TSNE_ROW_BYTES, TSNE_NEAR_BYTES, NEIGHBOR_BYTES, TRIANGLE_BYTES = 1500, 210, 80, 16_384
+
+
+def prepared_columns(domain: Any) -> int:
+    """How many columns of numbers Orange makes of the features at most: one for each value of
+    a categorical one."""
+    return sum(len(var.values) if var.is_discrete else 1 for var in domain.attributes)
+
+
+def _embedding_bytes(params: ManifoldParams, n_rows: int) -> tuple[float, float, float]:
+    """The memory that the method needs for each two rows, for each row, and once."""
+    search = SEARCH_BYTES if n_rows > FEW_ROWS else COMPARING_BYTES
+    neighbors = NEIGHBOR_BYTES * params.n_neighbors
+    if params.method == "tsne":
+        for_row = TSNE_ROW_BYTES + TSNE_NEAR_BYTES * params.perplexity
+        # With the other metrics, all pairs are compared, also of a small table.
+        return 0, for_row, 0 if params.metric in ("euclidean", "manhattan") else SEARCH_BYTES
+    if params.method == "mds":
+        return 0, 0, COMPARING_BYTES
+    if params.method == "lle":
+        return 8, neighbors + TRIANGLE_BYTES, search
+    if params.method == "isomap":
+        return (8 if n_rows <= FEW_ROWS else 4), neighbors, search
+    if params.affinity == "rbf":
+        return 8, TRIANGLE_BYTES, COMPARING_BYTES
+    # Which rows are the nearest tenth, in both directions: from 2**31 of them on with 64 bits.
+    return (1.1 if n_rows**2 < 10 * 2**31 else 2.2), 0, search
+
+
+def embedding_memory_bytes(params: ManifoldParams, n_rows: int, n_columns: int) -> int:
+    """Memory the ``manifold`` job needs to embed ``n_rows`` with ``n_columns`` numbers each (one
+    for each value of a categorical column)."""
+    for_pair, for_row, once = _embedding_bytes(params, n_rows)
+    for_row += EMBEDDING_DATA_COPIES * 8 * n_columns
+    return int(for_pair * n_rows**2 + for_row * n_rows + once)
+
+
+def embedding_too_large_message(name: str, n_rows: int, needed: int, free: int) -> str:
+    """Why the machine won't embed ``n_rows`` with the method ``name``."""
+    gb = 1024**3
+    return (
+        f"{name} of {n_rows:,} rows needs about {needed / gb:.1f} GB of memory, but the cloud "
+        f"machine can give it {free / gb:.1f} GB. Use a machine with more memory (Cloud "
+        f"settings…), another method or fewer rows."
     )

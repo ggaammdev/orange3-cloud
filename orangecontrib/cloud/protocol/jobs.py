@@ -82,6 +82,7 @@ class JobKind(str, Enum):
     DBSCAN = "dbscan"  #: the clusters that DBSCAN finds
     NEIGHBOR_GRAPH = "neighbor_graph"  #: which rows have many of their nearest rows in common
     LOUVAIN = "louvain"  #: the communities in such a graph
+    MANIFOLD = "manifold"  #: places the rows in a few dimensions (Manifold Learning)
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -359,6 +360,33 @@ class LouvainParams(BaseModel):
     ``neighbor_graph`` job. The result is as that of :class:`DBSCANParams`."""
 
     resolution: float = Field(default=1.0, ge=0)
+    #: As in :class:`OutliersParams`.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class ManifoldParams(BaseModel):
+    """The ``params`` of a ``manifold`` job: one of the methods of Orange's Manifold Learning, and
+    its parameters. The result is the object ``embedding``, an array with a row for each row of
+    the table and a column for each component, which stays on the machine for the recipe of
+    :mod:`~.recipes.embedding`."""
+
+    method: Literal["tsne", "mds", "isomap", "lle", "spectral"]
+    n_components: int = Field(default=2, ge=1, le=10)
+    #: ``tsne`` and ``mds``: the positions that the search begins with.
+    initialization: Literal["pca", "random"] = "pca"
+    #: ``tsne``: how the rows are compared, about how many near rows count, and the search.
+    metric: Literal["euclidean", "manhattan", "chebyshev", "jaccard"] = "euclidean"
+    perplexity: float = Field(default=30, ge=1, le=100)
+    early_exaggeration: float = Field(default=12, ge=1, le=100)
+    learning_rate: float = Field(default=200, ge=1, le=1000)
+    #: ``tsne``, ``mds`` and ``lle``: at most this many iterations.
+    max_iter: int = Field(default=1000, ge=1, le=10_000)
+    #: ``isomap`` and ``lle``: the nearest rows that a row is connected with.
+    n_neighbors: int = Field(default=5, ge=1, le=100)
+    #: ``lle``: how these describe the row.
+    lle_method: Literal["standard", "modified", "hessian", "ltsa"] = "standard"
+    #: ``spectral``: which rows are connected.
+    affinity: Literal["nearest_neighbors", "rbf"] = "nearest_neighbors"
     #: As in :class:`OutliersParams`.
     most_seconds: float | None = Field(default=None, ge=0)
 

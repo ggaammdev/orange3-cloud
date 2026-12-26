@@ -25,6 +25,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import resolve
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.server.ops import (
+    nearest_rows,
     outlier_factor,
     outlier_methods,
     outliers,
@@ -239,7 +240,7 @@ def test_random_starts_and_equal_rows():
 
     X = np.random.default_rng(0).integers(0, 2, (60, 2)).astype(float)
     nearest = NearestNeighbors(n_neighbors=3, algorithm="brute").fit(X)
-    others = outlier_factor._others(*nearest.kneighbors(X, 4), first=0)
+    others = nearest_rows.without_itself(*nearest.kneighbors(X, 4), first=0)
     for found, expected in zip(others, nearest.kneighbors(), strict=True):
         np.testing.assert_array_equal(found, expected)
 

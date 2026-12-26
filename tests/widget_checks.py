@@ -453,6 +453,7 @@ CHECKS: dict[str, Check] = {
     # Cloud Louvain Clustering: test_cloud_louvain.py
     "Louvain Clustering": Check("unsupervised.owlouvainclustering.OWLouvainClustering"),
     "DBSCAN": Check("unsupervised.owdbscan.OWDBSCAN"),
+    # Cloud Manifold Learning: test_cloud_manifold_learning.py
     "Manifold Learning": Check("unsupervised.owmanifoldlearning.OWManifoldLearning"),
     "Correspondence Analysis": Check("unsupervised.owcorrespondence.OWCorrespondenceAnalysis"),
     "Self-Organizing Map": Check("unsupervised.owsom.OWSOM"),
