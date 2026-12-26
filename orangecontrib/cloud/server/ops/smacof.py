@@ -14,7 +14,9 @@ points, falls by less than ``eps``, as in scikit-learn since version 1.7.
 
 from __future__ import annotations
 
+import math
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
@@ -63,22 +65,32 @@ class Pairs:
 
     def __init__(self, X: np.ndarray, threads: int, keep: bool):
         self.X, self.threads = X, threads
-        slices = [slice(i, i + TILE) for i in range(0, len(X), TILE)]
-        self.parts = [(a, b) for i, a in enumerate(slices) for b in slices[i:]]
-        self.kept: list[np.ndarray | None] | None = [None] * len(self.parts) if keep else None
+        self.n_tiles = -(-len(X) // TILE)
+        self.n_parts = self.n_tiles * (self.n_tiles + 1) // 2
+        self.kept: list[np.ndarray | None] | None = [None] * self.n_parts if keep else None
+
+    def part(self, i: int) -> tuple[slice, slice]:
+        """The rows of part ``i`` and those that they are compared with: a tile of the upper
+        triangle, row by row. (A list of all would take gigabytes for a few million rows.)"""
+        after = self.n_parts - 1 - i
+        below = (math.isqrt(8 * after + 1) - 1) // 2  # the rows of tiles below this one
+        row = self.n_tiles - 1 - below
+        column = self.n_tiles - 1 - (after - below * (below + 1) // 2)
+        rows, others = (slice(tile * TILE, (tile + 1) * TILE) for tile in (row, column))
+        return rows, others
 
     def distances(self, i: int) -> np.ndarray:
         """The distances between the rows of part ``i``."""
         if self.kept is not None and self.kept[i] is not None:
             return self.kept[i]
-        rows, others = self.parts[i]
+        rows, others = self.part(i)
         found = cdist(self.X[rows], self.X[others])
         if self.kept is not None:
             self.kept[i] = found
         return found
 
     def _add_up(self, i: int, positions: np.ndarray) -> _Sums:
-        rows, others = self.parts[i]
+        rows, others = self.part(i)
         wanted = self.distances(i)
         now = cdist(positions[rows], positions[others])
         share = 0.5 if rows == others else 1.0  # there, each pair counts twice
@@ -95,14 +107,18 @@ class Pairs:
     def _all(
         self, positions: np.ndarray, parts: Sequence[int], check: Callable[[], None]
     ) -> Iterator[tuple[int, _Sums]]:
-        """What ``parts`` of the pairs add, one after the other."""
-        pool = ThreadPoolExecutor(self.threads)
+        """What ``parts`` of the pairs add, one after the other. Only a few are waiting."""
+        pool, waiting = ThreadPoolExecutor(self.threads), deque()
         try:
-            for i, sums in zip(
-                parts, pool.map(lambda i: self._add_up(i, positions), parts), strict=True
-            ):
+            for i in parts:
+                waiting.append((i, pool.submit(self._add_up, i, positions)))
+                if len(waiting) > 4 * self.threads:
+                    first, sums = waiting.popleft()
+                    check()
+                    yield first, sums.result()
+            for i, sums in waiting:
                 check()
-                yield i, sums
+                yield i, sums.result()
         finally:
             pool.shutdown(cancel_futures=True)
 
@@ -112,8 +128,8 @@ class Pairs:
         """The next positions, and the stress and the sum of the squared distances of these.
         ``check`` is called often and may raise an error."""
         new, stress, squares = np.zeros_like(positions), 0.0, 0.0
-        for i, sums in self._all(positions, range(len(self.parts)), check):
-            rows, others = self.parts[i]
+        for i, sums in self._all(positions, range(self.n_parts), check):
+            rows, others = self.part(i)
             new[rows] += sums.rows
             new[others] += sums.others
             stress += sums.stress
@@ -124,13 +140,13 @@ class Pairs:
         """How long an iteration takes, about: some parts are timed, the second time if the
         distances are kept."""
         positions = np.random.default_rng(0).uniform(size=(len(self.X), n_components))
-        some = range(0, len(self.parts), -(-len(self.parts) // (2 * self.threads)))
+        some = range(0, self.n_parts, -(-self.n_parts // (2 * self.threads)))
         for _ in range(1 if self.kept is None else 2):
             started = time.perf_counter()
             for _ in self._all(positions, some, lambda: None):
                 pass
             seconds = time.perf_counter() - started
-        return seconds * len(self.parts) / len(some)
+        return seconds * self.n_parts / len(some)
 
 
 def principal_positions(X: np.ndarray, n_components: int) -> np.ndarray:

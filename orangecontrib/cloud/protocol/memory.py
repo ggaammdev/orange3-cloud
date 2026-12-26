@@ -235,6 +235,8 @@ def _embedding_bytes(params: ManifoldParams, n_rows: int) -> tuple[float, float,
         return (8 if n_rows <= FEW_ROWS else 4), neighbors, search
     if params.affinity == "rbf":
         return 8, TRIANGLE_BYTES, COMPARING_BYTES
+    if n_rows <= FEW_ROWS:  # Orange's code also has their distances, all with 64 bits
+        return 4, 0, search
     # Which rows are the nearest tenth, in both directions: from 2**31 of them on with 64 bits.
     return (1.1 if n_rows**2 < 10 * 2**31 else 2.2), 0, search
 

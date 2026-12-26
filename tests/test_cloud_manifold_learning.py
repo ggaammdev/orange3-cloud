@@ -3,6 +3,7 @@ for many rows; the widget says what is wrong with an embedding; and work that is
 too long is refused before it starts.
 """
 
+import tracemalloc
 from unittest.mock import patch
 
 import numpy as np
@@ -19,6 +20,8 @@ from orangecontrib.cloud.data import cloud_distances
 from orangecontrib.cloud.data.remote_table import resolve
 from orangecontrib.cloud.gui.machine_size import size_hints
 from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.jobs import ManifoldParams
+from orangecontrib.cloud.protocol.memory import embedding_memory_bytes
 from orangecontrib.cloud.server.ops import graph_embeddings, manifold, parallel, smacof
 from orangecontrib.cloud.server.ops.manifold_methods import TSNE as TSNEMethod
 from orangecontrib.cloud.server.worker import (
@@ -274,6 +277,30 @@ def test_first_positions_nearly_right():
     _, stress, squares = smacof.Pairs(X, 2, keep=True).moved(positions, lambda: None)
     wanted, now = pdist(X), pdist(positions)  # each pair once
     np.testing.assert_allclose([stress, squares], [((now - wanted) ** 2).sum(), (now**2).sum()])
+
+
+def test_memory_before_the_time_is_known():
+    """MDS doesn't list the pairs of rows, which are far too many for a table that it refuses."""
+    params = {"method": "mds", "most_seconds": 0.0}
+    with patch.object(smacof, "TILE", 5):
+        pairs = smacof.Pairs(np.zeros((23, 1)), 2, keep=False)
+        tiles = [slice(i, i + 5) for i in range(0, 23, 5)]
+        expected = [(rows, others) for i, rows in enumerate(tiles) for others in tiles[i:]]
+        assert [pairs.part(i) for i in range(pairs.n_parts)] == expected
+        job(blobs(50, 3, 1, 0), **params)
+        data = blobs(5000, 3, 1, 0)
+        tracemalloc.start()
+        values, found = job(data, **params)
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    assert found is None and values["expected_seconds"] > 0
+    assert peak < 10**7, peak
+
+
+def test_memory_of_the_nearest_tenth():
+    """scikit-learn finds the nearest rows of a small table. That took up to 561 MB."""
+    needed = embedding_memory_bytes(ManifoldParams(method="spectral"), 10_000, 10)
+    assert 5.61e8 < needed < 7e8
 
 
 def test_where_orange_fails():

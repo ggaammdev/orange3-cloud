@@ -32,6 +32,8 @@ __all__ = [
     "NeighborSearch",
     "Way",
     "all_pairs",
+    "all_pairs_bytes",
+    "few_stored",
     "directions",
     "lengths",
     "search_bytes",
@@ -46,8 +48,21 @@ MOST_TREE_COLUMNS = 40
 #: How many pairs each core compares at a time (about 0.8 s), and for the other metrics,
 #: whose distances are all in memory first, all cores.
 PAIRS_AT_ONCE, STORED_PAIRS = 100_000_000, 2**25
+#: scikit-learn's memory for comparing all pairs: for each one that is in memory, with the
+#: metrics that need it, and with the others (measured).
+PAIR_BYTES, OTHER_BYTES = 50, 1.5e8
 #: How many rows a core looks up in a tree at a time, and in the trial.
 TREE_ROWS, TRIAL_ROWS = 200, 25
+
+
+def few_stored() -> Any:
+    """scikit-learn's setting to have at most :data:`STORED_PAIRS` distances in memory."""
+    return config_context(working_memory=STORED_PAIRS * 8 // 2**20)
+
+
+def all_pairs_bytes(n_rows: int, metric: str) -> float:
+    """The memory with which scikit-learn compares all pairs of rows, with :func:`few_stored`."""
+    return OTHER_BYTES if metric in POWERS else PAIR_BYTES * min(n_rows**2, STORED_PAIRS)
 
 
 def search_bytes(n_rows: int, k: int) -> int:
@@ -162,7 +177,7 @@ class _Estimator(Way):
     def look_up(self, rows: Any, k: int) -> tuple[np.ndarray, np.ndarray]:
         if self.center is not None:
             rows = rows - self.center
-        with config_context(working_memory=STORED_PAIRS * 8 // 2**20):
+        with few_stored():
             return self.model.kneighbors(rows, k)
 
 

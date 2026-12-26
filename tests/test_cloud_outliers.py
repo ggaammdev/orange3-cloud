@@ -3,6 +3,7 @@ many rows; the outputs stay as long as the machine knows the outliers; and work 
 long or too large is refused before it starts.
 """
 
+import tracemalloc
 from unittest.mock import patch
 
 import numpy as np
@@ -243,6 +244,23 @@ def test_random_starts_and_equal_rows():
     others = nearest_rows.without_itself(*nearest.kneighbors(X, 4), first=0)
     for found, expected in zip(others, nearest.kneighbors(), strict=True):
         np.testing.assert_array_equal(found, expected)
+
+
+def test_memory_of_all_pairs():
+    """scikit-learn keeps the distances that it compares in memory with some metrics."""
+    checked = []
+    with (
+        patch.object(nearest_rows, "STORED_PAIRS", 2**20),
+        patch.object(
+            prepared_rows, "make_room", lambda ctx, needed: checked.append(needed) or 10**12
+        ),
+    ):
+        job(numbers(50, 5), method="lof", metric="cosine")
+        tracemalloc.start()
+        job(numbers(3000, 5), method="lof", metric="cosine")
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    assert peak < checked[-1], (peak, checked)
 
 
 def test_time():

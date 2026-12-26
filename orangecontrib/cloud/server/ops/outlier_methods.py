@@ -34,7 +34,7 @@ from sklearn.base import clone
 
 from orangecontrib.cloud.protocol.jobs import OutliersParams
 from orangecontrib.cloud.server.ops import outlier_factor, robust_covariance
-from orangecontrib.cloud.server.ops.nearest_rows import NeighborSearch
+from orangecontrib.cloud.server.ops.nearest_rows import NeighborSearch, few_stored
 from orangecontrib.cloud.server.ops.parallel import (
     JobProgress,
     Report,
@@ -235,7 +235,7 @@ class LocalOutlierFactor(Method):
 
     def working_bytes(self, n_rows: int, values_bytes: int) -> float:
         k = min(self.params.n_neighbors, max(1, n_rows - 1))
-        return 2 * values_bytes + outlier_factor.bytes_needed(n_rows, k)
+        return 2 * values_bytes + outlier_factor.bytes_needed(n_rows, k, self.params.metric)
 
     def get_ready(self, learned: Any, threads: int) -> None:
         super().get_ready(learned, threads)
@@ -247,13 +247,15 @@ class LocalOutlierFactor(Method):
 
     def learn(self, run: Run) -> None:
         if self.search is None:
-            self.estimator.set_params(algorithm="brute", n_jobs=run.threads).fit(self.learned)
+            with few_stored():
+                self.estimator.set_params(algorithm="brute", n_jobs=run.threads).fit(self.learned)
         else:
             self.factors = outlier_factor.Factors(self.search, run.progress(0.05, 0.9))
 
     def judge(self, X: Any, run: Run) -> Judged:
         if self.factors is None:
-            return self.estimator.predict(X) == -1, None
+            with few_stored():
+                return self.estimator.predict(X) == -1, None
         contamination = 100.0 * self.params.contamination
         threshold = np.percentile(self.factors.negative, contamination)
         return self.factors.of(X, run.progress(0.9, 0.95)) - threshold < 0, None

@@ -18,7 +18,12 @@ from typing import Any
 
 import numpy as np
 
-from orangecontrib.cloud.server.ops.nearest_rows import NeighborSearch, search_bytes, without_itself
+from orangecontrib.cloud.server.ops.nearest_rows import (
+    NeighborSearch,
+    all_pairs_bytes,
+    search_bytes,
+    without_itself,
+)
 from orangecontrib.cloud.server.ops.parallel import Report
 
 __all__ = ["FEW_ROWS", "Factors", "bytes_needed"]
@@ -32,10 +37,12 @@ VALUES_AT_ONCE = 2**22
 TINY = 1e-10
 
 
-def bytes_needed(n_rows: int, n_neighbors: int) -> int:
+def bytes_needed(n_rows: int, n_neighbors: int, metric: str) -> float:
     """The memory for the nearest rows of each row, their distances and what follows
     (measured)."""
-    return search_bytes(n_rows, n_neighbors + 1) + 40 * n_rows
+    if n_rows > FEW_ROWS:
+        return search_bytes(n_rows, n_neighbors + 1) + 40 * n_rows
+    return all_pairs_bytes(n_rows, metric) + 40 * n_rows * (n_neighbors + 1)
 
 
 class Factors:
