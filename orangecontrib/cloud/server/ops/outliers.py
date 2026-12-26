@@ -107,6 +107,8 @@ def _prepared(table: Any, method: Method) -> _Rows:
         fitted = method.learner.preprocess(table)
     except ValueError as exc:  # no column is left
         raise refuse(NO_VALUES) from exc
+    if not fitted.X.shape[1]:  # the same for a sparse table, without an error
+        raise refuse(NO_VALUES)
     others = table[~is_learned].transform(Domain(fitted.domain.attributes)).X
     return _Rows(fitted.X, others, is_learned)
 

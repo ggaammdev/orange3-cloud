@@ -99,7 +99,8 @@ def _prepared(table: Any, params: KDistancesParams) -> Any:
 
     data = table.transform(Domain(table.domain.attributes))
     for preprocessor in (Continuize(), *([Normalize()] if params.normalize else []), SklImpute()):
-        data = preprocessor(data)
+        if data.domain.attributes:  # SklImpute fails without any
+            data = preprocessor(data)
     if not data.domain.attributes:
         raise refuse(NO_VALUES)
     if hasattr(data.X, "tocsr"):

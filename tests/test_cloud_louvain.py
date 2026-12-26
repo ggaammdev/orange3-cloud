@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 from Orange.clustering.louvain import Louvain, matrix_to_knn_graph
-from Orange.data import Domain
+from Orange.data import DiscreteVariable, Domain, Table
 from Orange.widgets.unsupervised.owlouvainclustering import OWLouvainClustering
 from step_widgets import StepWidgetTest
 from test_cloud_dbscan import numbers, run, table
@@ -237,6 +237,11 @@ def test_refused():
         graph_of(data, neighbors=201)
     with pytest.raises(OperationError, match="At least 2 data instances"):
         graph_of(data[:1])
+    only = DiscreteVariable("only", values=("x",))
+    empty = Table.from_numpy(Domain([only, data.domain[0]]), np.tile([0, np.nan], (9, 1)))
+    for components in (None, 1):
+        with pytest.raises(OperationError, match="None of the features has values, or more"):
+            graph_of(empty, components=components)
     with (
         patch.object(louvain, "MOST_CLUSTERS", 1),
         pytest.raises(OperationError, match="too many for a column"),

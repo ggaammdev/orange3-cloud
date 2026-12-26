@@ -321,7 +321,9 @@ def test_refused():
     one = data[:3].copy()
     with one.unlocked():
         one.X[1:] = np.nan
+    same = Table.from_numpy(Domain([DiscreteVariable("only", values=("x",))]), np.zeros((9, 1)))
     for wrong, message in (
+        (same, "None of the features has values, or more than one category"),
         (infinite, r"infinite or very large values: b\."),
         (one, "At least two rows"),
         (data[:0], "At least 1 data instance"),

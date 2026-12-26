@@ -16,7 +16,7 @@ from collections.abc import Callable
 
 import numpy as np
 from scipy.linalg import cholesky, solve_triangular
-from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh
 
 from orangecontrib.cloud.server.ops.parallel import Report, shared_array
 
@@ -37,7 +37,7 @@ SOLVED = 1e-7
 
 
 class NotFound(ArithmeticError):
-    """The search for the eigenvectors didn't come to an end."""
+    """The search for the eigenvectors didn't come to an end, or there is nothing to find."""
 
 
 def shared_matrix(n_rows: int, dtype: type) -> np.ndarray:
@@ -110,7 +110,7 @@ def largest(
             maxiter=max_iter,
             tol=tolerance,
         )
-    except ArpackNoConvergence as exc:
+    except ArpackError as exc:  # it doesn't converge, or the matrix is only zeros
         raise NotFound(str(exc)) from exc
     return values[::-1], vectors[:, ::-1]
 

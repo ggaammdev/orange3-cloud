@@ -347,6 +347,8 @@ def test_refused():
     with infinite.unlocked():
         infinite.X[4, 1] = np.inf
     constant = numbers(np.ones((10, 3)))
+    # scikit-learn's distances between the rows of a small table are 0 here, by rounding.
+    times = numbers(np.column_stack([np.full(10, 1.6e9), np.arange(10) % 2]))
     for wrong, params, message in (
         (data[:0], {"method": "mds"}, "At least 1 data instance"),
         (data.transform(Domain([])), {"method": "mds"}, "At least 1 feature"),
@@ -355,6 +357,7 @@ def test_refused():
         (data.to_sparse(), {"method": "tsne"}, "Sparse data is not supported"),
         (infinite, {"method": "mds"}, r"infinite or very large values: x1\."),
         (constant, {"method": "spectral"}, "All rows have the same values"),
+        (times, {"method": "isomap"}, "finds no places for these rows"),
         (data, {"method": "tsne", "n_components": 4}, "at most 3 components"),
         (data, {"method": "isomap", "n_neighbors": 40}, "fewer than the 40 rows"),
         (data, {"method": "lle", "n_components": 3, "lle_method": "ltsa", "n_neighbors": 3},

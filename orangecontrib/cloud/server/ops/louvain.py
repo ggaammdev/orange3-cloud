@@ -89,21 +89,32 @@ TOO_LONG_COMMUNITIES = (
 TOO_MANY = "There are {:,} clusters, too many for a column. Choose more neighbors."
 
 
-def _normalized(table: Any, constant: np.ndarray) -> Any:
+def _usable(domain: Any, counts: np.ndarray) -> np.ndarray:
+    """Which features give the rows a value, by how many values each has. Orange leaves out
+    the others: those without values, and categorical ones with one category."""
+    return np.array(
+        [
+            count > 0 and (var.is_continuous or len(var.values) > 1)
+            for var, count in zip(domain.attributes, counts, strict=True)
+        ]
+    )
+
+
+def _normalized(table: Any, constant: np.ndarray, usable: np.ndarray) -> Any:
     """The table with the features divided by their deviations, as Orange's widget does it,
     but without constant ones for which rounding left a deviation."""
     from Orange.data import Domain
     from Orange.preprocess import Normalize
 
     data = Normalize(center=False)(table)
-    features = [
-        var
-        for var, same in zip(data.domain.attributes, constant, strict=True)
-        if not (same and getattr(var.compute_value, "factor", 1) != 1)
-    ]
-    if len(features) == len(constant):
+    variables = data.domain.attributes
+    factors = [getattr(var.compute_value, "factor", 1) for var in variables]
+    kept = ~(constant & (np.array(factors) != 1))
+    if kept.all():
         return data
-    return data.transform(Domain(features or data.domain.attributes[:1]))
+    if not (kept & usable).any():  # all rows are equal, which one of the features says
+        kept[np.argmax(usable)] = True
+    return data.transform(Domain([variables[i] for i in np.flatnonzero(kept)]))
 
 
 def _values(data: Any, params: NeighborGraphParams, progress: Progress) -> Any:
@@ -112,15 +123,12 @@ def _values(data: Any, params: NeighborGraphParams, progress: Progress) -> Any:
     from Orange.clustering.louvain import Louvain
     from Orange.projection import PCA
 
-    variables = numeric_features(data.domain)
-    if not variables:
-        raise refuse(NO_VALUES)
     if params.components is None:
         return Louvain().preprocess(data).X
     if len(data) <= FEW_ROWS:
         return PCA(n_components=params.components, random_state=RANDOM_STATE)(data)(data).X
     report = progress(0.0, 0.1)
-    n = params.components
+    variables, n = numeric_features(data.domain), params.components
     found = pca.principal_components(data, variables, n, normalize=False, report=report)
     used, X = [variables[i] for i in found.columns], np.empty((len(data), len(found)))
     rows = pca.ColumnValues(data, used)
@@ -177,10 +185,13 @@ def neighbor_graph(ctx: JobContext) -> dict[str, Any]:
     if n_rows < 2:
         raise refuse(TOO_FEW_ROWS)
     ctx.progress(0.0, f"Preparing {n_rows:,} rows")
-    constant = check_values(ctx, table, "The rows can't be compared").constant
+    found = check_values(ctx, table, "The rows can't be compared")
+    usable = _usable(table.domain, found.counts)
+    if not usable.any():
+        raise refuse(NO_VALUES)
     _check_memory(ctx, table, params)
     run = JobProgress(ctx, f"Comparing {n_rows:,} rows")
-    data = _normalized(table, constant) if params.normalize else table
+    data = _normalized(table, found.constant, usable) if params.normalize else table
     ctx.check_cancelled()
     X = _values(data, params, run.progress)
     del data

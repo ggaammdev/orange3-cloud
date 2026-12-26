@@ -293,6 +293,8 @@ def test_refused():
     with without.unlocked():
         without.Y[:] = np.nan
     constant = Table.from_numpy(Domain([DiscreteVariable("c", values=("a",))]), np.zeros((5, 1)))
+    names = DiscreteVariable("c", values=("a",), sparse=True), ContinuousVariable("x", sparse=True)
+    sparse = Table.from_numpy(Domain(names), sp.csr_matrix(np.tile([0, np.nan], (5, 1))))
     for wrong, method, message in (
         (data[:0], "lof", "At least 1 data instance"),
         (data.transform(Domain([])), "svm", "At least 1 feature"),
@@ -300,6 +302,7 @@ def test_refused():
         (large, "isolation_forest", r"infinite or very large values: x2\."),
         (nothing, "covariance", "None of the features has values"),
         (constant, "covariance", "None of the features has values"),
+        (sparse, "isolation_forest", "None of the features has values"),
         (without, "svm", "None of the rows has a target value"),
         (data[data.Y == 1][:1], "lof", "needs at least 2 rows"),
         (data.to_sparse(), "covariance", "can't be used with sparse data"),
