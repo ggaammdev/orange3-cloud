@@ -16,8 +16,9 @@ import numpy as np
 import pytest
 from conftest import SPEC, https_server
 from Orange.classification import LogisticRegressionLearner, NaiveBayesLearner, TreeLearner
-from Orange.data import Table
+from Orange.data import ContinuousVariable, Domain, Table
 from Orange.evaluation import CrossValidation, Results
+from Orange.preprocess import ProjectPCA
 from Orange.regression import LinearRegressionLearner
 from Orange.widgets.evaluate.owconfusionmatrix import OWConfusionMatrix
 from Orange.widgets.evaluate.owrocanalysis import OWROCAnalysis
@@ -33,7 +34,9 @@ from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.tables import ColumnSpec
 from orangecontrib.cloud.server import forked
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
+from orangecontrib.cloud.server.ops import evaluate, parts
 from orangecontrib.cloud.server.ops.parts import parallel_plan
+from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
 from orangecontrib.cloud.widgets import owcloudtestandscore
 from orangecontrib.cloud.widgets.owcloudtestandscore import OWCloudTestAndScore
 
@@ -46,6 +49,49 @@ def test_parallel_plan():
     # Memory for only 3 parts at a time.
     assert parallel_plan(20, 16, 10**9, 3 * 10**9 + 1) == (3, 5)
     assert parallel_plan(20, 16, 10**9, 0) == (1, 16)
+
+
+def evaluated(data, learners, **inputs):
+    """The ``evaluate`` job's values and its results."""
+    store = WorkerStore()
+    store.tables = {"data": data, **inputs}
+    params = {"method": "test_on_test_data"} if inputs else {"folds": 3}
+    ids = {name: name for name in store.tables}
+    ctx = JobContext("j-1", "evaluate", ids, params, {"learners": learners}, store)
+    values = evaluate.evaluate_operation(ctx)
+    return values, store.objects[ctx.objects["results"].id]
+
+
+def test_test_data_without_the_columns():
+    """Learned columns of a file, for example, aren't those that the machine learned: the models
+    get missing values. The job names them."""
+    data = ProjectPCA(n_components=2)(Table("heart_disease"))
+    target, learners = data.domain.class_var, [LogisticRegressionLearner()]
+    from_file = Table.from_numpy(
+        Domain([ContinuousVariable("PC1"), data.domain["PC2"]], target), data.X, data.Y
+    )
+    values, _ = evaluated(data, learners, test_data=from_file)
+    assert values["warnings"] == [evaluate.MISSING_COLUMNS.format("'PC1'")]
+    assert evaluated(data, learners, test_data=data[:50])[0]["warnings"] == []
+
+
+def test_failed_learners_and_memory(monkeypatch):
+    """The others' results take the places of those of learners that failed. The job refuses
+    predictions that don't fit in the memory."""
+    heart = Table("heart_disease")
+    good = [LogisticRegressionLearner(), NaiveBayesLearner()]
+    values, results = evaluated(heart, [LinearRegressionLearner(), *good])
+    assert [bool(learner["failed"]) for learner in values["learners"]] == [True, False, False]
+    _, expected = evaluated(heart, good)
+    assert results.learner_names == expected.learner_names
+    np.testing.assert_array_equal(results.predicted, expected.predicted)
+    np.testing.assert_array_equal(results.probabilities, expected.probabilities)
+    needed = results.predicted.nbytes + results.probabilities.nbytes
+    assert evaluate.predictions_bytes(heart.domain.class_var, len(heart), 2) == needed
+    needed += evaluate.scoring_bytes(len(heart), 3)
+    monkeypatch.setattr(parts, "make_room", lambda ctx, asked: needed - 1)
+    with pytest.raises(OperationError, match="predictions need about .* Use fewer learners"):
+        evaluated(heart, good)
 
 
 class TestCloudTestAndScore(base.WidgetTest):

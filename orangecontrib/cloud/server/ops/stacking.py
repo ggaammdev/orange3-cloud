@@ -18,6 +18,7 @@ from Orange.base import Learner, Model
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.server.ops.evaluate import predictions_bytes
 from orangecontrib.cloud.server.ops.learners import learner_name, resolved
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Part, Run, run_parts
 from orangecontrib.cloud.server.worker import JobContext, OperationError
@@ -73,6 +74,7 @@ def train_folds(ctx: JobContext, learner: Any, data: Any, progress: float) -> bo
         learners=[dumps(inner) for inner in stacked.learners],
         names=names,
         progress=progress,
+        result_bytes=predictions_bytes(data.domain.class_var, len(data), len(names)),
     )
     keys = [(fold, i) for fold in range(len(run.indices)) for i in range(len(names))]
     run_parts(ctx, run, keys, MIN_PART_MEMORY_FACTOR * table_memory(data))

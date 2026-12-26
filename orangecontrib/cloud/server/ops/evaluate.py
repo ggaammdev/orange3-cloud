@@ -17,6 +17,10 @@ run side by side as far as the worker's threads and memory allow. The values
 ``parallel``, ``threads_per_part``, ``part_memory_bytes``, ``processes`` and
 ``parts_run_again`` report how.
 
+**Memory.** With many classes, the learners' predictions can be much larger than the data. So
+each part's go to their place in the result when it is done, and the job refuses if the result
+and the scores don't fit (:func:`predictions_bytes`, :func:`scoring_bytes`).
+
 **Result.** An Orange ``Results`` object is assembled on the machine and
 stored as object ``results`` (kind ``results``; its ``size_bytes`` is the
 download size). The values hold the scores, computed with
@@ -49,7 +53,8 @@ from orangecontrib.cloud.server.ops.folds import (
     these,
 )
 from orangecontrib.cloud.server.ops.learners import learner_name
-from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Run, run_parts
+from orangecontrib.cloud.server.ops.model_columns import few_names, missing_columns
+from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Key, Run, run_parts
 from orangecontrib.cloud.server.ops.prepared_rows import refuse
 from orangecontrib.cloud.server.ops.rule_time import only_says
 from orangecontrib.cloud.server.worker import (
@@ -64,11 +69,14 @@ __all__ = [
     "RANDOM_STATE",
     "TEST_ON_TEST_DATA",
     "Evaluation",
+    "cells_per_row",
     "check_learners",
     "evaluate_operation",
+    "predictions_bytes",
     "results_one_vs_rest",
     "score",
     "score_results",
+    "scoring_bytes",
     "usable_scorers",
 ]
 
@@ -83,6 +91,11 @@ RANDOM_STATE = 42
 #: Orange's widget says so, and doesn't stratify the folds then.
 CANT_STRATIFY = (
     "Can't run stratified {}-fold cross validation; the least common class has only {} instances."
+)
+
+MISSING_COLUMNS = (
+    "The test data hasn't all columns that the models are trained on. They count as missing "
+    "values: {}."
 )
 
 #: Scores per target class only for targets with at most this many values.
@@ -192,6 +205,23 @@ def score_results(
     return scores
 
 
+def cells_per_row(class_var: Any) -> int:
+    """How many numbers a learner gives for a row: its prediction, and a probability for each
+    class."""
+    return 1 + len(getattr(class_var, "values", ()))
+
+
+def scoring_bytes(rows: int, cells: int) -> int:
+    """The memory for the scores of a learner that gave ``cells`` numbers for each of the
+    ``rows``: its prediction and the probabilities (measured: up to ten copies of them)."""
+    return 80 * rows * cells
+
+
+def predictions_bytes(class_var: Any, rows: int, learners: int) -> int:
+    """The memory for the predictions of so many ``learners`` for ``rows``."""
+    return 8 * rows * cells_per_row(class_var) * learners
+
+
 # --------------------------------------------------------------------------
 # The rows
 
@@ -209,6 +239,9 @@ class Evaluation(Run):
         )
         self.rows = rows_with_target(data)
         self.test_rows: Rows = None
+        self.results: Any = None
+        #: Why learners failed: the first fold where they did, and the error.
+        self.failures: dict[int, tuple[int, str]] = {}
         self._target = target_of(data, self.rows)
         if test_data is not None:
             if test_data.domain.class_var != data.domain.class_var:
@@ -242,6 +275,56 @@ class Evaluation(Run):
             return super().tables(fold, learner_i)
         return these(self.data, self.rows), these(self.test_data, self.test_rows)
 
+    def make_results(self, learners: list[Any]) -> None:
+        """Make Orange's ``Results`` (as ``Validation`` does), which the parts fill."""
+        from Orange.evaluation import Results
+
+        if self.indices is None:
+            row_indices, table = self.test_rows, self.test_data
+            if row_indices is None:
+                row_indices = np.arange(len(table))
+            folds: list[Any] = [Ellipsis]
+        else:
+            tests = [test_i for _, test_i in self.indices]
+            stops = np.cumsum([len(test_i) for test_i in tests]).tolist()
+            folds = [slice(*ends) for ends in zip([0, *stops], stops, strict=False)]
+            row_indices, table = np.concatenate(tests, axis=0), self.data
+        n = len(learners)
+        self.results = Results(
+            domain=table.domain,
+            nrows=len(row_indices),
+            learners=learners,
+            row_indices=row_indices,
+            folds=folds,
+            actual=table.Y[row_indices],  # not table[row_indices].Y: no copy of the table
+            score_by_folds=False,
+            train_time=np.zeros(n),
+            test_time=np.zeros(n),
+        )
+        rows, class_var = len(row_indices), table.domain.class_var
+        self.result_bytes = predictions_bytes(class_var, rows, n)
+        self.later_bytes = scoring_bytes(rows, cells_per_row(class_var))
+
+    def part_done(self, key: Key) -> None:
+        """Put the part's predictions in their place in the result. They go then."""
+        part, results = self.parts.pop(key), self.results
+        values = np.asarray(part.predicted) if part.failed is None else np.empty(0)
+        failed = part.failed
+        if values.ndim > 1 and values.shape[1] > 1:
+            failed = "Multiple targets are not supported."
+        fold, learner_i = key
+        if failed is not None:
+            first = min((fold, failed), self.failures.get(learner_i, (fold, failed)))
+            self.failures[learner_i] = first
+            results.failed[learner_i] = RuntimeError(first[1])
+            return
+        where = results.folds[fold]
+        results.predicted[learner_i][where] = values
+        results.train_time[learner_i] += part.train_time
+        results.test_time[learner_i] += part.test_time
+        if part.probabilities is not None:
+            results.probabilities[learner_i][where, :] = part.probabilities
+
 
 # --------------------------------------------------------------------------
 # The operation
@@ -258,73 +341,30 @@ def check_learners(learners: Any) -> list[Any]:
     return list(learners)
 
 
-def _results(run: Evaluation, learners: list[Any]) -> tuple[Any, list]:
-    """Assemble Orange's ``Results`` from the parts (as ``Validation`` does)."""
-    from Orange.evaluation import Results
-
-    if run.indices is None:
-        row_indices = run.test_rows
-        if row_indices is None:
-            row_indices = np.arange(len(run.test_data))
-        folds: list[Any] = [Ellipsis]
-        table = run.test_data
-    else:
-        tests = [test_i for _, test_i in run.indices]
-        folds, ptr = [], 0
-        for test_i in tests:
-            folds.append(slice(ptr, ptr + len(test_i)))
-            ptr += len(test_i)
-        row_indices = np.concatenate(tests, axis=0)
-        table = run.data
-    n = len(learners)
-    results = Results(
-        domain=table.domain,
-        nrows=len(row_indices),
-        learners=learners,
-        row_indices=row_indices,
-        folds=folds,
-        actual=table.Y[row_indices],  # not table[row_indices].Y: no copy of the table
-        score_by_folds=False,
-        train_time=np.zeros(n),
-        test_time=np.zeros(n),
-    )
-    failures: list[str | None] = [None] * n
-    for (fold, learner_i), part in sorted(run.parts.items()):
-        if failures[learner_i] is not None:
-            continue
-        if part.failed is not None:
-            failures[learner_i] = part.failed
-            results.failed[learner_i] = RuntimeError(part.failed)
-            continue
-        values = np.asarray(part.predicted)
-        if values.ndim > 1 and values.shape[1] > 1:
-            failures[learner_i] = "Multiple targets are not supported."
-            results.failed[learner_i] = ValueError(failures[learner_i])
-            continue
-        where = folds[fold]
-        results.predicted[learner_i][where] = values
-        results.train_time[learner_i] += part.train_time
-        results.test_time[learner_i] += part.test_time
-        if part.probabilities is not None:
-            results.probabilities[learner_i][where, :] = part.probabilities
-    return results, failures
-
-
 def _successful(results: Any, keep: list[int], names: list[str]) -> Any:
     """The results of the learners ``keep`` only, named ``names`` (Orange's
-    evaluation widgets read the names from ``learner_names``). A shallow
-    copy: ``results`` stays as it was."""
+    evaluation widgets read the names from ``learner_names``). Their predictions
+    take the places of the others', because there may be no memory for a copy."""
     results = copy.copy(results)
     if len(keep) < len(results.learners):
         results.learners = [results.learners[i] for i in keep]
-        results.predicted = results.predicted[keep]
-        if results.probabilities is not None:
-            results.probabilities = results.probabilities[keep]
+        for name in ("predicted", "probabilities"):
+            if (values := getattr(results, name)) is not None:
+                for place, i in enumerate(keep):
+                    values[place] = values[i]
+                setattr(results, name, values[: len(keep)])
         results.failed = [results.failed[i] for i in keep]
         results.train_time = results.train_time[keep]
         results.test_time = results.test_time[keep]
     results.learner_names = names
     return results
+
+
+def _missing_from(test_data: Any, data: Any) -> list[str]:
+    """A warning that names the features of ``data`` that ``test_data`` hasn't, if there are any:
+    the models get missing values instead."""
+    names = missing_columns(data.domain.attributes, test_data.domain)
+    return [MISSING_COLUMNS.format(few_names(names))] if names else []
 
 
 def _max_parallel(params: dict[str, Any]) -> int | None:
@@ -364,7 +404,7 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
         raise refuse(f"Unknown method '{method}'.")
     test_data = ctx.table("test_data") if method == TEST_ON_TEST_DATA else None
     run = Evaluation(data, test_data, learners)
-    warnings = run.split(ctx) if test_data is None else []
+    warnings = run.split(ctx) if test_data is None else _missing_from(test_data, data)
     n_folds = 1 if run.indices is None else len(run.indices)
     rows = count(data, run.rows) if test_data is None else count(test_data, run.test_rows)
 
@@ -372,6 +412,7 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
     if (only := only_says(ctx, learners, data, n_train, n_folds)) is not None:
         return only
 
+    run.make_results(learners)
     names = run.names
     keys = [(fold, i) for fold in range(n_folds) for i in range(len(learners))]
     min_part_bytes = MIN_PART_MEMORY_FACTOR * (
@@ -393,7 +434,8 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
         raise JobCancelled()
 
     ctx.progress(0.98, "Computing the scores")
-    results, failures = _results(run, learners)
+    results = run.results
+    failures = [run.failures.get(i, (0, None))[1] for i in range(len(learners))]
     scorers = usable_scorers(results.domain)
     scores = score_results(results, scorers)
     ctx.check_cancelled()

@@ -23,6 +23,7 @@ values, takes them for rows with the first one.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -33,7 +34,13 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ValidateParams, ValidateResult
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dumps
-from orangecontrib.cloud.server.ops.evaluate import check_learners, score
+from orangecontrib.cloud.server.ops.evaluate import (
+    cells_per_row,
+    check_learners,
+    predictions_bytes,
+    score,
+    scoring_bytes,
+)
 from orangecontrib.cloud.server.ops.folds import (
     Folds,
     make_folds,
@@ -45,6 +52,7 @@ from orangecontrib.cloud.server.ops.learners import learner_name
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Key, Run, run_parts
 from orangecontrib.cloud.server.ops.prepared_rows import refuse
 from orangecontrib.cloud.server.ops.rule_time import only_says
+from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = ["Validation", "validate_operation"]
@@ -74,6 +82,12 @@ class Validation(Run):
         if len(self.known) < k:
             raise refuse(f"At least {k} instances are needed.")
         self._folds = self.folds_for(self.known)
+        #: A learner's predictions, for all rows twice, are put together when they are scored.
+        #: Its last parts run next to the first ones of others.
+        at_once = 1 + math.ceil(worker_threads() / (k + 1))
+        class_var, rows = data.domain.class_var, len(self.known)
+        predictions = predictions_bytes(class_var, rows, 2 * at_once + 1)
+        self.result_bytes = predictions + scoring_bytes(rows, cells_per_row(class_var))
         #: For each learner: its score on its training data, and cross-validated.
         self.scores: list[tuple[float | None, float | None] | None] = [None] * len(learners)
 
