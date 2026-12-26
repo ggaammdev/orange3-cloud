@@ -406,11 +406,13 @@ class TestCloudPredictions(base.WidgetTest):
         self.wait_until_finished(w, timeout=60000)
         assert predict.NO_VALUES in str(w.Error.predictor_failed)
         assert "'age', 'gender', 'chest pain'" in str(w.Warning.missing_columns)
+        (replaced,) = w.sent.on_machine.values()
         broken = self.orange_model(LogisticRegressionLearner())
         del broken.skl_model.intercept_  # as if another version had saved it
         self.send_signal(w.Inputs.predictors, broken, 0, widget=w)
         self.wait_until_finished(w, timeout=60000)
         assert "Another version of Orange" in str(w.Error.predictor_failed)
+        assert replaced not in [info.id for info in self.session.client.list_objects()]
         broken = copy.copy(broken)
         broken.key = lambda: None
         self.send_signal(w.Inputs.predictors, broken, 0, widget=w)
