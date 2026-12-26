@@ -110,10 +110,10 @@ class TestCloudParameterFitter(StepWidgetTest):
                     label = w.parameter_combo.currentText()
                     new = [f"{label}: {value}" for value in values if value not in first]
                     assert jobs == [("validate", new)]
-        font = ("Fonts", "Font family", "Font family"), "Helvetica"
-        w.set_visual_settings(*font)
+        size = ("Fonts", "Axis title", "Font size"), 17  # not a font: each computer has its own
+        w.set_visual_settings(*size)
         again, _ = self.reopened(w, cloud, {"learner": learner})
-        assert self.drawn(again) == self.drawn(w) and again.visual_settings == dict([font])
+        assert self.drawn(again) == self.drawn(w) and again.visual_settings == dict([size])
         w.send_report()
         assert "2, 4, 6, 8, 10, 12, 14" in w.report_html
 
