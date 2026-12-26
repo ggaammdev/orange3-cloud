@@ -33,6 +33,7 @@ class TestCloudSaveData(test_aws_storage.AwsWidgetTest):
         self.objects = self.s3.buckets[self.bucket]["objects"]
         self.local = Table("heart_disease")
         self.cloud = self.upload(self.local)
+        self.objects.clear()  # its file, if no other test of the class uploaded it before
 
     def upload(self, table):
         w = self.create_widget(OWCloudUpload)
