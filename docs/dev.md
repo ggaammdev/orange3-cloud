@@ -892,7 +892,7 @@ CN2 is slow: it finds one rule after the other, by comparing all rows that are l
 
 ### Cloud Test & Score
 
-**Cloud Test & Score** (`widgets/owcloudtestandscore.py`) cross-validates learners (2 to 20 folds, stratified or not) or tests them on a second cloud table (Test Data). It sends the pickled learners and the tables' IDs as an `evaluate` job (`server/ops/evaluate.py`). The folds are the same as in Orange's Test & Score (`CrossValidation(k, stratified, random_state=42)`), so the scores are the same as Orange's on the same rows.
+**Cloud Test & Score** (`widgets/owcloudtestandscore.py`) cross-validates learners (2 to 20 folds, stratified or not) or tests them on a second cloud table (Test Data). It sends the pickled learners and the tables' IDs as an `evaluate` job (`server/ops/evaluate.py`). The folds are the same as in Orange's Test & Score (`CrossValidation(k, stratified, random_state=42)`; not stratified, with a warning, if a class has fewer rows than there are folds), so the scores are the same as Orange's on the same rows.
 
 Rows without a target value are left out before the folds are made, from both tables, as in Orange, and the widget says how many. The machine doesn't copy the table without them: `server/ops/folds.py` makes the folds from the target's known values alone, as row numbers of the whole table. So the row indices in the results are those of the cloud table, where Orange's are those of its copy without these rows. A table without any target value is refused, and so is one to train on that has only one, as in Orange.
 

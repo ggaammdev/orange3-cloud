@@ -80,6 +80,11 @@ TEST_ON_TEST_DATA = "test_on_test_data"
 #: The seed of Orange's Test & Score widget, so the folds are the same.
 RANDOM_STATE = 42
 
+#: Orange's widget says so, and doesn't stratify the folds then.
+CANT_STRATIFY = (
+    "Can't run stratified {}-fold cross validation; the least common class has only {} instances."
+)
+
 #: Scores per target class only for targets with at most this many values.
 MAX_TARGET_SCORES = 50
 
@@ -219,12 +224,17 @@ class Evaluation(Run):
         k, n_rows = int(ctx.params.get("folds", 10)), len(self._target)
         if not 2 <= k <= n_rows:
             raise refuse(f"Can't make {k} folds of {n_rows:,} rows.")
-        stratified = bool(ctx.params.get("stratified", True))
+        class_var, warnings = self.data.domain.class_var, []
+        stratified = bool(ctx.params.get("stratified", True)) and class_var.is_discrete
+        if stratified:
+            least = min(filter(None, np.bincount(self._target.astype(int))))
+            if least < k:  # Orange's class would stratify the other classes
+                stratified = False
+                warnings.append(CANT_STRATIFY.format(k, least))
         ctx.progress(0.0, f"Splitting {n_rows:,} rows into {k} folds")
         validation = CrossValidation(k=k, stratified=stratified, random_state=RANDOM_STATE)
-        class_var = self.data.domain.class_var
         self.indices = make_folds(validation, self._target, class_var, self.rows)
-        return list(dict.fromkeys(validation.warnings))
+        return warnings
 
     def tables(self, fold: int, learner_i: int) -> tuple[Any, Any]:
         """The tables that a part trains on and predicts."""

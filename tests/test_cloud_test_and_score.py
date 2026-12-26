@@ -250,8 +250,9 @@ def without_targets(data, rows):
     return data
 
 
-class TestUnknownTargets(StepWidgetTest):
-    """Tables that have rows without a target value, compared with Orange's Test & Score."""
+class TestAsOrange(StepWidgetTest):
+    """Tables that have rows without a target value, or a rare class, compared with Orange's
+    Test & Score."""
 
     __test__ = True
 
@@ -316,6 +317,14 @@ class TestUnknownTargets(StepWidgetTest):
         test_data = without_targets(heart, [0, 5])
         w, _ = self.compare(data, test_data, learners, np.setdiff1d(np.arange(len(heart)), [0, 5]))
         assert f"{len(left_out)} of Data and 2 of Test Data." in str(w.Warning.without_target)
+
+    def test_rare_class(self):
+        """The folds aren't stratified if a class has fewer rows than there are folds."""
+        zoo = Table("zoo")
+        w, _ = self.compare(zoo, None, [NaiveBayesLearner()], np.arange(len(zoo)))
+        assert "5-fold cross validation; the least common class has only 4" in str(
+            w.Warning.sampling
+        )
 
     def test_nothing_to_learn(self):
         """As in Orange, a table without target values, or with only one, is refused."""

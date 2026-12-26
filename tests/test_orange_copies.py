@@ -37,6 +37,7 @@ _PIVOT = "Orange.widgets.data.owpivot"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
 _PARAMETER_FITTER = "Orange.widgets.evaluate.owparameterfitter"
+_TEST_AND_SCORE = "Orange.widgets.evaluate.owtestandscore:OWTestAndScore"
 _COLUMN_PREDICTOR = "Orange.widgets.evaluate.owfeatureaspredictor:OWFeatureAsPredictor"
 _IMPUTE = "Orange.widgets.data.owimpute"
 _IMPUTERS = "Orange.preprocess.impute"
@@ -889,6 +890,12 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_FOREST}.set_rf": "c121783962b845f3",
         f"{_FOREST}.commit": "31b576b9b7fa6fe6",
         "Orange.utils.tree.skltreeadapter:SklTreeAdapter.get_indices": "14b576bd03e8644d",
+    },
+    "server/ops/evaluate.py: Evaluation; widgets/owcloudtestandscore.py": {
+        f"{_TEST_AND_SCORE}.set_train_data": "344481b96911e20c",
+        f"{_TEST_AND_SCORE}.set_test_data": "f29113669f1336d8",
+        f"{_TEST_AND_SCORE}._OWTestAndScore__update": "70058b975e704921",
+        f"{_TEST_AND_SCORE}.update_stats_model": "a8ecf78734967fb1",
     },
     "server/ops/validate.py: Validation": {
         f"{_PARAMETER_FITTER}:_search": "4768bd6b4d928fc1",
