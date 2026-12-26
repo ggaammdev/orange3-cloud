@@ -31,6 +31,7 @@ OPERATION_MODULES = (
     "outliers",
     "overlaps",
     "pca",
+    "permute",
     "plot_scores",
     "predict",
     "project",

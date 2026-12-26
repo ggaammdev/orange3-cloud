@@ -16,6 +16,7 @@ from Orange.widgets.evaluate.owparameterfitter import OWParameterFitter
 from step_widgets import StepWidgetTest
 
 from orangecontrib.cloud.client.api import CloudClient
+from orangecontrib.cloud.protocol.pickles import dumps
 from orangecontrib.cloud.server.ops.parts import _PartRunner
 from orangecontrib.cloud.server.ops.validate import Validation, validate_operation
 from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
@@ -263,8 +264,8 @@ def test_memory_of_parts():
         def memory(self, name):
             return {"0-0": 300, "1-0": 1000}[name]
 
-    learners = [forest(1), forest(2)]
-    run = Validation(None, Table("iris"), learners, ["1", "2"])
+    learners = [dumps(forest(1)), dumps(forest(2))]
+    run = Validation(None, Table("iris"), learners, ["1", "2"], 7)
     run.forked = Forked()
     runner = _PartRunner(None, run, [(0, 1)], None)
     runner.running = {"a": (0, 0), "b": (1, 0)}

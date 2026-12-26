@@ -13,7 +13,18 @@ import numpy as np
 
 from orangecontrib.cloud.server.ops.prepared_rows import refuse
 
-__all__ = ["Folds", "Rows", "count", "make_folds", "rows_with_target", "target_of", "these"]
+__all__ = [
+    "SAME_TARGET",
+    "Folds",
+    "Rows",
+    "count",
+    "make_folds",
+    "rows_with_target",
+    "target_of",
+    "these",
+]
+
+SAME_TARGET = "All rows have the same target value, so there is nothing to predict."
 
 #: Row numbers of a table; ``None`` for all rows.
 Rows = np.ndarray | None
@@ -45,7 +56,7 @@ def target_of(table: Any, rows: Rows, name: str = "data") -> np.ndarray:
     if not len(target):
         raise refuse(f"No row of the {name} has a target value.")
     if table.domain.has_discrete_class and target.min() == target.max():
-        raise refuse("All rows have the same target value, so there is nothing to predict.")
+        raise refuse(SAME_TARGET)
     return target
 
 

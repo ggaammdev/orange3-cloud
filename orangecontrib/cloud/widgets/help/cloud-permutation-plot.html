@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Permutation Plot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Permutation Plot</h1>
+<p class="summary">Shows whether a learner finds more in the data than chance, as Orange's Permutation Plot, in parallel on the machine and on all rows.</p>
+<p><img src="images/cloud-permutation-plot.png" alt="Cloud Permutation Plot with the scores of a random forest for a hundred permutations of the target: about 1 for all on the training data, but about 0.5 with cross-validation"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table with a target, for example from Cloud File</li><li><b>Learner</b>: the Learner output of one of Orange's learner widgets</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>The machine shuffles the target's values among the rows, so that they no longer have to do with the other columns, and scores the learner on this table. It does so many times: <b>Permutations</b> says how often. Each permutation gives two points:</p>
+<ul>
+<li><b>Train</b> (green circles): the learner is trained on all rows, and scored on the same rows</li>
+<li><b>CV</b> (blue squares): 7-fold cross-validation, so each row is predicted by a model that hasn't seen it</li>
+</ul>
+<p>The scores are the area under the ROC curve (AUC) for a categorical target, and R² for a numeric one. The position from left to right says how much the shuffled target is still like the true one: Spearman's correlation in percent, without its sign. The two points at 100 are the scores with the true target. The lines go from them through the average of the others, and <b>Info</b> has the lines' values at a correlation of 0 and of 100. The solid line is what guessing gives.</p>
+<p>A learner that finds something in the data has much better scores at 100 than at 0. If its Train line stays high at 0, the learner fits data without any meaning too, so its score on the training data says little. If its CV line is flat, the data don't say anything about the target that this learner can find.</p>
+<p>The permutations run side by side, as far as the machine's cores and memory allow, and their points appear as soon as they are there. Each needs eight trainings, so 100 permutations take about 800 times as long as one training, divided by the machine's cores. The widget says how long a run takes if that is more than a minute. <b>Stop</b> ends it at once and keeps the points that are there. <b>Start</b> goes on with the others, and more permutations compute only the new ones.</p>
+<p>The permutations are always the same ones, those of Orange's widget. Without a fixed seed (<b>Replicable training</b> in Random Forest), a learner that uses random numbers gives slightly different scores each time. The fonts and the grid can be changed with the button for visual settings in the status bar, as in Orange.</p>
+<h2>Differences from Orange's Permutation Plot</h2>
+<ul>
+<li>Rows without a target value aren't used, as in Orange's Test and Score. With such rows, Orange's Permutation Plot shows an error, or, if the target has two values, draws wrong scores.</li>
+<li>With a learner that uses random numbers without a fixed seed, Orange's widget also shuffles the target differently, because both take the same random numbers.</li>
+</ul>
+</body>
+</html>

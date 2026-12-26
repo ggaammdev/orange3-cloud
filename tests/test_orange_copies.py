@@ -37,6 +37,7 @@ _PIVOT = "Orange.widgets.data.owpivot"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
 _PARAMETER_FITTER = "Orange.widgets.evaluate.owparameterfitter"
+_PERMUTATION_PLOT = "Orange.widgets.evaluate.owpermutationplot"
 _TEST_AND_SCORE = "Orange.widgets.evaluate.owtestandscore:OWTestAndScore"
 _COLUMN_PREDICTOR = "Orange.widgets.evaluate.owfeatureaspredictor:OWFeatureAsPredictor"
 _IMPUTE = "Orange.widgets.data.owimpute"
@@ -239,6 +240,11 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_PARAMETER_FITTER}:FitterPlot": "dd21bbad5dd488ba",
         f"{_PARAMETER_FITTER}:_search": "4768bd6b4d928fc1",
         "Orange.base:Learner.FittedParameter": "ca2ccfaad5e73f02",
+    },
+    "widgets/owcloudpermutationplot.py: OWCloudPermutationPlot": {
+        f"{_PERMUTATION_PLOT}:OWPermutationPlot": "736718ceca2ee0cd",
+        f"{_PERMUTATION_PLOT}:PermutationPlot": "e8fd13d3d4f8d213",
+        f"{_PERMUTATION_PLOT}:permutation": "3d91491f17ebe8f9",
     },
     "widgets/owcloudunique.py: OWCloudUnique": {
         _UNIQUE: "b7c406c1d575f36d",
@@ -900,6 +906,11 @@ COPIES: dict[str, dict[str, str]] = {
     "server/ops/validate.py: Validation": {
         f"{_PARAMETER_FITTER}:_search": "4768bd6b4d928fc1",
         f"{_PARAMETER_FITTER}:_validate": "f0ef8396920839f7",
+    },
+    "server/ops/permute.py: Permutations": {
+        f"{_PERMUTATION_PLOT}:permutation": "3d91491f17ebe8f9",
+        f"{_PERMUTATION_PLOT}:_correlation": "592e63eed4f4e06f",
+        f"{_PERMUTATION_PLOT}:_validate": "a272ad923b28d7e8",
     },
     "server/ops/stacking.py: train_folds": {
         "Orange.ensembles.stack:StackedLearner": "d70abb5cde279276",

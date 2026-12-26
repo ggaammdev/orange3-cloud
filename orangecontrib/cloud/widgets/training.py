@@ -1,5 +1,5 @@
 """The base of the Cloud widgets that train Orange's learners on the machine: Cloud Learner,
-Cloud Test & Score and Cloud Parameter Fitter.
+Cloud Test & Score, Cloud Parameter Fitter and Cloud Permutation Plot.
 
 * **Stop.** Training can take long with any learner, and nothing says how long beforehand. So
   these widgets always have a button that stops the run, and starts it again after that.

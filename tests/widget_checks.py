@@ -482,6 +482,7 @@ CHECKS: dict[str, Check] = {
     ),
     # Cloud Parameter Fitter: test_cloud_parameter_fitter.py
     "Parameter Fitter": Check("evaluate.owparameterfitter.OWParameterFitter", extra=_learner),
+    # Cloud Permutation Plot: test_cloud_permutation_plot.py
     "Permutation Plot": Check("evaluate.owpermutationplot.OWPermutationPlot", extra=_learner),
     # Unsupervised
     # Cloud Distances: test_cloud_distances.py

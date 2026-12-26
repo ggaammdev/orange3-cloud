@@ -1,5 +1,5 @@
-"""The parts of an ``evaluate`` or ``validate`` job, run side by side in the job worker, and
-those of a ``fit`` job of Stacking (:mod:`.learn`).
+"""The parts of an ``evaluate``, ``validate`` or ``permute`` job, run side by side in the job
+worker, and those of a ``fit`` job of Stacking (:mod:`.learn`).
 
 A part is one learner on one fold (or on the test data), and every part is
 its own Dask task: the job's task secedes from the worker's thread pool

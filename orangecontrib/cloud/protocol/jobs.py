@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, JsonValue, model_validator
 
@@ -35,6 +35,8 @@ __all__ = [
     "OverlapsParams",
     "OverlapsResult",
     "PCAParams",
+    "PermuteParams",
+    "PermuteResult",
     "PlotScoresParams",
     "ProjectParams",
     "ProjectResult",
@@ -72,6 +74,7 @@ class JobKind(str, Enum):
     FIT = "fit"
     EVALUATE = "evaluate"
     VALIDATE = "validate"  #: scores of learners on their training data and on other rows
+    PERMUTE = "permute"  #: the same for a learner on tables with a shuffled target
     PREDICT = "predict"
     KMEANS = "kmeans"
     TSNE = "tsne"
@@ -204,6 +207,31 @@ class ValidateResult(BaseModel):
     threads_per_part: int
     part_memory_bytes: list[int]
     parts_run_again: int
+
+
+class PermuteParams(BaseModel):
+    """The ``params`` of a ``permute`` job, whose part ``learner`` is a learner. Its values are
+    a :class:`PermuteResult`."""
+
+    #: How often the target is shuffled for each score: 0 for the target as it is, and 5 for
+    #: the one that the fourth one is shuffled to. The same number gives the same target in
+    #: every job, that of Orange's Permutation Plot.
+    permutations: list[Annotated[int, Field(ge=0, le=100_000)]] = Field(min_length=1)
+    #: The folds of the cross-validation.
+    folds: int = Field(default=7, ge=2)
+    #: As for ``evaluate``.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class PermuteResult(ValidateResult):
+    """The values of a ``permute`` job's result: those of a ``validate`` job, for the
+    permutations instead of the learners. While it runs, its :attr:`JobInfo.values` has the
+    ``scores`` so far, all ``correlations`` and ``expected_seconds``: about how long the parts
+    take in all."""
+
+    #: For each permutation, how much its target is like the true one: Spearman's rank
+    #: correlation in percent, without its sign.
+    correlations: list[float]
 
 
 class PlotScoresParams(BaseModel):
@@ -537,8 +565,8 @@ class JobInfo(BaseModel):
     #: Set when the job failed or was cancelled; its message says why, e.g.
     #: that the machine cancelled it because Orange had been silent too long.
     error: ErrorResponse | None = None
-    #: What a job that finds one thing after the other (``validate``) has found so far, as
-    #: in :attr:`JobResult.values`.
+    #: What a job that finds one thing after the other (``validate``, ``permute``) has found so
+    #: far, as in :attr:`JobResult.values`.
     values: dict[str, JsonValue] = Field(default_factory=dict)
     created_at: datetime
     started_at: datetime | None = None

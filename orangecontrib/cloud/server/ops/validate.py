@@ -1,5 +1,5 @@
 """How well learners do on the rows that they are trained on, and on others: the ``validate``
-job, for Cloud Parameter Fitter.
+job, for Cloud Parameter Fitter (:mod:`.permute` uses its :class:`Validation` too).
 
 ``validate`` gets pickled Orange learners (part ``learners``) and a table (input ``data``). It
 gives two scores for each learner, with the scorer that Orange's Parameter Fitter uses for the
@@ -36,8 +36,6 @@ from orangecontrib.cloud.protocol.pickles import dumps
 from orangecontrib.cloud.server.ops.evaluate import check_learners, score
 from orangecontrib.cloud.server.ops.folds import (
     Folds,
-    Rows,
-    count,
     make_folds,
     rows_with_target,
     target_of,
@@ -56,33 +54,34 @@ ALL_ROWS = 0
 
 
 class Validation(Run):
-    """The learners of a job, scored as soon as their parts are done. Here all of them have the
-    same table and folds; override :meth:`table` and :meth:`folds` for others."""
+    """The learners of a job, scored as soon as their parts are done, with ``k`` folds. Here all
+    of them have the same table and folds; override :meth:`table` and :meth:`folds` for others."""
 
-    def __init__(self, ctx: JobContext, data: Any, learners: Sequence[Any], names: list[str]):
+    def __init__(self, ctx: JobContext, data: Any, learners: list[bytes], names: list[str], k: int):
         super().__init__(
             data=data,
             test_data=None,
             indices=None,
-            learners=[dumps(learner) for learner in learners],
+            learners=learners,
             names=names,
-            alike=True,  # one learner with several values of a parameter
+            alike=True,  # one learner, with several values of a parameter or several targets
         )
         self.ctx = ctx
+        self.k = k
         self.rows = rows_with_target(data)
+        #: The target values of these rows.
+        self.known = target_of(data, self.rows)
+        if len(self.known) < k:
+            raise refuse(f"At least {k} instances are needed.")
+        self._folds = self.folds_for(self.known)
         #: For each learner: its score on its training data, and cross-validated.
         self.scores: list[tuple[float | None, float | None] | None] = [None] * len(learners)
-        self._folds: Folds = []
 
-    def split(self, k: int) -> None:
-        """Make the ``k`` folds, or refuse the data."""
+    def folds_for(self, target: np.ndarray) -> Folds:
+        """The folds that Orange's widget makes when the rows with a target value have these."""
         from Orange.evaluation import CrossValidation
 
-        target = target_of(self.data, self.rows)
-        if len(target) < k:
-            raise refuse(f"At least {k} instances are needed.")
-        class_var = self.data.domain.class_var
-        self._folds = make_folds(CrossValidation(k=k), target, class_var, self.rows)
+        return make_folds(CrossValidation(k=self.k), target, self.data.domain.class_var, self.rows)
 
     def table(self, learner_i: int) -> Any:
         """The table for a learner. Its columns are those of ``data``."""
@@ -96,9 +95,7 @@ class Validation(Run):
         """All parts, those of one learner after those of the other. The part with all rows,
         which takes longest and needs the most memory, comes first."""
         return [
-            (fold, i)
-            for i in range(len(self.learners))
-            for fold in range(ALL_ROWS, len(self.folds(i)) + 1)
+            (fold, i) for i in range(len(self.learners)) for fold in range(ALL_ROWS, self.k + 1)
         ]
 
     # Called for the parts
@@ -119,32 +116,36 @@ class Validation(Run):
     def part_done(self, key: Key) -> None:
         """Score the learner if all of its parts are done. Its last ones may have ended at the
         same moment: then the first call scores it."""
-        i, folds = key[1], self.folds(key[1])
-        parts = [self.parts.get((fold, i)) for fold in range(len(folds) + 1)]
+        i, folds = key[1], range(ALL_ROWS + 1, self.k + 1)
+        parts = [self.parts.get((fold, i)) for fold in (ALL_ROWS, *folds)]
         for part in parts:
             if part is not None and part.failed is not None:
                 raise OperationError(ErrorCode.JOB_FAILED, f"{self.names[i]}: {part.failed}")
         if self.scores[i] is not None or any(part is None for part in parts):
             return
-        tested = np.concatenate([test for _, test in folds])
+        target = self.table(i).Y
+        tested = np.concatenate([test for _, test in self.folds(i)])
         self.scores[i] = (
-            self._score(i, [ALL_ROWS], self.rows),
-            self._score(i, range(1, len(folds) + 1), tested),
+            self._score(i, [ALL_ROWS], these(target, self.rows)),
+            self._score(i, folds, target[tested]),
         )
-        self.ctx.found({"scores": list(self.scores)})
+        self.ctx.found(self.found())
 
-    def _score(self, learner_i: int, folds: Sequence[int], rows: Rows) -> float | None:
-        """The score of the predictions for ``rows`` in these ``folds``, which go then."""
+    def found(self) -> dict[str, Any]:
+        """The job's values so far (``JobInfo.values``)."""
+        return {"scores": list(self.scores)}
+
+    def _score(self, learner_i: int, folds: Sequence[int], actual: np.ndarray) -> float | None:
+        """The score of the predictions in these ``folds``, which go then."""
         from Orange.evaluation import Results
 
         parts = [self.parts.pop((fold, learner_i)) for fold in folds]
-        target = self.table(learner_i).Y
         probabilities = None
         if parts[0].probabilities is not None:
             probabilities = np.concatenate([part.probabilities for part in parts])[None]
         results = Results(
             domain=self.data.domain,
-            actual=target if rows is None else target[rows],
+            actual=actual,
             predicted=np.concatenate([np.ravel(part.predicted) for part in parts])[None],
             probabilities=probabilities,
             score_by_folds=False,
@@ -176,9 +177,8 @@ def validate_operation(ctx: JobContext) -> dict[str, Any]:
     if data.domain.class_var is None:
         raise refuse("The data has no target variable.")
     ctx.progress(0.0, f"Splitting {len(data):,} rows into {params.folds} folds")
-    run = Validation(ctx, data, learners, names)
-    run.split(params.folds)
-    rows = count(data, run.rows)
+    run = Validation(ctx, data, [dumps(learner) for learner in learners], names, params.folds)
+    rows = len(run.known)
     if (only := only_says(ctx, learners, data, rows, params.folds)) is not None:
         return only
     keys = run.keys()
