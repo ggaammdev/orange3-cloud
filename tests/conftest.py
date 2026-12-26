@@ -1,5 +1,6 @@
 """Shared test helpers: an in-process HTTPS server, a fake machine provider,
-and settings and state folders that keep the user's own out of the tests."""
+settings and state folders that keep the user's own out of the tests, and one
+QApplication for all of them."""
 
 import contextlib
 import socket
@@ -30,6 +31,19 @@ def _private_settings(tmp_path, monkeypatch):
     """Never read or write the user's Orange settings or machine handle."""
     monkeypatch.setenv("ORANGE3_CLOUD_SETTINGS_FILE", str(tmp_path / "settings.ini"))
     monkeypatch.setenv("ORANGE3_CLOUD_STATE_DIR", str(tmp_path / "state"))
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _one_application():
+    """The same QApplication for all tests. When one ends with a test that made it, PyQt
+    deletes the timers that classes hold, such as that of Orange's Pythagorean Tree, and a
+    later test of the class fails."""
+    app = None
+    with contextlib.suppress(ImportError):  # the machine's own environment has no Qt
+        from AnyQt.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication(["tests"])
+    yield app
 
 
 @contextlib.contextmanager

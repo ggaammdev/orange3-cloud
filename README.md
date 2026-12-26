@@ -91,7 +91,7 @@ With Docker Desktop or OrbStack running, choose **Local (Docker)** in Cloud sett
 Start with **Cloud File** and connect its output the way you would connect Orange's File widget. Every widget of Orange has its place in a cloud workflow:
 
 - **These work as they are:** Select Columns, Select Rows, Formula (Feature Constructor), Edit Domain, Continuize, Color and Apply Domain. They record their steps, and the machine replays them on all rows.
-- **For the others, use the Cloud widget with the same name:** Cloud Group By for Group by, Cloud Box Plot for Box Plot, Cloud PCA for PCA. It is in the section of the toolbox with the same name, and has the same options.
+- **For the others, use the Cloud widget with the same name:** Cloud Group By for Group by, Cloud Box Plot for Box Plot, Cloud PCA for PCA. It is in the section of the toolbox with the same name, and has the same options. One works differently: for Cloud Preprocess, choose the steps in Orange's Preprocess, and connect its Preprocessor output to the Cloud widget.
 - **Learners** are Orange's own (Random Forest, Logistic Regression, Tree, ...). Connect their Learner output to Cloud Learner or Cloud Test & Score, and the data only to that Cloud widget.
 - **Results and models come back to Orange's own widgets:** Cloud Test & Score's results go to ROC Analysis and Confusion Matrix, and a model that you download from Cloud Learner goes to Tree Viewer, Nomogram or Save Model.
 - **What you select goes on.** Select bars, boxes, points or clusters in a Cloud widget, and all of their rows go on as a cloud table, whether they are ten or ten million.
