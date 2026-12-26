@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import RemoteTableError
+from orangecontrib.cloud.data.viewer_data import for_viewers
 
 if TYPE_CHECKING:
     from Orange.data import Domain
@@ -59,9 +60,9 @@ class CloudModel:
         return self.object_id
 
     def download(self, client: CloudClient, machine_id: str | None = None) -> Any:
-        """Download the Orange model (``GET /v1/objects/{id}``)."""
+        """Download the Orange model (``GET /v1/objects/{id}``), ready for Orange's viewers."""
         object_id = self.resolve(machine_id)
         try:
-            return client.get_object(object_id)
+            return for_viewers(client.get_object(object_id))
         except CloudNotFoundError as exc:
             raise ModelUnavailableError() from exc

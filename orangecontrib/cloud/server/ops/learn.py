@@ -35,6 +35,7 @@ from orangecontrib.cloud.server.ops.parallel import in_processes
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR
 from orangecontrib.cloud.server.ops.rule_time import is_rule_learner, only_says
 from orangecontrib.cloud.server.ops.stacking import train_folds
+from orangecontrib.cloud.server.ops.viewer_data import for_viewers
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
@@ -68,17 +69,6 @@ class _Failed(NamedTuple):
     details: str
 
 
-def _for_viewers(model: Any, data: Any) -> Any:
-    """The model with what Orange's widgets for models read from it besides its own. In
-    Orange it is the training data, which the learner's widget adds; here it is a table with
-    the same columns and no rows."""
-    from Orange.classification.rules import _RuleClassifier
-
-    if isinstance(model, _RuleClassifier):  # CN2 Rule Viewer
-        model.instances = data[:0]
-    return model
-
-
 def _train(ctx: JobContext, learner: Any, data: Any, status: str, start: float) -> Any:
     """The model of ``learner`` for ``data``, trained in a process where that is possible."""
     trained = resolved(learner, data)
@@ -86,7 +76,7 @@ def _train(ctx: JobContext, learner: Any, data: Any, status: str, start: float) 
 
     def work(_: int) -> Any:
         try:
-            return _for_viewers(train(learner, data), data)
+            return for_viewers(train(learner, data), data)
         except (JobCancelled, MemoryError):
             raise
         except Exception as exc:  # noqa: BLE001 - job runner: reported as the job's error

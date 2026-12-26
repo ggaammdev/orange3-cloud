@@ -81,6 +81,8 @@ _OUTLIERS = "Orange.widgets.data.owoutliers"
 _DETECTION = "Orange.classification.outlier_detection"
 _NEIGHBORS = "Orange.widgets.data.owneighbors:OWNeighbors"
 _RULES = "Orange.widgets.model.owrules"
+_FOREST = "Orange.widgets.visualize.owpythagoreanforest:OWPythagoreanForest"
+_NOMOGRAM = "Orange.widgets.visualize.ownomogram:OWNomogram"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -867,6 +869,14 @@ COPIES: dict[str, dict[str, str]] = {
     "server/rules.py: RuleLearner, RuleClassifier": {
         f"{_RULES}:CustomRuleClassifier": "2d90f9fb0e39736e",
         f"{_RULES}:CustomRuleLearner": "0b67d4d04c2089b2",
+    },
+    "server/ops/viewer_data.py: nomogram_data; data/viewer_data.py": {
+        f"{_NOMOGRAM}.reconstruct_domain": "e19eb03e21624f1d",
+        f"{_NOMOGRAM}.calculate_log_reg_coefficients": "541e18524c549e33",
+        f"{_NOMOGRAM}._init_feature_marker_values": "2f2fe7ef8aa72084",
+        f"{_FOREST}.set_rf": "c121783962b845f3",
+        f"{_FOREST}.commit": "31b576b9b7fa6fe6",
+        "Orange.utils.tree.skltreeadapter:SklTreeAdapter.get_indices": "14b576bd03e8644d",
     },
     "server/ops/stacking.py: train_folds": {
         "Orange.ensembles.stack:StackedLearner": "d70abb5cde279276",

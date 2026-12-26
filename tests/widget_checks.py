@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 from AnyQt.QtCore import Qt
+from AnyQt.QtWidgets import QGraphicsRectItem
 from Orange.base import Learner
 from Orange.classification import (
     LogisticRegressionLearner,
@@ -31,7 +32,7 @@ from Orange.widgets.model import owrules
 from orangecontrib.cloud.protocol.pickles import loads
 from orangecontrib.cloud.widgets.owcloudpreprocess import OWCloudPreprocess
 
-__all__ = ["CHECKS", "Check"]
+__all__ = ["CHECKS", "Check", "shown_nomogram"]
 
 
 @dataclass
@@ -192,6 +193,24 @@ def _saved_tree(w):
         w.do_save()
         model = loads(Path(w.filename).read_bytes())
     return type(model), len(model.instances), model.root.value.tolist()
+
+
+def shown_nomogram(w):
+    """The axes of a logistic regression, and where the markers are at first."""
+    points = [np.round(axis, 6).tolist() for axis in w.points]
+    return str(w.domain), points, np.round(w.feature_marker_values, 6).tolist()
+
+
+def _shown_forest(w):
+    """The squares of each tree of a forest: their sizes, and colors for each target class."""
+    shown = [w.ui_info.text(), w.depth_limit]
+    for target in range(w.ui_target_class_combo.count()):
+        w.ui_target_class_combo.setCurrentIndex(target)
+        for tree in range(len(w.forest_model)):
+            scene = w.forest_model.data(w.forest_model.index(tree))
+            squares = [item for item in scene.items() if isinstance(item, QGraphicsRectItem)]
+            shown += [(round(s.rect().width(), 6), s.brush().color().name()) for s in squares]
+    return shown
 
 
 def _numeric_target(data):
@@ -386,7 +405,8 @@ CHECKS: dict[str, Check] = {
     ),
     "Pythagorean Forest": Check(
         "visualize.owpythagoreanforest.OWPythagoreanForest",
-        extra=_trained("random_forest", RandomForestLearner(n_estimators=3)),
+        extra=_trained("random_forest", RandomForestLearner(n_estimators=3, random_state=0)),
+        shows=_shown_forest,
     ),
     "Nomogram": Check(
         "visualize.ownomogram.OWNomogram",
@@ -396,7 +416,7 @@ CHECKS: dict[str, Check] = {
     "Nomogram: logistic regression": Check(
         "visualize.ownomogram.OWNomogram",
         extra=_trained("classifier", LogisticRegressionLearner(), data=None),
-        outcome="crash",
+        shows=shown_nomogram,
     ),
     "Scoring Sheet Viewer": Check(
         "visualize.owscoringsheetviewer.OWScoringSheetViewer",
