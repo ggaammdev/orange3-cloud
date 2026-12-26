@@ -86,10 +86,10 @@ class TestCloudPermutationPlot(StepWidgetTest):
                             self.set_number(widget, n)
                         self.assert_same(w, orange)
                     assert jobs == [("permute", [0, 1, 2, 3, 4]), ("permute", [5, 6])]
-        font = ("Fonts", "Font family", "Font family"), "Helvetica"
-        w.set_visual_settings(*font)
+        size = ("Fonts", "Axis title", "Font size"), 17  # not a font: each computer has its own
+        w.set_visual_settings(*size)
         again, _ = self.reopened(w, cloud, {"learner": learner})
-        assert again.visual_settings == dict([font]) and again.n_permutations == 2
+        assert again.visual_settings == dict([size]) and again.n_permutations == 2
         self.assert_same(again, orange)
         w.send_report()
         assert "Corr = 100" in w.report_html
