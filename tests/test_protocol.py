@@ -15,6 +15,10 @@ from pydantic import BaseModel
 
 from orangecontrib.cloud import protocol
 from orangecontrib.cloud.protocol import pickles
+from orangecontrib.cloud.protocol.distance_files import (
+    ExportDistancesRequest,
+    LoadDistancesRequest,
+)
 from orangecontrib.cloud.protocol.distances import (
     CellsRequest,
     MatrixInfo,
@@ -228,6 +232,8 @@ EXAMPLES: list[BaseModel] = [
     OrderDistancesParams(ordered_leaves=True, merges=50),
     SelectDistancesParams(ranges=[(0, 3), (10, 12)]),
     TransformDistancesParams(normalization="unit", inversion="one_minus"),
+    LoadDistancesRequest(uri="gs://bucket/a.xlsx", format="xlsx", name="a", auto_symmetric=False),
+    ExportDistancesRequest(format="dst"),
     JobRequest(
         kind=JobKind.EVALUATE,
         inputs={"data": "t-1", "models": ["o-1", "o-2"]},

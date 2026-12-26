@@ -466,6 +466,7 @@ CHECKS: dict[str, Check] = {
     "Distance Transformation": Check(
         "unsupervised.owdistancetransformation.OWDistanceTransformation", extra=_distances
     ),
+    # Cloud Distance File, Cloud Save Distance Matrix: test_cloud_distance_files.py
     "Save Distance Matrix": Check("unsupervised.owsavedistances.OWSaveDistances", extra=_distances),
     "Distance File": Check("unsupervised.owdistancefile.OWDistanceFile"),
 }

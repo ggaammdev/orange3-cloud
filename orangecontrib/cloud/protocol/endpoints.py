@@ -8,6 +8,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from orangecontrib.cloud.protocol.distance_files import (
+    ExportDistancesRequest,
+    LoadDistancesRequest,
+)
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixInfo
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, ObjectInfo
@@ -211,6 +215,15 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         response_model=DeleteResponse,
     ),
     Endpoint(
+        "POST",
+        f"{_P}/distances",
+        "Load a distance matrix from a file",
+        request_body="json",
+        request_model=LoadDistancesRequest,
+        response_model=JobInfo,
+        job=True,
+    ),
+    Endpoint(
         "GET",
         f"{_P}/distances/{{id}}",
         "What a distance matrix is like",
@@ -223,5 +236,14 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         request_body="json",
         request_model=CellsRequest,
         response_body="pickle",
+    ),
+    Endpoint(
+        "POST",
+        f"{_P}/distances/{{id}}/export",
+        "Write a distance matrix to a file",
+        request_body="json",
+        request_model=ExportDistancesRequest,
+        response_model=JobInfo,
+        job=True,
     ),
 )

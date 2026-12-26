@@ -145,6 +145,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Venn Diagram | Shows how many rows or columns up to five tables have in common, as Orange's Venn Diagram, from all rows. The selected regions go on as a cloud table. |
 | Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |
 | Cloud Distance Transformation | Normalizes and inverts the distances of such a matrix, as Orange's Distance Transformation. |
+| Cloud Distance File, Cloud Save Distance Matrix | Load a distance matrix from a file into the machine's memory, and save one as a file, in the formats of Orange's Distance File (`.dst` and Excel), in your cloud's storage or on your computer. A saved matrix loads again unchanged. |
 | Cloud Distance Matrix, Cloud Distance Map | Show a distance matrix that stays on the machine, a page at a time or as an image sorted by clustering, as Orange's Distance Matrix and Distance Map. In the image of a large matrix, each cell is the average of a block of distances, so every one counts. The selected rows go on as a cloud table. |
 
 Each widget's help page (press F1 or click "?" in the widget) explains its options. [docs/supported-widgets.md](docs/supported-widgets.md) lists what each of Orange's own widgets does on cloud data, and what to use instead of the ones that don't work.
@@ -168,7 +169,7 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 - **The network rule** `orange3-cloud-https` (a firewall rule on Google Cloud, a security group on AWS, a network security group on Azure) lets only your computer's current public IP address reach the machine, on one port (TCP 8443). The add-on updates it when your address changes.
 - **The machine** on Google Cloud runs as your project's default Compute Engine service account, with read-only access to Cloud Storage. On AWS and Azure it has no access to your storage of its own: for each file it loads, the add-on gives it a short-lived, read-only link, signed with your sign-in. No machine may write to your storage: when you save a file there with Cloud Save Data, the add-on makes short-lived links for that one file with your sign-in, which take its bytes, and finishes the file itself. On Azure, the machine may deallocate its own VM, so that it stops costing compute when it stops, and nothing else. Its machine image is public, and at boot it installs your exact package versions from the Python Package Index.
 - **The storage for your files** is private: the Cloud Storage bucket has uniform access and public access prevention on, the S3 bucket blocks all public access, and the Azure storage account has public access and account keys off.
-- **Workflow files (`.ows`) contain no connection settings or credentials,** so you can share them. They do contain file paths and URLs that Cloud File loads and Cloud Save Data saves to.
+- **Workflow files (`.ows`) contain no connection settings or credentials,** so you can share them. They do contain file paths and URLs that Cloud File and Cloud Distance File load, and that Cloud Save Data and Cloud Save Distance Matrix save to.
 
 ## Supported platforms
 

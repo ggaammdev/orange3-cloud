@@ -290,7 +290,7 @@ class TestCloudSaveData(test_aws_storage.AwsWidgetTest):
         enter(w.name_edit, "a/b")
         assert w.Error.no_place.is_shown() and w.file_name == ""
         with patch.object(type(self.provider), "stores_uploads", False):
-            w._show_state()
+            w.show_state()
             assert w.current_destination() is Destination.COMPUTER
             assert not w.storage_button.isEnabled() and w.destination == 0
             enter(w.place_edit, "HTTPS://x.example/a.csv?sig=secret")

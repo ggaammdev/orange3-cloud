@@ -71,6 +71,8 @@ _DISTANCE = "Orange.distance.distance"
 _DISTANCE_MATRIX = "Orange.widgets.unsupervised.owdistancematrix"
 _DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
 _DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
+_DISTANCE_FILE = "Orange.misc.distmatrix:DistMatrix"
+_DISTANCE_SHEET = "Orange.misc._distmatrix_xlsx"
 _DISTANCE_TRANSFORMATION = "Orange.widgets.unsupervised.owdistancetransformation"
 _PCA = "Orange.widgets.unsupervised.owpca"
 _CORRELATIONS = "Orange.widgets.data.owcorrelations"
@@ -583,6 +585,24 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owclouddistancetransformation.py: OWCloudDistanceTransformation": {
         f"{_DISTANCE_TRANSFORMATION}:OWDistanceTransformation": "c85adb9f1a102c68",
+    },
+    "server/distance_reader.py: read_distances": {
+        f"{_DISTANCE_FILE}.from_file": "b46d3e6984e16b62",
+        f"{_DISTANCE_FILE}._from_dst": "015ec228103cd8b9",
+        f"{_DISTANCE_FILE}.auto_symmetricized": "d5c335f7f0fafb9a",
+        f"{_DISTANCE_SHEET}:read_matrix": "95dc5cf134ab6ef9",
+        f"{_DISTANCE_SHEET}:_get_labels": "e86ac4034af24e90",
+        f"{_DISTANCE_SHEET}:_matrix_from_cells": "ee77b73429a01b8f",
+    },
+    "server/distance_writer.py: file_labels, write_distances": {
+        f"{_DISTANCE_FILE}._save_dst": "982f3e47a6c21cee",
+        f"{_DISTANCE_FILE}._trivial_labels": "4c6a37293c2a040c",
+        f"{_DISTANCE_FILE}.get_labels": "5949059331220830",
+        f"{_DISTANCE_SHEET}:write_matrix": "441ad87660e13938",
+    },
+    "widgets/owclouddistancefile.py, widgets/owcloudsavedistancematrix.py": {
+        "Orange.widgets.unsupervised.owdistancefile:OWDistanceFile": "5a3dd9ab1d19c4f8",
+        "Orange.widgets.unsupervised.owsavedistances:OWSaveDistances": "1688db89e8ccfe3c",
     },
     "widgets/owclouddistancematrix.py: OWCloudDistanceMatrix": {
         f"{_DISTANCE_MATRIX}:OWDistanceMatrix.__init__": "954044cb84e8ddcc",

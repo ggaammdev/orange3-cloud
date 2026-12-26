@@ -142,8 +142,10 @@ Large results stay on the machine; the result only references them. Asking for t
 | `GET /v1/objects/{id}` | | pickle | |
 | `GET /v1/objects/{id}/info` | | `ObjectInfo` | |
 | `DELETE /v1/objects/{id}` | | `DeleteResponse` | |
+| `POST /v1/distances` | `LoadDistancesRequest` | `JobInfo` | yes |
 | `GET /v1/distances/{id}` | | `MatrixInfo` | |
 | `POST /v1/distances/{id}/cells` | `CellsRequest` | pickle | |
+| `POST /v1/distances/{id}/export` | `ExportDistancesRequest` | `JobInfo` | yes |
 
 ### Machine
 
@@ -449,7 +451,22 @@ Frees the object. Returns `DeleteResponse`.
 
 ### Distances
 
-Parts of a distance matrix that a `distances` job left on the machine, for the widgets that show it. `{id}` is its object ID. Rows and columns are named by their positions from 0.
+Distance matrices on the machine: from a file, to a file, and parts of them for the widgets that show them. `{id}` is the object ID of a matrix (kind `distances`). Rows and columns are named by their positions from 0.
+
+#### `POST /v1/distances`
+
+Reads a distance matrix from a file, for Cloud Distance File. Runs as a job of kind `load_distances`.
+
+- Body: `LoadDistancesRequest`: `uri` or `upload_id` (where the file is, as in `POST /v1/tables`), `format` (`dst`: Orange's text format, or `xlsx`: Excel; default: by the file's name), `name` (default: the file's) and `auto_symmetric` (default `true`: if one side of the diagonal has no distances, copy the other side).
+- The job gives the object `distances` (an `Orange.misc.DistMatrix`) and the table `items`, which says what the distances are between: between rows, a row for each with the meta column `label`, if the file has labels; between columns, a numeric column for each and no rows. Values: `items`, `axis` (`rows` or `columns`), `labels` (the columns' names, else `null`), `missing` (how many distances the file doesn't have; they are 0), `notes` (sentences on how the file was read) and `seconds`.
+- The file is copied to the machine's disk first. Its first lines say how large the matrix is, and the memory is checked before it is made: `payload_too_large` if it doesn't fit. A file that isn't a distance matrix, is damaged or ends too early gives `bad_request` with the reason.
+
+#### `POST /v1/distances/{id}/export`
+
+Writes the matrix to a file on the machine's disk, for Cloud Save Distance Matrix. Runs as a job of kind `export_distances`; its values are `download_id`, `size_bytes` and `warnings`, as for `POST /v1/tables/{id}/export`, and the file is fetched or sent to storage in the same way.
+
+- Body: `ExportDistancesRequest`: `format` (`dst` or `xlsx`).
+- The numbers have all their digits, so `POST /v1/distances` gives the same matrix for the file. A `.dst` file has only the distances below the diagonal if those above it are the same. An `.xlsx` file always has all of them, and more than 16,384 columns (with labels, 16,383) give `payload_too_large`.
 
 #### `GET /v1/distances/{id}`
 

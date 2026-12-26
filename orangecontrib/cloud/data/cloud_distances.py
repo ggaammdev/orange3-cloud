@@ -10,9 +10,9 @@ brings the matrix to this computer, for small ones.
 
 :func:`check_memory` refuses, before the job runs, distances that don't fit
 in the machine's free memory, :func:`check_linkage_memory` a clustering of
-them, :func:`check_transformation_memory` a second matrix, and :func:`check_embedding_memory`
-the methods of Cloud Manifold Learning, which compare all rows too; the machine checks again
-itself.
+them, :func:`check_transformation_memory` a second matrix, :func:`check_file_memory` the
+matrix in a file, and :func:`check_embedding_memory` the methods of Cloud Manifold Learning,
+which compare all rows too; the machine checks again itself.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import MachineType
 from orangecontrib.cloud.client.providers.sizes import largest_memory_gb, smallest_machine_type
 from orangecontrib.cloud.data.remote_table import RemoteTable, RemoteTableError
+from orangecontrib.cloud.protocol.distance_files import file_too_large_message
 from orangecontrib.cloud.protocol.distances import second_matrix_too_large_message
 from orangecontrib.cloud.protocol.jobs import ManifoldParams
 from orangecontrib.cloud.protocol.machine import InfoResponse
@@ -51,6 +52,7 @@ __all__ = [
     "DistancesTooLargeError",
     "DistancesUnavailableError",
     "check_embedding_memory",
+    "check_file_memory",
     "check_linkage_memory",
     "check_mds_memory",
     "check_memory",
@@ -59,7 +61,8 @@ __all__ = [
 ]
 
 DISTANCES_UNAVAILABLE = (
-    "These cloud distances are no longer available. Compute them again (Cloud Distances)."
+    "These cloud distances are no longer available. Compute them again (Cloud Distances), or load "
+    "their file again (Cloud Distance File)."
 )
 #: Share of the machine's free memory that a job may use (the machine stops
 #: its worker at 95% of the worker's memory limit and lets jobs fill 90%).
@@ -196,6 +199,16 @@ def check_transformation_memory(
     if needed > free:
         message = second_matrix_too_large_message(distances.n_items, distances.axis, needed, free)
         _too_large(message, 2 * needed, info, sizes)
+    return needed
+
+
+def check_file_memory(n_items: int, info: InfoResponse, sizes: Sequence[MachineType] = ()) -> int:
+    """The memory of the distances between ``n_items`` that a file has; raises
+    :class:`DistancesTooLargeError` as :func:`check_memory` does."""
+    needed = 8 * n_items**2
+    free = int(FREE_SHARE * info.memory_free_bytes)
+    if needed > free:
+        _too_large(file_too_large_message(n_items, needed, free), needed, info, sizes)
     return needed
 
 

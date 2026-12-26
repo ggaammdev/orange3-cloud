@@ -50,6 +50,10 @@ from orangecontrib.cloud.client.errors import (
     CloudError,
     error_class,
 )
+from orangecontrib.cloud.protocol.distance_files import (
+    ExportDistancesRequest,
+    LoadDistancesRequest,
+)
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
@@ -690,6 +694,15 @@ class CloudClient:
     def delete_object(self, object_id: str) -> DeleteResponse:
         """``DELETE /v1/objects/{id}``."""
         return self._json("DELETE", f"/objects/{object_id}", DeleteResponse)
+
+    def load_distances(self, request: LoadDistancesRequest) -> JobInfo:
+        """``POST /v1/distances``: start a job that reads a distance matrix from a file."""
+        return self._json("POST", "/distances", JobInfo, **_body(request))
+
+    def export_distances(self, object_id: str, request: ExportDistancesRequest) -> JobInfo:
+        """``POST /v1/distances/{id}/export``: start a job that writes a distance matrix to a
+        file. Its values are those of :meth:`export_table`."""
+        return self._json("POST", f"/distances/{object_id}/export", JobInfo, **_body(request))
 
     def distance_matrix(self, object_id: str) -> MatrixInfo:
         """``GET /v1/distances/{id}``: what a distance matrix on the machine is like."""

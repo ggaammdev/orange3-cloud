@@ -1,6 +1,6 @@
-"""What the widgets that send data from this computer share (Cloud File and
-Cloud Upload): the file's way to the machine, and its storage in the user's
-cloud account. Cloud Save Data saves to the same storage.
+"""What the widgets that send data from this computer share (Cloud File, Cloud Distance File
+and Cloud Upload): the file's way to the machine, and its storage in the user's
+cloud account. The widgets that save files (:mod:`.saving`) use the same storage.
 
 A local machine gets a file directly. On a cloud it goes to the provider's
 storage, e.g. the project's bucket, which is created after the user agrees
@@ -27,7 +27,7 @@ from orangecontrib.cloud.client.providers.base import (
 from orangecontrib.cloud.data.estimate import MemoryEstimate, format_bytes
 from orangecontrib.cloud.gui.uploaded_files import UploadedFilesDialog
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
-from orangecontrib.cloud.widgets.file_sources import machine_source
+from orangecontrib.cloud.widgets.file_sources import file_source
 from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["FileTarget", "NeedsStorage", "OWCloudUploadingWidget"]
@@ -82,7 +82,7 @@ class FileTarget:
                 on_status=task.set_status,
             )
             if uri is not None:
-                return machine_source(provider, uri, self.handle), uri
+                return file_source(provider, uri, self.handle), uri
         stat = os.stat(path)
         key = (self.machine_id, os.path.abspath(path), stat.st_size, stat.st_mtime_ns)
         if self.sent is None or self.sent[0] != key:

@@ -1,6 +1,7 @@
-"""Cloud Save Data's work off the GUI thread (:func:`save_table`).
+"""The work off the GUI thread of the widgets that save files (:func:`save_file`; their base
+is in :mod:`.saving`).
 
-The machine writes the table to a file on its disk, so that its size is known before
+The machine writes the file to its disk, so that its size is known before
 it goes anywhere. Then it goes to storage in the user's cloud account through links
 (:mod:`~orangecontrib.cloud.client.providers.saving`), or to this computer.
 
@@ -29,6 +30,7 @@ from datetime import datetime
 from enum import IntEnum
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from orangecontrib.cloud.client.errors import CloudCancelled
 from orangecontrib.cloud.client.providers.base import (
@@ -44,9 +46,9 @@ from orangecontrib.cloud.client.providers.saving import (
     send_file,
 )
 from orangecontrib.cloud.data.estimate import format_bytes
-from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
+from orangecontrib.cloud.protocol.exports import SendFileRequest
+from orangecontrib.cloud.protocol.jobs import JobInfo
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import NeedsStorage
 
@@ -61,7 +63,7 @@ __all__ = [
     "local_file",
     "name_problem",
     "place_problem",
-    "save_table",
+    "save_file",
     "with_extension",
 ]
 
@@ -70,7 +72,7 @@ log = logging.getLogger(__name__)
 #: How far the progress bar is when the machine has written the file.
 WRITTEN = 0.4
 
-_EXTENSIONS = re.compile(r"\.(tab|tsv|csv|parquet|pq)(\.gz)?$|\.gz$", re.IGNORECASE)
+_EXTENSIONS = re.compile(r"\.(tab|tsv|csv|parquet|pq|dst|xlsx)(\.gz)?$|\.gz$", re.IGNORECASE)
 
 
 class Destination(IntEnum):
@@ -127,8 +129,8 @@ class Finishing:
 class SaveRequest:
     """What a save needs, collected in the GUI thread for the worker."""
 
-    data: RemoteTable
-    export: ExportRequest
+    data: Any  #: the widget's input
+    write: Callable[[CloudTask], JobInfo]  #: starts the job that writes the file
     destination: Destination
     target: str  #: the file's name (STORAGE), address (PLACE) or path (COMPUTER)
     provider: ClusterProvider | None
@@ -169,9 +171,8 @@ class TooLarge:
 # Names
 
 
-def with_extension(name: str, export: ExportRequest) -> str:
-    """``name`` with the extension of the file's format, instead of another one's."""
-    extension = f".{export.format.value}{'.gz' if export.gzip else ''}"
+def with_extension(name: str, extension: str) -> str:
+    """``name`` with the ``extension`` of the file's format, instead of another one's."""
     return _EXTENSIONS.sub("", name) + extension
 
 
@@ -345,16 +346,14 @@ def _target(task: CloudTask, request: SaveRequest) -> _Target:
 
 def _write(task: CloudTask, request: SaveRequest) -> Written:
     """Have the machine write the file."""
-    table_id = task.resolve(request.data)
-    job = task.client.export_table(table_id, request.export)
-    values = task.wait_for_file(job, progress_range=(0.0, WRITTEN))
+    values = task.wait_for_file(request.write(task), progress_range=(0.0, WRITTEN))
     return Written(values["download_id"], values["size_bytes"], values["warnings"])
 
 
-def save_table(
+def save_file(
     task: CloudTask, request: SaveRequest
 ) -> Saved | FileExists | TooLarge | NeedsStorage:
-    """In the worker thread: save the table, or say what to ask the user first."""
+    """In the worker thread: save the file, or say what to ask the user first."""
     while not request.saves.turn.acquire(timeout=0.2):
         _check(task)
     try:

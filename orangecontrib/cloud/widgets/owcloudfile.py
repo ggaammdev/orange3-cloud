@@ -28,19 +28,11 @@ example workflows find their data next to them.
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 
-from AnyQt.QtWidgets import (
-    QFileDialog,
-    QGridLayout,
-    QLabel,
-    QLineEdit,
-    QSizePolicy,
-)
 from Orange.data import Table
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting, SettingProvider
@@ -49,7 +41,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Msg, Output
 
 from orangecontrib.cloud.client.errors import CloudNotFoundError
-from orangecontrib.cloud.client.providers.base import MachineHandle, StorageMissingError
+from orangecontrib.cloud.client.providers.base import StorageMissingError
 from orangecontrib.cloud.data.estimate import (
     MemoryEstimate,
     estimate_local_file,
@@ -58,7 +50,6 @@ from orangecontrib.cloud.data.estimate import (
 )
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
-from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.tables import (
     ColumnRole,
     ColumnSpec,
@@ -66,7 +57,6 @@ from orangecontrib.cloud.protocol.tables import (
     TableCreateRequest,
     TableInfo,
 )
-from orangecontrib.cloud.widgets.base import computed_with
 from orangecontrib.cloud.widgets.file_columns import (
     ColumnsModel,
     column_specs,
@@ -75,25 +65,21 @@ from orangecontrib.cloud.widgets.file_columns import (
     setting_row,
 )
 from orangecontrib.cloud.widgets.file_sources import (
-    WEB_SCHEMES,
     estimate_remote,
     machine_source,
-    or_list,
     upload_progress,
     url_problem,
 )
+from orangecontrib.cloud.widgets.reading import OWCloudReadingWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import (
     FileTarget,
     NeedsStorage,
-    OWCloudUploadingWidget,
 )
 
 __all__ = ["OWCloudFile"]
 
 log = logging.getLogger(__name__)
-
-FILE_FILTER = "Data files (*.csv *.tsv *.tab *.txt *.parquet *.pq *.gz *.gzip);;All files (*)"
 
 
 @dataclass
@@ -131,7 +117,7 @@ class _LoadRequest:
     force: bool = False
 
 
-class OWCloudFile(OWCloudUploadingWidget):
+class OWCloudFile(OWCloudReadingWidget):
     """Load a CSV or Parquet file into the memory of the cloud machine."""
 
     name = "Cloud File"
@@ -148,13 +134,14 @@ class OWCloudFile(OWCloudUploadingWidget):
             "machine.",
         )
 
-    want_main_area = False
+    FILE_FILTER = "Data files (*.csv *.tsv *.tab *.txt *.parquet *.pq *.gz *.gzip);;All files (*)"
+    EXAMPLE = "data.csv"
+    WEB_EXAMPLE = "https://example.com/data.csv.gz"
+    URL_NOTE = (
+        " Several files with the same columns load as one table with a numbered pattern, e.g. "
+        "…/data-{01..12}.parquet."
+    )
 
-    LOCAL, URL = 0, 1
-
-    source: int = Setting(LOCAL, schema_only=True)
-    local_path: str = Setting("", schema_only=True)
-    url: str = Setting("", schema_only=True)
     #: The applied column roles and types (the domain editor's rows), and the
     #: ones the machine inferred, for ``columns_source``.
     column_rows: list = Setting([], schema_only=True)
@@ -167,13 +154,10 @@ class OWCloudFile(OWCloudUploadingWidget):
 
     domain_editor = SettingProvider(DomainEditor)
 
-    class Warning(OWCloudUploadingWidget.Warning):
+    class Warning(OWCloudReadingWidget.Warning):
         too_big = Msg("{}")
         load_warnings = Msg("{}")
         no_estimate = Msg("The memory this file needs can't be estimated before loading: {}")
-
-    class Error(OWCloudUploadingWidget.Error):
-        source_error = Msg("{}")
 
     def __init__(self):
         super().__init__()
@@ -186,7 +170,7 @@ class OWCloudFile(OWCloudUploadingWidget):
         #: Where the loaded local file was uploaded to the provider's storage.
         self.staged_uri: str | None = None
         self._build_gui()
-        self._update_provider_texts()
+        self.update_provider_texts()
         self._update_estimate()
         self._auto_load()
 
@@ -194,36 +178,7 @@ class OWCloudFile(OWCloudUploadingWidget):
     # GUI
 
     def _build_gui(self) -> None:
-        box = gui.vBox(self.controlArea, "Source")
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        box.layout().addLayout(grid)
-        buttons = gui.radioButtons(None, self, "source", callback=self._source_changed)
-        local = gui.appendRadioButton(buttons, "File on this computer:", addToLayout=False)
-        url = gui.appendRadioButton(buttons, "URL:", addToLayout=False)
-        self.path_edit = QLineEdit(self.local_path)
-        self.path_edit.setPlaceholderText("/path/to/data.csv")
-        self.path_edit.editingFinished.connect(self._path_edited)
-        self.browse_button = gui.button(
-            None, self, "…", callback=self.browse_file, autoDefault=False, width=30
-        )
-        self.url_edit = QLineEdit(self.url)
-        self.url_edit.editingFinished.connect(self._url_edited)
-        grid.addWidget(local, 0, 0)
-        grid.addWidget(self.path_edit, 0, 1)
-        grid.addWidget(self.browse_button, 0, 2)
-        grid.addWidget(url, 1, 0)
-        grid.addWidget(self.url_edit, 1, 1, 1, 2)
-        row = gui.hBox(box)
-        self.load_button = gui.button(row, self, "Load", callback=self.load, autoDefault=False)
-        self.add_files_button(row)
-
-        box = gui.vBox(self.controlArea, "Info")
-        self.info_label = QLabel()
-        self.info_label.setWordWrap(True)
-        self.info_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.info_label.setMinimumWidth(360)
-        box.layout().addWidget(self.info_label)
+        self.add_source_box()
 
         box = gui.vBox(self.controlArea, "Columns (double click to edit)")
         self.domain_editor = DomainEditor(self)
@@ -241,62 +196,13 @@ class OWCloudFile(OWCloudUploadingWidget):
         )
         self._set_editor_rows()
 
-    def browse_file(self) -> None:
-        """Choose a file on this computer."""
-        start = os.path.dirname(self.local_file()) if self.local_path else os.path.expanduser("~")
-        path, _ = QFileDialog.getOpenFileName(self, "Open a data file", start, FILE_FILTER)
-        if path:
-            self.set_local_path(path)
-
-    def set_local_path(self, path: str) -> None:
-        """Use the file at ``path`` on this computer (as the dialog does)."""
-        self.path_edit.setText(path)
-        self.local_path = path
-        self.source = self.LOCAL
-        self._source_changed()
-
-    def set_url(self, url: str) -> None:
-        """Use the file at ``url`` (as typing it does)."""
-        self.url_edit.setText(url)
-        self.url = url
-        self.source = self.URL
-        self._source_changed()
-
-    def _path_edited(self) -> None:
-        if self.path_edit.text().strip() != self.local_path:
-            self.local_path = self.path_edit.text().strip()
-            self.source = self.LOCAL
-            self._source_changed()
-
-    def _url_edited(self) -> None:
-        if self.url_edit.text().strip() != self.url:
-            self.url = self.url_edit.text().strip()
-            self.source = self.URL
-            self._source_changed()
-
-    def _source_changed(self) -> None:
-        self.cancel()
+    def source_changed(self) -> None:
+        super().source_changed()
         self._update_estimate()
 
-    @property
-    def location(self) -> str:
-        """The chosen file: a local path or a URL ("" if none)."""
-        return (self.local_path if self.source == self.LOCAL else self.url).strip()
-
-    def local_file(self) -> str:
-        """The local file's path; a relative path is relative to the workflow's
-        folder (the current folder if the workflow isn't saved)."""
-        path = os.path.expanduser(self.local_path.strip())
-        basedir = self.workflowEnv().get("basedir")
-        if path and not os.path.isabs(path) and basedir:
-            path = os.path.join(basedir, path)
-        return path
-
-    def workflowEnvChanged(self, key: str, value: Any, oldvalue: Any) -> None:
-        super().workflowEnvChanged(key, value, oldvalue)
-        if key == "basedir" and self.source == self.LOCAL and not os.path.isabs(self.local_path):
-            self._estimate_location = None  # estimate the file in the new folder
-            self._update_estimate()
+    def folder_changed(self) -> None:
+        self._estimate_location = None  # estimate the file in the new folder
+        self._update_estimate()
 
     # ------------------------------------------------------------------
     # Columns
@@ -409,7 +315,7 @@ class OWCloudFile(OWCloudUploadingWidget):
     # Loading
 
     def on_cloud_connected(self) -> None:
-        self._update_provider_texts()
+        self.update_provider_texts()
         self._show_estimate()
         if self.data is None and self.task is None:
             self._auto_load()
@@ -424,12 +330,6 @@ class OWCloudFile(OWCloudUploadingWidget):
         probably too big."""
         if self.location and self.session.is_connected:
             self.load(auto=True)
-
-    def url_schemes(self) -> tuple[str, ...]:
-        """The URL schemes the machine loads: the web's and those of its
-        provider's storage (e.g. ``gs://``)."""
-        provider = self.cloud_provider()
-        return WEB_SCHEMES + (provider.storage_schemes if provider is not None else ())
 
     def _source_problem(self) -> str | None:
         """Why the chosen source can't be loaded (``None``: it can)."""
@@ -546,18 +446,12 @@ class OWCloudFile(OWCloudUploadingWidget):
         warnings = [str(w) for w in result.values.get("warnings") or []]
         return _Loaded(table, info, warnings, request.location, request.estimate, staged)
 
-    def _no_storage(self, where: str) -> None:
-        self.Error.source_error(
-            f"Files from this computer need storage on {where}. Load again to "
-            f"create it, or use a URL that starts with {or_list(list(self.url_schemes()))}."
-        )
-
     def _on_loaded(self, request: _LoadRequest, result: _TooBig | NeedsStorage | _Loaded) -> None:
         """In the GUI thread: what :meth:`_load_work` gave."""
         self._sent = request.target.sent
         if isinstance(result, NeedsStorage):
             load = partial(self.load, False, request.force)
-            self.ask_for_storage(result, load, self._no_storage)
+            self.ask_for_storage(result, load, self.no_storage)
             return
         if isinstance(result, _TooBig):
             if result.location == self.location:
@@ -575,7 +469,7 @@ class OWCloudFile(OWCloudUploadingWidget):
         if result.warnings:
             self.Warning.load_warnings("\n".join(result.warnings))
         self._show_estimate()
-        self._update_provider_texts()
+        self.update_provider_texts()
         self.Outputs.data.send(result.table)
 
     def _update_column_rows(self, result: _Loaded) -> None:
@@ -590,24 +484,6 @@ class OWCloudFile(OWCloudUploadingWidget):
             for row in self.column_rows:
                 row["values"] = values.get(row["name"], row["values"])
         self._set_editor_rows()
-
-    def _update_provider_texts(self) -> None:
-        """The texts that name the provider's storage, and the "Uploaded
-        files…" button if the provider keeps them."""
-        self.update_files_button()
-        schemes, provider = self.url_schemes(), self.cloud_provider()
-        examples = ["https://example.com/data.csv.gz"]
-        examples += provider.storage_examples() if provider is not None else []
-        self.url_edit.setPlaceholderText(" or ".join(examples))
-        self.url_edit.setToolTip(
-            f"A URL that starts with {or_list(list(schemes))}. Several files with the same "
-            "columns load as one table with a numbered pattern, e.g. …/data-{01..12}.parquet."
-        )
-
-    def cloud_status_text(
-        self, info: InfoResponse | None, handle: MachineHandle | None, runtime: float | None
-    ) -> str:
-        return computed_with(info, handle, runtime).replace("Computed", "Loaded", 1)
 
 
 if __name__ == "__main__":  # pragma: no cover

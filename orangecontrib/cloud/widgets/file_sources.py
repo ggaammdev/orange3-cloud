@@ -1,5 +1,5 @@
-"""Cloud File's URLs: several files in one URL, the checks before loading,
-the memory estimate of files on the web or in the cloud's storage, and what
+"""The URLs of Cloud File and Cloud Distance File: several files in one URL, the checks before
+loading, the memory estimate of files on the web or in the cloud's storage, and what
 the machine is asked to load.
 
 A URL may name several files with the same columns, loaded as one table, with
@@ -35,8 +35,10 @@ from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = [
     "WEB_SCHEMES",
+    "address_problem",
     "estimate_remote",
     "expand_pattern",
+    "file_source",
     "machine_source",
     "or_list",
     "pattern_name",
@@ -111,17 +113,24 @@ def pattern_name(text: str) -> str:
 def url_problem(url: str, schemes: tuple[str, ...]) -> str | None:
     """Why ``url`` (a file, or several in a pattern) can't be loaded
     (``None``: it can). ``schemes``: those the machine's provider accepts."""
-    if not url.lower().startswith(schemes):
-        return f"The URL must start with {or_list(list(schemes))}."
-    parts = urlsplit(url)
-    if parts.username or parts.password:
-        return "Don't put a user name or password in the URL; workflows save it."
+    if problem := address_problem(url, schemes):
+        return problem
     try:
         formats = {file_format(name)[0] for name in expand_pattern(url)}
     except ValueError as exc:
         return str(exc)
     if len(formats) > 1:
         return "The files must all be CSV files or all Parquet files."
+    return None
+
+
+def address_problem(url: str, schemes: tuple[str, ...]) -> str | None:
+    """Why the machine doesn't read from ``url``, whatever the files there are."""
+    if not url.lower().startswith(schemes):
+        return f"The URL must start with {or_list(list(schemes))}."
+    parts = urlsplit(url)
+    if parts.username or parts.password:
+        return "Don't put a user name or password in the URL; workflows save it."
     return None
 
 
@@ -158,11 +167,19 @@ def machine_source(
     machine (e.g. a signed one, which may expire before a long load ends) is
     copied to the machine's disk first."""
     files = expand_pattern(location)
+    if len(files) == 1:
+        return file_source(provider, files[0], handle)
     links = files if provider is None else [provider.machine_location(f, handle) for f in files]
     copy_first = links != files
-    if len(files) == 1:
-        return {"uri": links[0], "copy_first": copy_first}
     return {"uris": links, "copy_first": copy_first, "name": pattern_name(location)}
+
+
+def file_source(
+    provider: ClusterProvider | None, location: str, handle: MachineHandle | None
+) -> dict[str, Any]:
+    """The same for one file, whose name may have braces."""
+    link = location if provider is None else provider.machine_location(location, handle)
+    return {"uri": link, "copy_first": link != location}
 
 
 def upload_progress(task: CloudTask, share: float) -> Callable[[int, int | None], None]:

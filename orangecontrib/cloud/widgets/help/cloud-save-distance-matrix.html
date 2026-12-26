@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Save Distance Matrix</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Save Distance Matrix</h1>
+<p class="summary">Saves a distance matrix that is on the machine as a file: in your cloud's storage, or on this computer.</p>
+<p><img src="images/cloud-save-distance-matrix.png" alt="Cloud Save Distance Matrix, about to save distances in a folder of a bucket"></p>
+<h2>Inputs</h2>
+<ul><li><b>Distances</b>: a distance matrix on the machine, for example from <a href="cloud-distances.html">Cloud Distances</a></li></ul>
+<h2>Outputs</h2>
+<p>None.</p>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Where the file goes</h2>
+<p>To the add-on's storage in your cloud account, to another place in the storage of the same cloud, or to this computer. This, the questions before a file is replaced, and <b>Autosave when receiving new data</b> work as in <a href="cloud-save-data.html">Cloud Save Data</a>, whose page describes them.</p>
+<h2>Format</h2>
+<ul>
+<li><b>Distance File</b> (<code>.dst</code>): the text file of Orange's Save Distance Matrix, for any number of rows. The distances have all their digits, so the same matrix comes back when the file is loaded again. If it is the same on both sides of the diagonal, the file has only one side. A matrix between 15,000 rows makes a file of 2 GB.</li>
+<li><b>Excel File</b> (<code>.xlsx</code>): the whole matrix on a sheet, also with all digits. A sheet has 16,384 columns, and the labels need one, so a larger matrix is refused. Files with several thousand rows take minutes to load again.</li>
+</ul>
+<p><a href="cloud-distance-file.html">Cloud Distance File</a> loads both, and so does Orange's Distance File, if the matrix fits into the memory of your computer.</p>
+<h2>What a file can't keep</h2>
+<p>The widget shows a warning for what the file doesn't have:</p>
+<ul>
+<li><b>The table</b> that the distances were computed from. The file has only a label for each row, and only if the table has exactly one text column among its metas, as in Orange. Distances between columns are labeled with the columns' names.</li>
+<li><b>Missing distances</b>: they are empty in the file, and 0 when it is loaded again.</li>
+<li><b>Tabs and line breaks in labels</b>, which become spaces.</li>
+<li>An Excel file doesn't say whether the distances are between rows or columns. They are between rows when it is loaded again.</li>
+</ul>
+<h2>Differences from Orange's widget</h2>
+<p>In Excel files, Orange's widget writes only one side of a symmetric matrix, and without labels it writes a file that Orange's Distance File can't read. This widget always writes the whole matrix.</p>
+</body>
+</html>

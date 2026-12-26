@@ -72,7 +72,7 @@ These have no input for a cloud table, or make their own data. What they give is
 
 - **File, CSV File Import**: use Cloud File, which loads the file on the machine.
 - **Datasets, SQL Table, Paint Data**: connect Cloud Upload, which sends the table to the machine. From SQL Table, at most 1,000,000 rows, as in Orange: export a larger one to a file and load it with Cloud File. With a cloud table connected, Paint Data starts from the empty row.
-- **Distance File**: gives a local distance matrix, which the Cloud widgets can't take.
+- **Distance File**: gives a local distance matrix, which the Cloud widgets can't take. Use Cloud Distance File, which loads the same files on the machine.
 - **Load Model**: gives a local model, for Orange's own Predictions on local data. Cloud Predictions takes only models from Cloud Learner.
 
 ## Not supported
@@ -117,7 +117,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives it only the 1 × 1 matrix of the empty row. Use Cloud Distance Matrix, which shows the matrix on the machine a page at a time, and sends the selected items on as a smaller matrix.
 - **Distance Map**: the same. Use Cloud Distance Map, which draws all distances (averages of blocks when there are more than 1,000 rows), sorted by clustering as in Orange, and gives Selected Data and Data as in Orange.
 - **Distance Transformation**: the same. Use Cloud Distance Transformation, which has its options and makes a second matrix on the machine.
-- **Save Distance Matrix**: can't take Cloud Distances' output either, and has no Cloud version. The other widgets that take Cloud Distances' output are Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot.
+- **Save Distance Matrix**: the same. Use Cloud Save Distance Matrix, which writes the same files on the machine and saves them in your cloud's storage or on your computer. The other widgets that take Cloud Distances' output are Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot.
 - **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.
 - **CN2 Rule Viewer**: has no cloud model to show, because CN2 Rule Induction can't train one on the machine.
 - **Pythagorean Forest**: stops with an error on a downloaded Random Forest, because it needs the training rows, which the model doesn't contain (nor one from Load Model).

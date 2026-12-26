@@ -29,7 +29,7 @@ import time
 import urllib.request
 import zlib
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import botocore.session
 import pytest
@@ -89,13 +89,13 @@ class FakeClient:
     def generate_presigned_url(self, ClientMethod, Params, ExpiresIn):
         bucket = self.s3.buckets[Params["Bucket"]]
         assert bucket["region"] == self.region  # signed for the bucket's region
+        path = quote(f"{Params['Bucket']}/{Params['Key']}")
         if ClientMethod == "upload_part":
             assert ExpiresIn == 900
             query = f"uploadId={Params['UploadId']}&partNumber={Params['PartNumber']}"
-            path = f"{Params['Bucket']}/{Params['Key']}"
             return f"{self.s3.web_url}/{path}?{query}&X-Amz-Signature=secret"
         assert ClientMethod == "get_object" and ExpiresIn == 3600
-        return f"{self.s3.web_url}/{Params['Bucket']}/{Params['Key']}?X-Amz-Signature=sig"
+        return f"{self.s3.web_url}/{path}?X-Amz-Signature=sig"
 
     def __getattr__(self, method):
         operation = _OPERATIONS[method]

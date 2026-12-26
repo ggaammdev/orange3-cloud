@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Distance File</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Distance File</h1>
+<p class="summary">Loads a distance matrix from a file into the memory of the cloud machine, as Orange's Distance File does on this computer.</p>
+<p><img src="images/cloud-distance-file.png" alt="Cloud Distance File with the distances between the patients of the heart disease data loaded"></p>
+<h2>Inputs</h2>
+<ul><li>None</li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Distances</b>: the distance matrix, which stays on the machine, for the Cloud widgets that take distances</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Source</h2>
+<p>The file is on this computer, at an <code>https://</code> address, or in your cloud's storage (<code>gs://</code>, <code>s3://</code> or <code>az://</code>), as in <a href="cloud-file.html">Cloud File</a>. A file on this computer is uploaded to your storage first, and <b>Uploaded files…</b> lists what is there. <b>Load</b> loads it. When a workflow opens and the machine connects, the widget loads the file by itself, and a matrix that is still on the same machine is used again.</p>
+<p>It reads the files of Orange's Distance File:</p>
+<ul>
+<li><b>Distance File</b> (<code>.dst</code>), a text file. Its first line says how many items there are and whether they have labels. The distances follow, a line for each item.</li>
+<li><b>Excel File</b> (<code>.xlsx</code>): the distances on the active sheet, with or without labels in the first row and the first column. It takes the machine much longer to read than a text file.</li>
+</ul>
+<p><a href="cloud-save-distance-matrix.html">Cloud Save Distance Matrix</a> and Orange's Save Distance Matrix write such files.</p>
+<p><b>Treat triangular matrices as symmetric</b>: if only the distances below the diagonal, or only those above it, are in the file, they are copied to the other side.</p>
+<p>Distances that aren't in the file are 0, as in Orange. The widget warns you and says how many there are.</p>
+<h2>What the distances are between</h2>
+<p>The file has only labels, not the table. So the other widgets know the rows by the text column <i>label</i>:</p>
+<ul>
+<li><a href="cloud-distance-matrix.html">Cloud Distance Matrix</a> and <a href="cloud-distance-map.html">Cloud Distance Map</a> show the labels and send the selected ones on.</li>
+<li><a href="cloud-hierarchical-clustering.html">Cloud Hierarchical Clustering</a> and <a href="cloud-mds.html">Cloud MDS</a> give a table with the labels and the clusters or positions. To add them to your own table, connect it and this table to <a href="cloud-merge-data.html">Cloud Merge Data</a>.</li>
+<li><a href="cloud-silhouette-plot.html">Cloud Silhouette Plot</a> needs a column with clusters, which such a table doesn't have.</li>
+</ul>
+<h2>Memory</h2>
+<p>The matrix takes 8 bytes for each distance: 3 GB for 20,000 items and 18.6 GB for 50,000. The widget reads the first line of a text file on this computer, says how much it needs, and doesn't upload a file whose matrix the machine has no room for. The machine checks every file before it makes the matrix.</p>
+<h2>Differences from Orange's widget</h2>
+<ul>
+<li>A file that ends too early is refused. In Orange, the distances that are missing at the end are 0, without a message.</li>
+<li>Orange's Save Distance Matrix writes a matrix without labels to an Excel file with an empty first row, and Orange's Distance File can't read such a file. This widget can, and says so.</li>
+</ul>
+</body>
+</html>

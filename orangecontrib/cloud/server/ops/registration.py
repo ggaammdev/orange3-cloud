@@ -13,6 +13,7 @@ OPERATION_MODULES = (
     "correlations",
     "dbscan",
     "derive",
+    "distance_files",
     "distance_items",
     "distance_transform",
     "distances",

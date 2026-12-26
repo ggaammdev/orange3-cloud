@@ -92,6 +92,8 @@ class JobKind(str, Enum):
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
     TRANSFORM_DISTANCES = "transform_distances"  #: normalized or inverted distances
+    LOAD_DISTANCES = "load_distances"  #: a distance matrix from a file
+    EXPORT_DISTANCES = "export_distances"  #: a distance matrix as a file
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer

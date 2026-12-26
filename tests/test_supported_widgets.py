@@ -126,6 +126,8 @@ CLOUD_VERSIONS = {
     "Distance Matrix": "Cloud Distance Matrix",
     "Distance Map": "Cloud Distance Map",
     "Distance Transformation": "Cloud Distance Transformation",
+    "Distance File": "Cloud Distance File",
+    "Save Distance Matrix": "Cloud Save Distance Matrix",
 }
 
 
@@ -210,6 +212,7 @@ def test_doc_points_to_cloud_widgets():
         owclouddatasampler,
         owclouddbscan,
         owclouddiscretize,
+        owclouddistancefile,
         owclouddistancemap,
         owclouddistancematrix,
         owclouddistancetransformation,
@@ -234,6 +237,7 @@ def test_doc_points_to_cloud_widgets():
         owcloudrandomize,
         owcloudrank,
         owcloudsavedata,
+        owcloudsavedistancematrix,
         owcloudselectbydataindex,
         owcloudselforganizingmap,
         owcloudsievediagram,
@@ -296,6 +300,8 @@ def test_doc_points_to_cloud_widgets():
             owclouddistancematrix,
             owclouddistancemap,
             owclouddistancetransformation,
+            owclouddistancefile,
+            owcloudsavedistancematrix,
         )
         for name in module.__all__
         if name.startswith("OW")

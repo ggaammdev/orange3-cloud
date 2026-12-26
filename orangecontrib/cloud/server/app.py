@@ -607,7 +607,13 @@ def create_app(
 def create_machine_app(config: ServerConfig) -> FastAPI:
     """The app the machine runs: the core routes, the job system and tables."""
     from orangecontrib.cloud.server import downloads, jobs, objects, tables
-    from orangecontrib.cloud.server.ops import derive, distance_cells, exports, table_files
+    from orangecontrib.cloud.server.ops import (
+        derive,
+        distance_cells,
+        distance_files,
+        exports,
+        table_files,
+    )
     from orangecontrib.cloud.server.ops.stats import route as stats
 
     return create_app(
@@ -622,6 +628,7 @@ def create_machine_app(config: ServerConfig) -> FastAPI:
             derive.router,
             stats.router,
             distance_cells.router,
+            distance_files.router,
         ],
         lifespans=[jobs.job_system],
     )

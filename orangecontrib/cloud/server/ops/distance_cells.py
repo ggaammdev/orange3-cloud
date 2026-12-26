@@ -43,7 +43,7 @@ from orangecontrib.cloud.server.ops.row_merging import Remembered
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.worker import OperationError, worker_store
 
-__all__ = ["label_column", "matrix_cells", "matrix_info", "router"]
+__all__ = ["distances_manager", "label_column", "matrix_cells", "matrix_info", "router"]
 
 #: Side of the tiles that one thread goes through at a time.
 TILE = 1024
@@ -245,7 +245,7 @@ def _cells_pickle(object_id: str, request: CellsRequest) -> bytes | tuple[ErrorC
 router = APIRouter()
 
 
-def _jobs_of(request: Request, object_id: str) -> JobManager:
+def distances_manager(request: Request, object_id: str) -> JobManager:
     """The job system, if ``object_id`` is a distance matrix."""
     manager = get_jobs(request)
     if manager.object_info(object_id).kind != ObjectKind.DISTANCES:
@@ -256,7 +256,7 @@ def _jobs_of(request: Request, object_id: str) -> JobManager:
 @router.get("/distances/{object_id}", response_model=MatrixInfo)
 async def get_matrix_info(object_id: str, request: Request) -> Response:
     """What a widget has to know of all distances."""
-    manager = _jobs_of(request, object_id)
+    manager = distances_manager(request, object_id)
     answer = await run_in_threadpool(manager.run_on_worker, _info_json, object_id)
     if isinstance(answer, tuple):
         raise ApiError(*answer)
@@ -266,7 +266,7 @@ async def get_matrix_info(object_id: str, request: Request) -> Response:
 @router.post("/distances/{object_id}/cells")
 async def get_matrix_cells(object_id: str, body: CellsRequest, request: Request) -> Response:
     """A part of the matrix, as a pickled ``MatrixCells``."""
-    manager = _jobs_of(request, object_id)
+    manager = distances_manager(request, object_id)
     answer = await run_in_threadpool(manager.run_on_worker, _cells_pickle, object_id, body)
     if isinstance(answer, tuple):
         raise ApiError(*answer)

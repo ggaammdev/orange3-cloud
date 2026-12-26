@@ -841,7 +841,7 @@ Measured with the local machine (8 CPUs): a table of 1M rows and 10 numeric colu
 
 ### Cloud Save Data
 
-**Cloud Save Data** (`widgets/owcloudsavedata.py`, with its work off the GUI thread in `widgets/save_targets.py`) has the machine write a file, and brings it to storage in the user's cloud account or to this computer. It has the base class of Cloud File and Cloud Upload, for the question before the storage is created and "Uploaded files…".
+**Cloud Save Data** (`widgets/owcloudsavedata.py`) has the machine write a file, and brings it to storage in the user's cloud account or to this computer. All but the formats is in `OWCloudSavingWidget` (`widgets/saving.py`), which it shares with Cloud Save Distance Matrix, with the work off the GUI thread in `widgets/save_targets.py`. That has the base class of Cloud File and Cloud Upload, for the question before the storage is created and "Uploaded files…".
 
 **Writing** (`POST /v1/tables/{id}/export`, `server/table_writer.py`): some rows at a time become Arrow columns and are written, 16 MB of numbers for text files and 64 MB for Parquet (a row group), so there is never a second copy of the table in memory. Between two parts, the job reports progress, stops if it was cancelled, and checks the disk's free space.
 
@@ -1074,7 +1074,7 @@ A matrix of n rows takes n × n × 8 bytes (50,000 rows: 18.6 GB), and computing
 
 On the local Docker machine (8 CPUs, 7.7 GiB), Euclidean (normalized) distances between 15,000 rows took 9.8 s; 50,000 rows are refused. On Google Cloud's "Medium, high memory" (`n2-highmem-16`: 16 CPUs, 128 GB), 50,000 rows took 51 s (Euclidean, normalized) and 25 s (Manhattan); the matrix keeps 18.6 GB of the machine's memory until it is replaced or deleted.
 
-Cloud Distances and Cloud Distance Transformation share a base, `OWCloudDistancesOutput` (`widgets/distances_output.py`): what they send, which replaced matrices the next run deletes, and the size that the picker in Cloud settings suggests when one doesn't fit.
+Cloud Distances, Cloud Distance Transformation and Cloud Distance File share a base, `OWCloudDistancesOutput` (`widgets/distances_output.py`): what they send, which replaced matrices the next run deletes, and the size that the picker in Cloud settings suggests when one doesn't fit.
 
 ### Cloud Distance Transformation
 
@@ -1083,6 +1083,22 @@ Cloud Distances and Cloud Distance Transformation share a base, `OWCloudDistance
 **Different from Orange:** with a missing distance, "max(X) - X" uses the largest of the others, where Orange's `np.max` makes all distances missing. Orange's Hierarchical Clustering and Distance Map crash on negative distances (SciPy makes no tree of them); the jobs `hclust` and `order_distances` refuse them with a message.
 
 On the local Docker machine (8 CPUs, 7.7 GiB), 15,000 rows took 2.1 s for [0, 1] with max(X) - X, 1.4 s for the sigmoid function, and 0.8 s for the others. The peak memory was the new matrix (1.7 GB) and less than 0.1 GB more.
+
+### Cloud Distance File and Cloud Save Distance Matrix
+
+They read and write the files of Orange's Distance File and Save Distance Matrix: `.dst`, a text format, and Excel (`protocol/distance_files.py` has what both sides must know of them).
+
+**Cloud Save Distance Matrix** (`widgets/owcloudsavedistancematrix.py`) is Cloud Save Data with other formats. An `export_distances` job writes the file (`server/distance_writer.py`): threads turn blocks of rows into text with Arrow, which writes the fewest digits that give the same number again. So a saved matrix loads unchanged, bit by bit. A `.dst` file has one triangle only if the other one has exactly the same numbers (Orange allows a small difference, and loses it). Excel's format is written directly, because openpyxl keeps every cell in memory and writes at most 16 digits. What a file can't keep comes back as `warnings`.
+
+**Cloud Distance File** (`widgets/owclouddistancefile.py`) has the choice of the file from Cloud File (`OWCloudReadingWidget` in `widgets/reading.py`) and the output from Cloud Distances. A `load_distances` job reads the file (`server/distance_reader.py`):
+
+- **Files are not trusted:** the first line of a `.dst` file, or the rows and columns of a sheet while they come, say how much memory is needed, and it is checked before it is taken. Lines have a longest length, an Excel file's other parts are checked before openpyxl unpacks them, and whatever the parsers raise for a damaged file (`UNREADABLE`) becomes one message. For a `.dst` file on this computer, the widget reads the first line and refuses a matrix that doesn't fit before it uploads the file.
+- **Labels, not a table:** the widgets that take distances use the table of the rows, for labels, selections and outputs. The job makes a small one, `items`: a row for each item with the meta column `label`, as Orange does, or a column for each and no rows. Without labels, it has rows without columns. Cloud Distance Matrix, Cloud Distance Map, Cloud Hierarchical Clustering, Cloud MDS and Cloud Distance Transformation all work with these; Cloud Silhouette Plot says that it needs a categorical column.
+- **What was loaded** is in the workflow as plain values, so the matrix is used again when the workflow opens while the same machine runs. Loading again deletes the last matrix and its table first.
+
+**Different from Orange:** a file that ends too early is refused, where Orange fills the rest with zeros. Missing distances become 0 as in Orange, but the widget says how many. Orange's Save Distance Matrix writes a symmetric matrix without labels to Excel with an empty first row, and its Distance File then can't read it; this reader can, and says how it took the sheet. Orange finds out the encoding of a text file from its beginning, so the writer puts UTF-8's mark there when a label isn't ASCII.
+
+On the local Docker machine (8 CPUs, 7.7 GiB), the distances between 15,000 labelled rows (1.7 GB) were on this computer as a `.dst` file (2.0 GB) after 24 s, with at most 0.3 GB of memory more than the matrix. Loading that file took 24 s, 9 s of them in the job, and at the peak little more than the matrix. 8,000 rows took 21 s to save as an Excel file (658 MB) and more than 4 minutes to load, with twice the matrix's memory: openpyxl needs 3 µs for a cell.
 
 ### Cloud Hierarchical Clustering
 

@@ -1,5 +1,6 @@
 """The base of the widgets that make a distance matrix, which stays on the machine: Cloud
-Distances and Cloud Distance Transformation. It also says what the status bar shows of one.
+Distances, Cloud Distance Transformation and Cloud Distance File. It also says what the status
+bar shows of one.
 
 A subclass calls :meth:`~OWCloudDistancesOutput.clear_output` before a run, whose work deletes
 :meth:`~OWCloudDistancesOutput.take_stale`, and :meth:`~OWCloudDistancesOutput.send_distances`
