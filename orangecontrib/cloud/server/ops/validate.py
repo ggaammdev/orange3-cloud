@@ -34,35 +34,25 @@ from orangecontrib.cloud.protocol.jobs import JobKind, ValidateParams, ValidateR
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dumps
 from orangecontrib.cloud.server.ops.evaluate import check_learners, score
+from orangecontrib.cloud.server.ops.folds import (
+    Folds,
+    Rows,
+    count,
+    make_folds,
+    rows_with_target,
+    target_of,
+    these,
+)
 from orangecontrib.cloud.server.ops.learners import learner_name
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Key, Run, run_parts
 from orangecontrib.cloud.server.ops.prepared_rows import refuse
 from orangecontrib.cloud.server.ops.rule_time import only_says
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
-__all__ = ["Validation", "folds_of", "rows_with_target", "validate_operation"]
+__all__ = ["Validation", "validate_operation"]
 
 #: The part of a learner that is trained on all rows. The folds have the numbers from 1 on.
 ALL_ROWS = 0
-
-#: Row numbers; ``None`` for all rows.
-Rows = np.ndarray | None
-
-
-def rows_with_target(table: Any) -> Rows:
-    """The rows of ``table`` that have a target value."""
-    known = np.isfinite(table.Y)
-    return None if known.all() else np.flatnonzero(known)
-
-
-def folds_of(target: np.ndarray, class_var: Any, k: int) -> list[tuple[Any, Any]]:
-    """The rows to train on and those to predict in each of the ``k`` folds that Orange's
-    Parameter Fitter makes for rows with these values of the ``target``."""
-    from Orange.data import Domain, Table
-    from Orange.evaluation import CrossValidation
-
-    only_target = Table.from_numpy(Domain([], class_var), np.empty((len(target), 0)), target)
-    return CrossValidation(k=k).get_indices(only_target)
 
 
 class Validation(Run):
@@ -82,26 +72,23 @@ class Validation(Run):
         self.rows = rows_with_target(data)
         #: For each learner: its score on its training data, and cross-validated.
         self.scores: list[tuple[float | None, float | None] | None] = [None] * len(learners)
-        self._folds: list[tuple[Any, Any]] = []
+        self._folds: Folds = []
 
     def split(self, k: int) -> None:
         """Make the ``k`` folds, or refuse the data."""
-        target = self.data.Y if self.rows is None else self.data.Y[self.rows]
+        from Orange.evaluation import CrossValidation
+
+        target = target_of(self.data, self.rows)
         if len(target) < k:
             raise refuse(f"At least {k} instances are needed.")
         class_var = self.data.domain.class_var
-        if class_var.is_discrete and len(np.unique(target)) < 2:
-            raise refuse("All rows have the same target value, so there is nothing to predict.")
-        folds = folds_of(target, class_var, k)
-        if self.rows is not None:
-            folds = [(self.rows[train], self.rows[test]) for train, test in folds]
-        self._folds = folds
+        self._folds = make_folds(CrossValidation(k=k), target, class_var, self.rows)
 
     def table(self, learner_i: int) -> Any:
         """The table for a learner. Its columns are those of ``data``."""
         return self.data
 
-    def folds(self, learner_i: int) -> list[tuple[Any, Any]]:
+    def folds(self, learner_i: int) -> Folds:
         """The rows to train on and those to predict, for each fold of a learner."""
         return self._folds
 
@@ -120,7 +107,7 @@ class Validation(Run):
         """The tables that a part trains on and predicts."""
         table = self.table(learner_i)
         if fold == ALL_ROWS:
-            table = table if self.rows is None else table[self.rows]
+            table = these(table, self.rows)
             return table, table
         train, test = self.folds(learner_i)[fold - 1]
         return table[train], table[test]
@@ -191,7 +178,7 @@ def validate_operation(ctx: JobContext) -> dict[str, Any]:
     ctx.progress(0.0, f"Splitting {len(data):,} rows into {params.folds} folds")
     run = Validation(ctx, data, learners, names)
     run.split(params.folds)
-    rows = len(data) if run.rows is None else len(run.rows)
+    rows = count(data, run.rows)
     if (only := only_says(ctx, learners, data, rows, params.folds)) is not None:
         return only
     keys = run.keys()

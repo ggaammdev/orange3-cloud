@@ -116,6 +116,8 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
             "Test data is present but unused. Select 'Test on test data' to use it."
         )
         sampling = Msg("{}")
+        without_target = Msg("Rows without a target value aren't used: {}.")
+        scores_not_computed = Msg("Some scores could not be computed.")
 
     class Information(OWCloudTrainingWidget.Information):
         not_downloaded = Msg(
@@ -178,6 +180,7 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
         gui.rubber(self.controlArea)
 
         self.score_table = ScoreTable(self)
+        self.score_table.shownScoresChanged.connect(self._update_scores)
         self.info_label = QLabel()
         self.mainArea.layout().addWidget(self.info_label)
         self.mainArea.layout().addWidget(self.score_table.view)
@@ -253,6 +256,7 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
             self.Error.learners_failed,
             self.Warning.test_data_unused,
             self.Warning.sampling,
+            self.Warning.without_target,
             self.Information.not_downloaded,
         ):
             message.clear()
@@ -344,6 +348,13 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
         values = evaluation.values
         if values.get("warnings"):
             self.Warning.sampling(" ".join(values["warnings"]))
+        left_out = {
+            "Data": values["rows_without_target"],
+            "Test Data": values["test_rows_without_target"],
+        }
+        if any(left_out.values()):
+            texts = [f"{n:,} of {name}" for name, n in left_out.items() if n]
+            self.Warning.without_target(" and ".join(texts))
         failed = [
             f"{learner['name']} failed with error:\n{learner['failed']}"
             for learner in values.get("learners", [])
@@ -423,6 +434,9 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
     # Scores table
 
     def _update_scores(self) -> None:
+        """Fill the table. As in Orange, a warning says when a column that shows has a score
+        that couldn't be computed (a learner that failed has an error of its own)."""
+        self.Warning.scores_not_computed.clear()
         model = self.score_table.model
         model.removeRows(0, model.rowCount())
         evaluation = self.evaluation
@@ -454,6 +468,8 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
                     value = table[i][col] if table is not None else None
                     if value is not None:
                         item.setData(float(value), Qt.ItemDataRole.DisplayRole)
+                    elif self.score_table.show_score_hints[scorers[col].__name__]:
+                        self.Warning.scores_not_computed()
                     row.append(item)
             model.appendRow(row)
         self.score_table.view.resizeColumnsToContents()

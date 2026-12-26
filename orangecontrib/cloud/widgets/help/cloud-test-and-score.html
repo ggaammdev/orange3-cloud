@@ -22,6 +22,7 @@
 <li><b>Target class</b>: the class that the scores are computed for, or the average over classes.</li>
 </ul>
 <p>The scores table is Orange's (right-click its header to choose the scores). Each learner and fold is a separate part of the job, and the parts run side by side as far as the machine's cores and memory allow; the line above the table says how many ran at a time. A learner that fails is marked "(error)". <b>Stop</b> ends the evaluation at once, and <b>Start</b> begins it again.</p>
+<p>Rows without a target value are left out, of Data and of Test Data, as in Orange's Test and Score. A warning says how many they are.</p>
 <p>Some learners take long, above all <b>CN2 Rule Induction</b>: see <a href="cloud-learner.html">Cloud Learner</a>. The widget says how long the evaluation takes if CN2 makes it longer than a minute. If it is more than two hours, it waits until you press <b>Start</b>.</p>
 <h2>Evaluation results</h2>
 <p>The results hold a prediction for every row and learner and are kept on the machine. Results of up to 100 MB are downloaded at once. Larger results (about 0.7 GB for two learners on 11 million rows) wait for <b>Download results</b>, which shows their size and asks first. The download shows its progress, can be cancelled, and continues where it stopped if the connection breaks.</p>

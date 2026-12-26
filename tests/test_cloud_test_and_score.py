@@ -15,13 +15,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 from conftest import SPEC, https_server
-from Orange.classification import LogisticRegressionLearner, TreeLearner
+from Orange.classification import LogisticRegressionLearner, NaiveBayesLearner, TreeLearner
 from Orange.data import Table
 from Orange.evaluation import CrossValidation, Results
 from Orange.regression import LinearRegressionLearner
+from Orange.widgets.evaluate.owconfusionmatrix import OWConfusionMatrix
 from Orange.widgets.evaluate.owrocanalysis import OWROCAnalysis
+from Orange.widgets.evaluate.owtestandscore import OWTestAndScore
 from Orange.widgets.evaluate.utils import scorer_caller, usable_scorers
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
+from step_widgets import StepWidgetTest
 from test_cloud_file import write_csv
 from test_widget_base import TOKEN, SharedMachineProvider
 
@@ -237,6 +240,107 @@ class TestCloudTestAndScore(base.WidgetTest):
         # Like Orange's Test & Score, the output leaves the failed learner out.
         results = self.get_output(w.Outputs.evaluations_results, widget=w)
         assert results.learner_names == ["tree"] and results.predicted.shape[0] == 1
+
+
+def without_targets(data, rows):
+    """A copy of the table whose ``rows`` have no target value."""
+    data = data.copy()
+    with data.unlocked():
+        data.Y[rows] = np.nan
+    return data
+
+
+class TestUnknownTargets(StepWidgetTest):
+    """Tables that have rows without a target value, compared with Orange's Test & Score."""
+
+    __test__ = True
+
+    def evaluate(self, cls, data, test_data, learners, **settings):
+        """The widget, its scores as it shows them, and its results."""
+        w = self.create_widget(cls)
+        for name, value in settings.items():
+            setattr(w, name, value)
+        for i, learner in enumerate(learners):
+            self.send_signal(w.Inputs.learner, learner, i, widget=w)
+        self.send_signals([(w.Inputs.train_data, data), (w.Inputs.test_data, test_data)], widget=w)
+        self.wait_until_finished(w, timeout=60000)
+        results = self.get_output(w.Outputs.evaluations_results, widget=w)
+        model = w.score_table.model
+        columns = [0, *range(3, model.columnCount())]
+        shown = [
+            [model.data(model.index(row, column)) for column in columns]
+            for row in range(model.rowCount())
+        ]
+        return w, shown, results
+
+    def compare(self, data, test_data, learners, known):
+        """Both widgets show the same, and their results are the same for the rows ``known``.
+        Returns the Cloud widget and its results."""
+        clouds = [table and self.upload(table) for table in (data, test_data)]
+        on_test_data = test_data is not None
+        w, shown, results = self.evaluate(
+            OWCloudTestAndScore, *clouds, learners, n_folds=2, resampling=int(on_test_data)
+        )
+        resampling = OWTestAndScore.TestOnTest if on_test_data else OWTestAndScore.KFold
+        _, expected, orange_results = self.evaluate(
+            OWTestAndScore, data, test_data, learners, n_folds=2, resampling=resampling
+        )
+        for row, orange_row in zip(shown, expected, strict=True):
+            assert row[0] == orange_row[0]
+            assert row[1:] == pytest.approx(orange_row[1:], abs=1e-9)
+        # Orange's rows are those of the table without the ones that it removed.
+        np.testing.assert_array_equal(results.row_indices, known[orange_results.row_indices])
+        np.testing.assert_array_equal(results.actual, orange_results.actual)
+        np.testing.assert_allclose(results.probabilities, orange_results.probabilities)
+        return w, results
+
+    def test_same_as_orange(self):
+        heart = Table("heart_disease")
+        left_out = np.arange(3, len(heart), 7)
+        data = without_targets(heart, left_out)
+        known = np.setdiff1d(np.arange(len(heart)), left_out)
+        learners = [LogisticRegressionLearner(), NaiveBayesLearner()]
+        w, results = self.compare(data, None, learners, known)
+        assert str(w.Warning.without_target) == (
+            f"Rows without a target value aren't used: {len(left_out)} of Data."
+        )
+        assert f"on {len(known)} rows" in w.info_label.text()
+        # The rows that Confusion Matrix gives have the target that they have in the table.
+        matrix = self.create_widget(OWConfusionMatrix)
+        self.send_signal(matrix.Inputs.evaluation_results, results, widget=matrix)
+        matrix.select_correct()
+        right = self.get_output(matrix.Outputs.selected_data, widget=matrix)
+        rows = results.row_indices[results.predicted[0] == results.actual]
+        np.testing.assert_array_equal(right.Y, heart.Y[rows])
+
+        test_data = without_targets(heart, [0, 5])
+        w, _ = self.compare(data, test_data, learners, np.setdiff1d(np.arange(len(heart)), [0, 5]))
+        assert f"{len(left_out)} of Data and 2 of Test Data." in str(w.Warning.without_target)
+
+    def test_nothing_to_learn(self):
+        """As in Orange, a table without target values, or with only one, is refused."""
+        heart = Table("heart_disease")
+        good = self.upload(heart)
+        none = self.upload(without_targets(heart, slice(None)))
+        one = self.upload(without_targets(heart, heart.Y == 1))
+        learners = [NaiveBayesLearner()]
+        for data, test_data, message in (
+            (none, None, "No row of the data has a target value."),
+            (one, None, "All rows have the same target value"),
+            (good, none, "No row of the test data has a target value."),
+        ):
+            w, _, results = self.evaluate(
+                OWCloudTestAndScore, data, test_data, learners, resampling=int(bool(test_data))
+            )
+            assert results is None and message in str(w.Error.cloud_error)
+        # One is enough for test data.
+        w, shown, results = self.evaluate(OWCloudTestAndScore, good, one, learners, resampling=1)
+        assert not w.Error.active and set(results.actual) == {0}
+        # AUC needs two, and only a column that shows gives the warning.
+        assert w.Warning.scores_not_computed.is_shown()
+        w.score_table.show_score_hints["AUC"] = False
+        w.score_table.shownScoresChanged.emit()
+        assert not w.Warning.scores_not_computed.is_shown()
 
 
 @pytest.mark.slow

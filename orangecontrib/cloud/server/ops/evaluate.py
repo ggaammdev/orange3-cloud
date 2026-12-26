@@ -4,7 +4,11 @@
 table (input ``data``; with ``params["method"] == "test_on_test_data"`` also
 input ``test_data``). It runs cross-validation (``folds``, ``stratified``)
 or tests on the test data, the way Orange's Test & Score does (the same
-splits: ``CrossValidation(k, stratified, random_state=42)``), on all rows.
+splits: ``CrossValidation(k, stratified, random_state=42)``), on all rows that
+have a target value. As in Orange, the others are removed first, from the data
+and the test data, and the values ``rows_without_target`` and
+``test_rows_without_target`` say how many. The row indices in the results are
+those of the whole table.
 
 **Parallelism.** Every learner × fold is a part, its own Dask task, in the
 worker that holds the table (:mod:`.parts`). On Linux the parts run in
@@ -36,8 +40,17 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.server.ops.folds import (
+    Rows,
+    count,
+    make_folds,
+    rows_with_target,
+    target_of,
+    these,
+)
 from orangecontrib.cloud.server.ops.learners import learner_name
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Run, run_parts
+from orangecontrib.cloud.server.ops.prepared_rows import refuse
 from orangecontrib.cloud.server.ops.rule_time import only_says
 from orangecontrib.cloud.server.worker import (
     JobCancelled,
@@ -50,6 +63,7 @@ __all__ = [
     "CROSS_VALIDATION",
     "RANDOM_STATE",
     "TEST_ON_TEST_DATA",
+    "Evaluation",
     "check_learners",
     "evaluate_operation",
     "results_one_vs_rest",
@@ -174,6 +188,52 @@ def score_results(
 
 
 # --------------------------------------------------------------------------
+# The rows
+
+
+class Evaluation(Run):
+    """The learners of a job, trained and tested on the rows with a target value."""
+
+    def __init__(self, data: Any, test_data: Any, learners: Sequence[Any]):
+        super().__init__(
+            data=data,
+            test_data=test_data,
+            indices=None,
+            learners=[dumps(learner) for learner in learners],
+            names=[learner_name(learner) for learner in learners],
+        )
+        self.rows = rows_with_target(data)
+        self.test_rows: Rows = None
+        self._target = target_of(data, self.rows)
+        if test_data is not None:
+            if test_data.domain.class_var != data.domain.class_var:
+                raise refuse("The test data's target differs from the data's.")
+            self.test_rows = rows_with_target(test_data)
+            if not count(test_data, self.test_rows):
+                raise refuse("No row of the test data has a target value.")
+
+    def split(self, ctx: JobContext) -> list[str]:
+        """Make the folds that the job's params ask for. Returns warnings about them."""
+        from Orange.evaluation import CrossValidation
+
+        k, n_rows = int(ctx.params.get("folds", 10)), len(self._target)
+        if not 2 <= k <= n_rows:
+            raise refuse(f"Can't make {k} folds of {n_rows:,} rows.")
+        stratified = bool(ctx.params.get("stratified", True))
+        ctx.progress(0.0, f"Splitting {n_rows:,} rows into {k} folds")
+        validation = CrossValidation(k=k, stratified=stratified, random_state=RANDOM_STATE)
+        class_var = self.data.domain.class_var
+        self.indices = make_folds(validation, self._target, class_var, self.rows)
+        return list(dict.fromkeys(validation.warnings))
+
+    def tables(self, fold: int, learner_i: int) -> tuple[Any, Any]:
+        """The tables that a part trains on and predicts."""
+        if self.indices is not None:
+            return super().tables(fold, learner_i)
+        return these(self.data, self.rows), these(self.test_data, self.test_rows)
+
+
+# --------------------------------------------------------------------------
 # The operation
 
 
@@ -188,16 +248,16 @@ def check_learners(learners: Any) -> list[Any]:
     return list(learners)
 
 
-def _results(run: Run, data: Any, learners: list[Any], n_folds: int) -> tuple[Any, list]:
+def _results(run: Evaluation, learners: list[Any]) -> tuple[Any, list]:
     """Assemble Orange's ``Results`` from the parts (as ``Validation`` does)."""
     from Orange.evaluation import Results
 
     if run.indices is None:
-        test = run.test_data
-        row_indices = np.arange(len(test))
+        row_indices = run.test_rows
+        if row_indices is None:
+            row_indices = np.arange(len(run.test_data))
         folds: list[Any] = [Ellipsis]
-        actual = test.Y
-        domain = test.domain
+        table = run.test_data
     else:
         tests = [test_i for _, test_i in run.indices]
         folds, ptr = [], 0
@@ -205,17 +265,15 @@ def _results(run: Run, data: Any, learners: list[Any], n_folds: int) -> tuple[An
             folds.append(slice(ptr, ptr + len(test_i)))
             ptr += len(test_i)
         row_indices = np.concatenate(tests, axis=0)
-        y = data.Y
-        actual = y[row_indices]  # not data[row_indices].Y: no copy of the table
-        domain = data.domain
+        table = run.data
     n = len(learners)
     results = Results(
-        domain=domain,
+        domain=table.domain,
         nrows=len(row_indices),
         learners=learners,
         row_indices=row_indices,
         folds=folds,
-        actual=actual,
+        actual=table.Y[row_indices],  # not table[row_indices].Y: no copy of the table
         score_by_folds=False,
         train_time=np.zeros(n),
         test_time=np.zeros(n),
@@ -279,59 +337,33 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
     CN2 Rule Induction take longer, the job only says so: values ``rows``, ``learner``,
     their names, and ``expected_seconds``).
     Result: object ``results`` (without failed learners; none if all
-    failed) and values ``rows``, ``method``, ``folds``,
+    failed) and values ``rows``, ``rows_without_target``,
+    ``test_rows_without_target``, ``method``, ``folds``,
     ``learners`` (name, failed, train and test seconds per learner),
     ``scorers`` (id, name, long name), ``scores``, ``warnings``,
     ``parallel``, ``threads_per_part``, ``part_memory_bytes`` (per
     learner), ``processes`` (per learner: its parts ran in forked processes)
     and ``parts_run_again``.
     """
-    from Orange.evaluation import CrossValidation
-
     data = ctx.table("data")
     learners = check_learners(ctx.parts.get("learners"))
     method = ctx.params.get("method", CROSS_VALIDATION)
     if data.domain.class_var is None:
-        raise OperationError(ErrorCode.BAD_REQUEST, "The data has no target variable.")
-    warnings: list[str] = []
-    test_data = None
-    if method == CROSS_VALIDATION:
-        k = int(ctx.params.get("folds", 10))
-        if not 2 <= k <= len(data):
-            message = f"Can't make {k} folds of {len(data):,} rows."
-            raise OperationError(ErrorCode.BAD_REQUEST, message)
-        stratified = bool(ctx.params.get("stratified", True))
-        ctx.progress(0.0, f"Splitting {len(data):,} rows into {k} folds")
-        validation = CrossValidation(k=k, stratified=stratified, random_state=RANDOM_STATE)
-        indices = validation.get_indices(data)
-        warnings += list(dict.fromkeys(validation.warnings))
-        n_folds = len(indices)
-        rows = len(data)
-    elif method == TEST_ON_TEST_DATA:
-        test_data = ctx.table("test_data")
-        if test_data.domain.class_var != data.domain.class_var:
-            raise OperationError(
-                ErrorCode.BAD_REQUEST, "The test data's target differs from the data's."
-            )
-        indices = None
-        n_folds = 1
-        rows = len(test_data)
-    else:
-        raise OperationError(ErrorCode.BAD_REQUEST, f"Unknown method '{method}'.")
+        raise refuse("The data has no target variable.")
+    if method not in (CROSS_VALIDATION, TEST_ON_TEST_DATA):
+        raise refuse(f"Unknown method '{method}'.")
+    test_data = ctx.table("test_data") if method == TEST_ON_TEST_DATA else None
+    run = Evaluation(data, test_data, learners)
+    warnings = run.split(ctx) if test_data is None else []
+    n_folds = 1 if run.indices is None else len(run.indices)
+    rows = count(data, run.rows) if test_data is None else count(test_data, run.test_rows)
 
-    n_train = len(data) if indices is None else len(indices[0][0])
+    n_train = count(data, run.rows) if run.indices is None else len(run.indices[0][0])
     if (only := only_says(ctx, learners, data, n_train, n_folds)) is not None:
         return only
 
-    names = [learner_name(learner) for learner in learners]
+    names = run.names
     keys = [(fold, i) for fold in range(n_folds) for i in range(len(learners))]
-    run = Run(
-        data=data,
-        test_data=test_data,
-        indices=indices,
-        learners=[dumps(learner) for learner in learners],
-        names=names,
-    )
     min_part_bytes = MIN_PART_MEMORY_FACTOR * (
         table_memory(data) + (table_memory(test_data) if test_data is not None else 0)
     )
@@ -351,12 +383,12 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
         raise JobCancelled()
 
     ctx.progress(0.98, "Computing the scores")
-    results, failures = _results(run, data, learners, n_folds)
+    results, failures = _results(run, learners)
     scorers = usable_scorers(results.domain)
     scores = score_results(results, scorers)
     ctx.check_cancelled()
     ctx.progress(0.99, "Measuring the results")
-    what = f"{n_folds}-fold cross-validation" if indices is not None else "test on test data"
+    what = f"{n_folds}-fold cross-validation" if test_data is None else "test on test data"
     valid = [i for i, failed in enumerate(failures) if failed is None]
     if valid:  # like Orange's Test & Score, the output leaves out failed learners
         output = _successful(results, valid, [names[i] for i in valid])
@@ -369,6 +401,8 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
     ctx.progress(1.0, "Evaluated")
     return {
         "rows": rows,
+        "rows_without_target": len(data) - count(data, run.rows),
+        "test_rows_without_target": 0 if test_data is None else len(test_data) - rows,
         "method": method,
         "folds": n_folds,
         "learners": [
