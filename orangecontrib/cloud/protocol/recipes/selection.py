@@ -39,6 +39,7 @@ from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
 from orangecontrib.cloud.protocol.errors import RecipeError
+from orangecontrib.cloud.protocol.memory import array_bytes, feature_bytes
 
 __all__ = [
     "CHANGES",
@@ -290,6 +291,11 @@ def meta_bytes(domain: Domain, n_new: int) -> int:
     return 8 * n_metas + (24 * numbers if numbers < n_metas else 0)
 
 
+def _features_share(data: Table) -> float:
+    """What the features of ``data`` need next to new columns, as a share of its arrays."""
+    return feature_bytes(data) / max(1, array_bytes(data))
+
+
 def as_slice(rows: np.ndarray) -> Any:
     """``rows`` as a slice if they are consecutive, so that their table shares
     the memory of the table they come from."""
@@ -334,7 +340,8 @@ class SelectedRows(Preprocess):
             n_rows = min(len(data), sum(rows.n_rows for _, rows in self.marks))
         else:
             n_rows = np.count_nonzero(row_groups(data, self.marks))
-        return n_rows / max(1, len(data))
+        size = 1.0 if self.name is None else 1.0 + _features_share(data)
+        return size * n_rows / max(1, len(data))
 
     def __call__(self, data: Table) -> Table:
         """The selected rows of ``data``."""
@@ -389,10 +396,11 @@ class AnnotatedRows(Preprocess):
 
     def result_share(self, data: Table) -> float:
         """The size of the result's new arrays as a share of the data's: the
-        features are shared, the target or the meta columns are not."""
+        features are shared unless they are sparse, the target or the meta columns are not."""
         domain = data.domain
         n_columns = len(domain.variables) + len(domain.metas)
-        return min(1.0, (len(domain.metas) + len(self.columns)) / max(1, n_columns))
+        share = min(1.0, (len(domain.metas) + len(self.columns)) / max(1, n_columns))
+        return share + _features_share(data)
 
     def __call__(self, data: Table) -> Table:
         """``data`` with the new columns."""

@@ -3,6 +3,7 @@ table, up to the direction of a component, and the machine's numbers are exact f
 shape of table.
 """
 
+import tracemalloc
 from unittest.mock import patch
 
 import numpy as np
@@ -18,7 +19,9 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.principal_components import numeric_features
 from orangecontrib.cloud.protocol.recipes.components import ComponentColumns
+from orangecontrib.cloud.protocol.recipes.selection import AnnotatedRows, MarkColumn, RowsAt
 from orangecontrib.cloud.server.ops import pca
+from orangecontrib.cloud.server.ops.derive import fit_memory
 from orangecontrib.cloud.server.worker import (
     JobCancelled,
     JobContext,
@@ -248,30 +251,49 @@ def test_every_shape_of_table():
 
 
 def test_sparse():
-    """The same with and without making the values dense, and for the rows too."""
+    """The same with and without making the values dense, and for the rows too, also if the
+    columns aren't marked as sparse, as those of a .basket file aren't."""
     rng = np.random.default_rng(0)
     X = np.where(rng.random((400, 40)) < 0.2, rng.poisson(3, (400, 40)) + 1.0, 0.0)
     X[:, 3] = 2.0
     X[3, :9] = np.nan
     X[:, 7] = np.nan
-    dense, sparse = (
+    dense, sparse, basket = (
         Table.from_numpy(Domain([ContinuousVariable(f"w{i}", sparse=s) for i in range(40)]), values)
-        for s, values in ((False, X), (True, sp.csr_matrix(X)))
+        for s, values in ((False, X), (True, sp.csr_matrix(X)), (False, sp.csr_matrix(X)))
     )
     for normalize in (True, False):
         found = []
-        for data, columns in ((dense, 2000), (sparse, 2000), (sparse, 10)):
+        for data, columns in ((dense, 2000), (sparse, 2000), (sparse, 10), (basket, 10)):
             with patch.object(pca, "DENSE_COLUMNS", columns):
                 found.append(pca.principal_components(data, data.domain.attributes, 12, normalize))
         rows = [
             ComponentColumns(data.domain, components, [f"PC{i}" for i in range(12)], True)(data).X
-            for components, data in zip(found, (dense, sparse, sparse), strict=True)
+            for components, data in zip(found, (dense, sparse, sparse, basket), strict=True)
         ]
         for components, values in zip(found[1:], rows[1:], strict=True):
             assert 7 not in components.columns and len(components.columns) == 39
             np.testing.assert_allclose(components.variance_ratio, found[0].variance_ratio)
             np.testing.assert_allclose(components.loadings, found[0].loadings, atol=1e-8)
             np.testing.assert_allclose(values, rows[0], atol=1e-7)
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_memory_of_new_columns(marked):
+    """Next to new columns, Orange copies sparse features, and makes them dense if they aren't
+    marked as sparse."""
+    names = [ContinuousVariable(f"w{i}", sparse=marked) for i in range(300)]
+    data = Table.from_numpy(Domain(names), sp.random(20_000, 300, 0.05, "csr", random_state=0))
+    found = pca.principal_components(data, data.domain.attributes, 2)
+    marks = [MarkColumn(((1, RowsAt([(0, 9)])),), "Selected", ("No", "Yes"), (0, 1))]
+    for recipe in (ComponentColumns(data.domain, found, ["a", "b"]), AnnotatedRows(marks)):
+        recipe(data[:10])
+        tracemalloc.start()
+        recipe(data)
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        checked = fit_memory(data, recipe)
+        assert 0.5 * checked < peak < 1.05 * checked, (peak, checked)
 
 
 def job(data, cancel=lambda: None, **params):

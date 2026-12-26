@@ -990,7 +990,7 @@ The two cloud tables are recorded steps with the recipe `ComponentColumns` (`pro
 - **The products of the columns with each other** (`server/ops/cross_products.py`), added up over all rows, some at a time. `moments` gives the counts, means, extremes and products of any columns, also of formulas, with little memory besides the matrix. Use it for whatever needs covariances. A missing value counts as the mean there. `pair_moments` gives the products over the rows that have both values (see "Cloud Correlations").
 - If the columns' sizes differ by more than a factor of 1,000, as with a time, the eigenvalues of that matrix lose the digits of the small columns. Then the singular values of its scaled Cholesky root are used: with sizes from 10⁻⁴ to 10⁷, the variances were right to 7·10⁻⁹.
 - **The singular values of the table**, if it has fewer rows than columns.
-- **Lanczos' method** (ARPACK, as Orange) for a sparse table with more than 2,000 columns, which stays sparse.
+- **Lanczos' method** (ARPACK, as Orange) for a sparse table with more than 2,000 columns, which stays sparse (`feature_values`). Orange's `transform` makes the values dense unless most of the variables are marked as sparse, and those of a `.basket` file aren't. For the same reason the steps that add columns to such a table count its features as dense (`feature_bytes` in `protocol/memory.py`).
 
 On five of Orange's datasets, and tables with missing values, times, constant and empty columns, wide and sparse ones, the shares of the variance were those of Orange's PCA with an exact solver within 10⁻¹⁴, and the loadings and the rows' components within 10⁻¹⁰, but for the direction. Of two equally large loadings, the first one decides the direction, where rounding does in Orange.
 

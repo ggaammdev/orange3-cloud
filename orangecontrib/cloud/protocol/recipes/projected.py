@@ -23,6 +23,7 @@ from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 from Orange.projection.base import ComputeValueProjector
 
+from orangecontrib.cloud.protocol.memory import feature_bytes
 from orangecontrib.cloud.protocol.projections import Projection
 from orangecontrib.cloud.protocol.recipes.selection import RowsFilter, meta_bytes
 
@@ -90,9 +91,9 @@ class ProjectedColumns(Preprocess):
         return data.transform(self.domain(data.domain))
 
     def result_bytes(self, data: Table) -> int:
-        """The memory for a new array of the metas."""
+        """The memory for a new array of the metas, and for sparse features."""
         n_new = len(self.names)
-        return (meta_bytes(data.domain, n_new) + 16 * n_new) * len(data)
+        return (meta_bytes(data.domain, n_new) + 16 * n_new) * len(data) + feature_bytes(data)
 
 
 class InProjection(RowsFilter):

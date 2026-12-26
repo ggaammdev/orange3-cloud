@@ -9,14 +9,15 @@ table (:mod:`~orangecontrib.cloud.protocol.recipes.components`), here and on the
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 import numpy as np
-from Orange.data import Domain, Variable
+from Orange.data import Domain, Table, Variable
 from Orange.preprocess.continuize import DomainContinuizer
 
-__all__ = ["MAX_COMPONENTS", "PrincipalComponents", "numeric_features"]
+__all__ = ["MAX_COMPONENTS", "PrincipalComponents", "feature_values", "numeric_features"]
 
 #: The most components that Orange's PCA computes.
 MAX_COMPONENTS = 100
@@ -27,6 +28,17 @@ def numeric_features(domain: Domain) -> tuple[Variable, ...]:
     categorical one a column of zeros and ones for each of its values (none if it has only
     one value)."""
     return DomainContinuizer()(domain).attributes
+
+
+def feature_values(table: Table, variables: Iterable[Variable]) -> Any:
+    """The rows' values of the ``variables`` from :func:`numeric_features`, sparse if the
+    table's features are. Orange looks at the variables instead, and makes the values dense
+    unless most are marked as sparse. Those of a ``.basket`` file aren't."""
+    if hasattr(table.X, "tocsr"):
+        variables = [var.copy() for var in variables]
+        for var in variables:
+            var.sparse = True
+    return table.transform(Domain(variables)).X
 
 
 @dataclass(frozen=True, eq=False)

@@ -27,6 +27,7 @@ from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind, PCAParams
 from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.protocol.principal_components import (
     PrincipalComponents,
+    feature_values,
     numeric_features,
 )
 from orangecontrib.cloud.server.ops.cross_products import (
@@ -86,13 +87,18 @@ def _stays_sparse(table: Any, n_columns: int, n_components: int) -> bool:
 
 
 def memory_needed(
-    table: Any, variables: Sequence[Any], n_components: int, normalize: bool = True
+    table: Any,
+    variables: Sequence[Any],
+    n_components: int,
+    normalize: bool = True,
+    made_dense: bool = False,
 ) -> int:
-    """The memory for the components of the rows of ``table`` in the columns ``variables``."""
+    """The memory for the components of the rows of ``table`` in the columns ``variables``.
+    ``made_dense``: its values aren't sparse any more then."""
     n_rows, n_columns = len(table), len(variables)
     smaller = min(n_rows, n_columns)
     vectors = 8 * n_components * (n_columns + 4 * smaller)
-    if _stays_sparse(table, n_columns, n_components):
+    if not made_dense and _stays_sparse(table, n_columns, n_components):
         return SPARSE_COPIES * array_bytes(table) + vectors
     if n_rows < n_columns:
         return 8 * n_rows * (WIDE_COPIES * n_columns + 4 * n_rows) + vectors
@@ -251,10 +257,9 @@ def _of_sparse(
 ) -> tuple[Any, ...]:
     """From the values of a sparse table with many columns, without making it dense: by
     Lanczos' method, as Orange does, which stops when nothing changes any more."""
-    from Orange.data import Domain
     from scipy.sparse.linalg import LinearOperator, svds
 
-    X = values.table.transform(Domain(values.variables)).X.tocsr(copy=True).astype(float)
+    X = feature_values(values.table, values.variables).tocsr(copy=True).astype(float)
     n_rows, n_columns = X.shape
     missing = np.isnan(X.data)
     counts = n_rows - np.bincount(X.indices[missing], minlength=n_columns)

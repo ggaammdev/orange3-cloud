@@ -39,7 +39,7 @@ from Orange.preprocess.preprocess import Preprocess
 from Orange.preprocess.transformation import Transformation
 
 from orangecontrib.cloud.protocol.errors import RecipeError
-from orangecontrib.cloud.protocol.memory import array_bytes
+from orangecontrib.cloud.protocol.memory import array_bytes, feature_bytes
 from orangecontrib.cloud.protocol.pickles import dumps, loads
 from orangecontrib.cloud.protocol.recipes.learned import LearnedFormula, model_formula
 from orangecontrib.cloud.protocol.recipes.workers import Threads, Workers, in_parallel
@@ -250,6 +250,7 @@ class ImputeColumns(Preprocess):
         values, or that of fitting a model if it is more."""
         n_rows, domain = len(data), data.domain
         needed = array_bytes(data) * (2 if self.uses(Method.DROP, domain) else 1)
+        needed += feature_bytes(data)
         needed += 8 * n_rows * len(self._having(domain, Method.AS_VALUE, Method.MODEL))
         needed += 16 * n_rows * len(self._having(domain, Method.RANDOM))
         return max(needed, self._fit_bytes(data))

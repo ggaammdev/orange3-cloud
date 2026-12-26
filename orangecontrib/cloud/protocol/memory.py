@@ -21,6 +21,7 @@ __all__ = [
     "distances_too_large_message",
     "embedding_memory_bytes",
     "embedding_too_large_message",
+    "feature_bytes",
     "linkage_memory_bytes",
     "linkage_too_large_message",
     "mds_memory_bytes",
@@ -84,11 +85,30 @@ def table_memory(table: Any) -> int:
     return total
 
 
+def _stay_sparse(variables: Any) -> bool:
+    """Whether Orange gives a table with these features sparse ones, whatever those are that
+    they come from: if more than two thirds are marked as sparse."""
+    return 3 * sum(var.sparse for var in variables) > 2 * len(variables)
+
+
+def feature_bytes(table: Any) -> int:
+    """The memory for the features of a ``table`` that gets other columns next to them. None, as
+    both tables share them, unless they are sparse: Orange copies those, and makes them dense if
+    they aren't marked as sparse, as in the table of a ``.basket`` file."""
+    X, features = table.X, table.domain.attributes
+    if not hasattr(X, "tocsr"):
+        return 0
+    copy = sum(array.nbytes for array in (X.data, X.indices, X.indptr))
+    return copy + (copy if _stay_sparse(features) else 8 * len(table) * len(features))
+
+
 def transform_bytes(table: Any, domain: Any) -> int:
     """The memory of ``table`` transformed to ``domain``, about, and at most:
     columns in the same places share their arrays."""
     columns, before = (len(d.variables) + len(d.metas) for d in (domain, table.domain))
     needed = array_bytes(table) * columns // max(1, before)
+    if hasattr(table.X, "tocsr") and not _stay_sparse(domain.attributes):
+        needed += 8 * len(table) * len(domain.attributes)
     numbers = sum(var.is_primitive() for var in domain.metas)
     if numbers < len(domain.metas):  # next to text they become Python's, of 24 bytes each
         needed += 24 * numbers * len(table)

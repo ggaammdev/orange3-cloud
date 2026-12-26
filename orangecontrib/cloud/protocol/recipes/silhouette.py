@@ -26,6 +26,7 @@ from Orange.distance import remove_discrete_features
 from Orange.preprocess.preprocess import Preprocess
 
 from orangecontrib.cloud.protocol.errors import RecipeError
+from orangecontrib.cloud.protocol.memory import feature_bytes
 from orangecontrib.cloud.protocol.recipes.selection import filled, meta_bytes
 from orangecontrib.cloud.protocol.silhouettes import (
     EXACT,
@@ -131,8 +132,8 @@ class SilhouetteColumn(Preprocess):
         metas = meta_bytes(domain, 1)
         n_columns, sparse = len(domain.attributes), hasattr(data.X, "tocsr")
         features = 0 if self.matrix is not None else 8 * n_columns
-        if sparse and all(var.sparse for var in domain.attributes):
-            features = 16 * data.X.nnz // max(1, n)  # else Orange makes the result dense
+        if sparse:
+            features = max(16 * data.X.nnz, feature_bytes(data)) // max(1, n)
         n_clusters = len(domain[self.cluster].values)
         at_once = 24 * min(NUMBERS_AT_ONCE, n * (n_clusters + n_columns + 8))
         if self.distance == "matrix" or self.kind(n) == EXACT and self.distance == "euclidean":

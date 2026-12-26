@@ -19,6 +19,7 @@ from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
+from orangecontrib.cloud.protocol.memory import feature_bytes
 from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.protocol.recipes.selection import (
     as_slice,
@@ -80,13 +81,14 @@ class MapRows(UsesFound, Preprocess):
         return rows, of_rows[rows]
 
     def result_bytes(self, data: Table) -> int:
-        """The memory for the new array of the metas, and for the rows if some are left out."""
+        """The memory for the new array of the metas, for sparse features, and for the rows if
+        some are left out."""
         rows, _ = self._groups_of_rows(data)
         needed = meta_bytes(data.domain, 5) + 8 * 7
         if len(rows) < len(data):
             domain = data.domain
             needed += 8 * (len(domain.variables) + len(domain.metas))
-        return needed * len(rows)
+        return needed * len(rows) + feature_bytes(data) * len(rows) // max(1, len(data))
 
     def __call__(self, data: Table) -> Table:
         rows, groups = self._groups_of_rows(data)

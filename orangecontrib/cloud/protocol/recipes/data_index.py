@@ -14,7 +14,7 @@ from enum import IntEnum
 import numpy as np
 from Orange.data import Domain, Table
 
-from orangecontrib.cloud.protocol.memory import array_bytes
+from orangecontrib.cloud.protocol.memory import array_bytes, feature_bytes
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
 from orangecontrib.cloud.protocol.recipes.selection import as_slice, filled, with_columns
 
@@ -60,8 +60,9 @@ class ByDataIndex(TablesRecipe):
     def result_bytes(self, data: Table) -> int:
         """The memory of the result and of comparing the IDs."""
         comparing = COMPARING_BYTES * (len(data) + sum(len(table) for table in self.tables))
-        if self.rows == Rows.ANNOTATED:  # new metas or a target; the features are shared
-            return comparing + 8 * (len(data.domain.metas) + 2) * len(data)
+        if self.rows == Rows.ANNOTATED:  # new metas or a target
+            new = 8 * (len(data.domain.metas) + 2) * len(data)
+            return comparing + new + feature_bytes(data)
         n_rows = np.count_nonzero(self._in_subset(data) == (self.rows == Rows.MATCHING))
         return comparing + int(array_bytes(data) * n_rows / max(1, len(data))) + 16 * n_rows
 

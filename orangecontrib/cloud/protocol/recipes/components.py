@@ -21,11 +21,15 @@ from Orange.data.util import get_unique_names
 
 from orangecontrib.cloud.protocol.principal_components import (
     PrincipalComponents,
+    feature_values,
     numeric_features,
 )
 from orangecontrib.cloud.protocol.recipes.projected import ProjectedColumns
 
 __all__ = ["ComponentColumns", "ComponentValues", "component_names"]
+
+#: For how many rows Orange computes new columns at a time.
+ROWS_AT_ONCE = 5000
 
 
 def component_names(domain: Domain, components: PrincipalComponents) -> list[str]:
@@ -51,7 +55,7 @@ class ComponentValues:
 
     def __call__(self, data: Table) -> np.ndarray:
         with np.errstate(invalid="ignore"):  # infinite values
-            return self.components.of_rows(data.transform(Domain(self.variables)).X)
+            return self.components.of_rows(feature_values(data, self.variables))
 
     def __eq__(self, other: Any) -> bool:
         return (
@@ -97,7 +101,12 @@ class ComponentColumns(ProjectedColumns):
 
     def result_bytes(self, data: Table) -> int:
         """The memory for a new array of the metas or the features, and for the components
-        while they are computed."""
+        and the rows' values while they are computed."""
+        if hasattr(data.X, "tocsr"):  # with the places of the values, in several orders
+            for_row = 60 * data.X.nnz // max(1, len(data))
+        else:
+            for_row = 2 * 8 * len(self.coordinates.variables)
+        at_once = for_row * min(len(data), ROWS_AT_ONCE)
         if self.as_features:
-            return 8 * 2 * len(self.names) * len(data)
-        return super().result_bytes(data)
+            return 8 * 2 * len(self.names) * len(data) + at_once
+        return super().result_bytes(data) + at_once

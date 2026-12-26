@@ -15,6 +15,7 @@ from Orange.data import ContinuousVariable, Domain, Table
 from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
+from orangecontrib.cloud.protocol.memory import feature_bytes
 from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.protocol.recipes.selection import filled, meta_bytes
 
@@ -41,8 +42,9 @@ class EmbeddingColumns(UsesFound, Preprocess):
         return Domain(domain.attributes, domain.class_vars, (*domain.metas, *new))
 
     def result_bytes(self, data: Table) -> int:
-        """The memory for a new array of the metas."""
-        return (meta_bytes(data.domain, self.n_components) + 8 * self.n_components) * len(data)
+        """The memory for a new array of the metas, and for sparse features."""
+        for_row = meta_bytes(data.domain, self.n_components) + 8 * self.n_components
+        return for_row * len(data) + feature_bytes(data)
 
     def __call__(self, data: Table) -> Table:
         return filled(data, self.domain(data.domain), list(self.found_for(data).T))

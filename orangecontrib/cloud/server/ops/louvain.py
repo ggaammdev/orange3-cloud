@@ -52,6 +52,7 @@ from orangecontrib.cloud.server.ops.prepared_rows import (
     check_values,
     prepared_bytes,
     refuse,
+    stays_sparse,
 )
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, operation
 
@@ -201,7 +202,10 @@ def _check_memory(ctx: JobContext, table: Any, params: NeighborGraphParams) -> N
     preparing, compared = PREPARED_COPIES * values, values
     if params.components is not None:
         variables = numeric_features(table.domain)
-        preparing += pca.memory_needed(table, variables, params.components)
+        made_dense = params.normalize and not stays_sparse(table)
+        preparing += pca.memory_needed(
+            table, variables, params.components, normalize=False, made_dense=made_dense
+        )
         compared = min(8 * n_rows * params.components, values)
     comparing = 3 * compared + search_bytes(n_rows, params.neighbors)
     making = search.graph_bytes(n_rows, params.neighbors)

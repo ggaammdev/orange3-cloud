@@ -88,7 +88,7 @@ from fastapi.concurrency import run_in_threadpool
 from orangecontrib.cloud.protocol.errors import ErrorCode, RecipeError
 from orangecontrib.cloud.protocol.formulas import FEATURE_FUNC, LOOKUP, PLAIN_FORMULAS, sources
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
-from orangecontrib.cloud.protocol.memory import array_bytes, transform_bytes
+from orangecontrib.cloud.protocol.memory import array_bytes, feature_bytes, transform_bytes
 from orangecontrib.cloud.protocol.pickles import qualified_class_name
 from orangecontrib.cloud.protocol.recipes.learned import matching_copies
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
@@ -389,7 +389,7 @@ def _validate(steps: Any) -> list[tuple[str, Any]]:
 def fit_memory(table: Any, recipe: Any) -> int:
     """The memory fitting ``recipe`` on ``table`` needs at least: its result,
     a new table, holds new arrays as large as ``table``'s (the text in meta
-    columns is shared), or the share of them that the recipe's
+    columns is shared), and larger ones of sparse features, or the share of them that the recipe's
     ``result_share(table)`` gives. A recipe with ``result_bytes(table)``, such as
     one that also uses other tables, says itself how much it needs."""
     result_bytes = getattr(recipe, "result_bytes", None)
@@ -397,7 +397,9 @@ def fit_memory(table: Any, recipe: Any) -> int:
         return result_bytes(table)
     needed = array_bytes(table)
     result_share = getattr(recipe, "result_share", None)
-    return needed if result_share is None else int(needed * result_share(table))
+    if result_share is None:
+        return needed + feature_bytes(table)
+    return int(needed * result_share(table))
 
 
 def check_fit_memory(table: Any, recipe: Any, budget: int, needed: int | None = None) -> int:

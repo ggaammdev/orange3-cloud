@@ -18,6 +18,7 @@ from Orange.data import DiscreteVariable, Domain, Table
 from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
+from orangecontrib.cloud.protocol.memory import feature_bytes
 from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.protocol.recipes.selection import filled, meta_bytes
 
@@ -44,9 +45,9 @@ class _ClusterColumns(UsesFound, Preprocess):
         return domain
 
     def result_bytes(self, data: Table) -> int:
-        """The memory for a new array of the metas."""
+        """The memory for a new array of the metas, and for sparse features."""
         n_new = 1 if self.core_name is None else 2
-        return (meta_bytes(data.domain, n_new) + 8 * n_new) * len(data)
+        return (meta_bytes(data.domain, n_new) + 8 * n_new) * len(data) + feature_bytes(data)
 
     def __call__(self, data: Table) -> Table:
         found = self.found_for(data)
