@@ -63,9 +63,9 @@ The [taxi demo](docs/demo-taxi.md) explores and models every yellow taxi trip in
 | Laptop (M1, 16 GB) | January, 3.5 million | 49 s | 3 min 23 s | 0.715 / 0.719 |
 | Laptop (M1, 16 GB) | 4 months, 15.2 million | 4 min 20 s | 17 min 11 s (swapping) | 0.711 / 0.715 |
 | Laptop (M1, 16 GB) | the year, 48.7 million | out of memory | not possible | – |
-| Cloud, Medium | the year, 48.7 million | 39 s | 32 min 41 s | 0.749 / 0.751 |
+| Cloud, Medium | the year, 48.7 million | 46 s | 44 min 22 s | 0.749 / 0.752 |
 
-The cloud machine ran on Google Cloud for 35 minutes in all, start included, for about $0.46. Machines of the same type aren't always equally fast: in the run before, the machine ran for 46 minutes, about $0.61. [docs/demo-taxi.md](docs/demo-taxi.md) has the details of these timings, what each widget shows, and screenshots.
+The cloud machine ran on Google Cloud for 46 minutes in all, start included, for about $0.61. Machines of the same type aren't always equally fast: in an earlier run, the machine ran for 35 minutes, about $0.46. [docs/demo-taxi.md](docs/demo-taxi.md) has the details of these timings, what each widget shows, and screenshots.
 
 ## Far beyond a laptop: 11 million rows
 

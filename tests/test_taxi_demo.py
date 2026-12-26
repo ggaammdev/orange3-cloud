@@ -264,7 +264,8 @@ class StepLog:
     @staticmethod
     def job(result):
         """A job's kind and run time, and what the machine said about it."""
-        details = ("replayed_steps", "parallel", "threads_per_part", "part_memory_bytes")
+        details = ("replayed_steps", "parallel", "threads_per_part", "part_memory_bytes",
+                   "parts_run_again")  # fmt: skip
         job = {"kind": result.kind, "seconds": round(result.runtime_seconds or 0.0, 1)}
         job.update({k: result.values[k] for k in details if k in result.values})
         if "learners" in result.values:
