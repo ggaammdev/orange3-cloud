@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, JsonValue, model_validator
 
 from orangecontrib.cloud.protocol.errors import ErrorResponse
 from orangecontrib.cloud.protocol.projections import Projection
+from orangecontrib.cloud.protocol.self_organizing_map import LARGEST_SIDE, SMALLEST_SIDE
 from orangecontrib.cloud.protocol.tables import TableInfo
 
 __all__ = [
@@ -35,6 +36,8 @@ __all__ = [
     "PlotScoresParams",
     "ProjectParams",
     "ProjectResult",
+    "SOMColorsParams",
+    "SOMParams",
 ]
 
 
@@ -83,6 +86,8 @@ class JobKind(str, Enum):
     NEIGHBOR_GRAPH = "neighbor_graph"  #: which rows have many of their nearest rows in common
     LOUVAIN = "louvain"  #: the communities in such a graph
     MANIFOLD = "manifold"  #: places the rows in a few dimensions (Manifold Learning)
+    SOM = "som"  #: trains a self-organizing map
+    SOM_COLORS = "som_colors"  #: how many rows of its cells have each value of a column
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -389,6 +394,40 @@ class ManifoldParams(BaseModel):
     affinity: Literal["nearest_neighbors", "rbf"] = "nearest_neighbors"
     #: As in :class:`OutliersParams`.
     most_seconds: float | None = Field(default=None, ge=0)
+
+
+class SOMParams(BaseModel):
+    """The ``params`` of a ``som`` job, the settings of Orange's Self-Organizing Map. The result
+    is the object ``map``, a :class:`~.self_organizing_map.TrainedMap`, which stays on the
+    machine for the recipe of :mod:`~.recipes.map_cells` and for ``som_colors`` jobs."""
+
+    #: The columns and rows of the map; ``None`` for both: as many as Orange proposes for the
+    #: number of rows.
+    size_x: int | None = Field(default=None, ge=SMALLEST_SIDE, le=LARGEST_SIDE)
+    size_y: int | None = Field(default=None, ge=SMALLEST_SIDE, le=LARGEST_SIDE)
+    #: The cells are hexagons, or else squares.
+    hexagonal: bool = True
+    #: What the training begins with: the rows' principal components, or random numbers.
+    initialization: Literal["pca", "random"] = "pca"
+    #: Of the random numbers.
+    seed: int = Field(default=0, ge=0, lt=2**32)
+    #: As in :class:`OutliersParams`.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _both_sides(self) -> SOMParams:
+        if (self.size_x is None) != (self.size_y is None):
+            raise ValueError("'size_x' and 'size_y' go together")
+        return self
+
+
+class SOMColorsParams(BaseModel):
+    """The ``params`` of a ``som_colors`` job, whose inputs are the table ``data`` and the object
+    ``map`` of a ``som`` job. The result is the object ``colors``, a
+    :class:`~.self_organizing_map.CellColors`."""
+
+    #: A categorical or numeric column, as an index in the table's domain.
+    column: int
 
 
 class OverlapsParams(BaseModel):

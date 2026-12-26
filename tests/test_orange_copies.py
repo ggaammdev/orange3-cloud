@@ -47,6 +47,7 @@ _DBSCAN = "Orange.widgets.unsupervised.owdbscan"
 _LOUVAIN = "Orange.widgets.unsupervised.owlouvainclustering"
 _MANIFOLD = "Orange.widgets.unsupervised.owmanifoldlearning"
 _EMBEDDINGS = "Orange.projection.manifold"
+_SOM = "Orange.widgets.unsupervised.owsom"
 _COMMUNITIES = "community.community_louvain"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
@@ -782,6 +783,37 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_EMBEDDINGS}:LocallyLinearEmbedding": "22ce6971bfdc6e91",
         f"{_EMBEDDINGS}:SpectralEmbedding": "b9dd6ad1e3b34802",
         f"{_EMBEDDINGS}:TSNE": "e8302a44c45cde56",
+    },
+    "widgets/owcloudselforganizingmap.py, widgets/map_view.py": {
+        f"{_SOM}:SomView": "e06fc95960e39e07",
+        f"{_SOM}:PieChart": "b90dea2bef16e2cd",
+        f"{_SOM}:ColoredCircle": "f75a52c14f970132",
+        f"{_SOM}:OWSOM.__init__": "57814186d1cb1fd6",
+        f"{_SOM}:OWSOM.set_data": "a8a5c638b2d6c05a",
+        f"{_SOM}:OWSOM.recompute_dimensions": "9a84c8f4ad8ecd19",
+        f"{_SOM}:OWSOM.on_auto_dimension_changed": "48f54d55539fdeaf",
+        f"{_SOM}:OWSOM.on_selection_change": "fe89532d7a281ef0",
+        f"{_SOM}:OWSOM.on_selection_move": "87436f1d5a4582af",
+        f"{_SOM}:OWSOM.on_selection_mark_change": "f05e88e570a024b1",
+        f"{_SOM}:OWSOM.redraw_selection": "114545fb9f7f89ac",
+        f"{_SOM}:OWSOM.redraw_grid": "06147397b73dbc90",
+        f"{_SOM}:OWSOM._redraw": "c1760b32d8bd3f94",
+        f"{_SOM}:OWSOM._draw_same_color": "ebc155eedb094958",
+        f"{_SOM}:OWSOM._draw_pie_charts": "47eaffdf45be4430",
+        f"{_SOM}:OWSOM._draw_colored_circles": "4b9a36132acf297f",
+        f"{_SOM}:OWSOM._tooltip": "e9b992784aa95f50",
+        f"{_SOM}:OWSOM._bin_names": "061c6c52c642c40e",
+        f"{_SOM}:OWSOM.rescale": "952c182f82ea823c",
+        f"{_SOM}:OWSOM.create_legend": "1f3a22a7f6539f0c",
+        f"{_SOM}:OWSOM.send_report": "f84e4b80c1fa46c9",
+    },
+    "server/ops/som.py, batch_som.py, protocol/recipes/map_cells.py": {
+        "Orange.projection.som:SOM": "bdb1ce4343703b45",
+        f"{_SOM}:N_ITERATIONS": "27badc983df1780b",
+        f"{_SOM}:OWSOM._recompute_som": "eec4cafa2b4269aa",
+        f"{_SOM}:OWSOM.set_color_bins": "4ca224b8e4581772",
+        f"{_SOM}:OWSOM.update_output": "83c50a3ea53c6a36",
+        f"{_SOM}:SomSharedValueCompute.__call__": "edba27f43629179d",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",

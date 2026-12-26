@@ -54,6 +54,8 @@ them:
   found (Cloud DBSCAN, Cloud Louvain Clustering);
 * :mod:`.embedding`: ``EmbeddingColumns``, the places that a job found for the rows in a few
   dimensions (Cloud Manifold Learning);
+* :mod:`.map_cells`: ``MapRows``, the rows in some cells of a self-organizing map, or in all
+  of them, with the cell of each (Cloud Self-Organizing Map);
 * :mod:`.venn`: ``VennRows`` and ``VennColumns``, what the selected regions of a Venn
   diagram have, and ``match_rows``, which rows of several tables are the same (Cloud
   Venn Diagram);

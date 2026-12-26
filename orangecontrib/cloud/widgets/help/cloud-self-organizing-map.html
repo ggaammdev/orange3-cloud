@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Self-Organizing Map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Self-Organizing Map</h1>
+<p class="summary">A map of all rows of a cloud table, as in Orange's Self-Organizing Map: rows that are alike are in the same cell or in cells next to each other.</p>
+<p><img src="images/cloud-self-organizing-map.png" alt="Cloud Self-Organizing Map of a million rows in 71 times 71 hexagonal cells, each with a circle in the color of its most frequent class, and a selection of cells"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul>
+<li><b>Selected Data</b>: a cloud table with the rows of the selected cells</li>
+<li><b>Data</b>: a cloud table with all rows that are in the map</li>
+</ul>
+<p>Both have the new columns <i>Selected</i> (Yes and No, or the groups G1, G2, …), <i>som_cell</i>, <i>som_row</i> and <i>som_col</i> (the cell of each row) and <i>som_error</i> (how far the row is from what its cell stands for).</p>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li>The machine trains a map when data arrives. Other settings in the <b>SOM</b> box wait until you press <b>Start</b>. While the map is trained, the button is <b>Stop</b>. If it takes more than a minute, the widget says how long.</li>
+<li>The cells are hexagons or squares. <b>Set dimensions automatically</b> makes more cells for more rows, or choose 5 to 100 in each direction.</li>
+<li><b>Initialize with PCA</b> begins with the main directions of the data, <b>Random initialization</b> with other random numbers each time you press Start, and <b>Replicable random</b> always with the same.</li>
+<li><b>Color</b>: each circle has the color of the most frequent value in its cell, stronger the more of its rows have it. <b>Show pie charts</b> shows the shares of all values. A numeric column is divided into ranges. The tooltip of a cell has the numbers.</li>
+<li><b>Size by number of instances</b>: the diameter shows how many rows the cell has. Without it, all circles are equal.</li>
+<li>Click a cell or drag over several to select them. With <kbd>Shift</kbd> they become a new group, with <kbd>Shift</kbd>+<kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) they go into the last group, and with <kbd>Alt</kbd> they are taken out. The arrow keys move a single selected cell.</li>
+</ul>
+<p>Another color, size or selection doesn't train the map again. The selection is saved with the workflow, and comes back if the map is the same: as many rows, and the same settings.</p>
+<h2>Which rows and columns are used</h2>
+<p>Only numeric features, scaled so that each goes from 0 to 1 (not those of a sparse table). A row with a missing value in one of them isn't in the map, and not in the outputs: the widget says how many there are. Cloud Impute can fill them in before.</p>
+<h2>Small and large tables</h2>
+<p>For a small table, up to about 13,000 rows with eight columns, the machine uses Orange's algorithm, and the map is Orange's. It looks at one row after the other, which would take hours for a million rows. So a larger table gets the batch algorithm, which looks at all rows in each step, and the widget says so. The map isn't the one that Orange would find, but as good a one. A million rows with eight columns take about half a minute on 8 CPUs.</p>
+<h2>Different from Orange</h2>
+<ul>
+<li><b>Initialize with PCA</b> can give another map than Orange on your computer for a small table: in Orange, this start depends on the computer. Use <b>Replicable random</b> to compare the two.</li>
+<li>In a hexagonal map, Orange's <i>som_cell</i> names the next cell for some rows. Here it is always the cell in <i>som_row</i> and <i>som_col</i>.</li>
+<li>Orange puts many rows of a sparse table into wrong cells. Here they are in the nearest ones.</li>
+<li>The legend names every range of a numeric or time column. In Orange, one is missing if there are only a few.</li>
+<li>If all rows of a cell have no value in the column for the color, the cell is gray. In Orange, it has the color of the first value.</li>
+</ul>
+</body>
+</html>

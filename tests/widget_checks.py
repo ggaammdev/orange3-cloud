@@ -456,6 +456,7 @@ CHECKS: dict[str, Check] = {
     # Cloud Manifold Learning: test_cloud_manifold_learning.py
     "Manifold Learning": Check("unsupervised.owmanifoldlearning.OWManifoldLearning"),
     "Correspondence Analysis": Check("unsupervised.owcorrespondence.OWCorrespondenceAnalysis"),
+    # Cloud Self-Organizing Map: test_cloud_self_organizing_map.py
     "Self-Organizing Map": Check("unsupervised.owsom.OWSOM"),
     # Cloud Distance Map, Cloud Distance Matrix: test_cloud_distance_matrix_and_map.py
     "Distance Map": Check("unsupervised.owdistancemap.OWDistanceMap", extra=_distances),

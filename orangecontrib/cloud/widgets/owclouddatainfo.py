@@ -55,6 +55,7 @@ WIDGET_NAMES = {
     "DensityColumns": "Cloud DBSCAN",
     "DiscretizeColumns": "Cloud Discretize",
     "EmbeddingColumns": "Cloud Manifold Learning",
+    "MapRows": "Cloud Self-Organizing Map",
     "GroupBy": "Cloud Group By",
     "GroupedData": "Cloud Pivot Table: grouped data",
     "ImputeColumns": "Cloud Impute",

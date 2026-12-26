@@ -32,6 +32,7 @@ OPERATION_MODULES = (
     "predict",
     "project",
     "rank",
+    "som",
     "table_files",
     "tsne",
 )

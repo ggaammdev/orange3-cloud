@@ -59,6 +59,8 @@ from orangecontrib.cloud.protocol.jobs import (
     PlotScoresParams,
     ProjectParams,
     ProjectResult,
+    SOMColorsParams,
+    SOMParams,
 )
 from orangecontrib.cloud.protocol.machine import (
     DeleteResponse,
@@ -195,6 +197,8 @@ EXAMPLES: list[BaseModel] = [
     CorrelationsParams(method="spearman", impute=False, feature=-1),
     OutliersParams(method="covariance", support_fraction=0.7, random_state=42, most_seconds=60),
     NeighborsParams(metric="manhattan", normalize=True, most_seconds=60),
+    SOMParams(size_x=20, size_y=15, hexagonal=False, initialization="random", seed=7),
+    SOMColorsParams(column=-2),
     ManifoldParams(method="lle", n_components=3, lle_method="ltsa", n_neighbors=12),
     KDistancesParams(metric="cosine", normalize=False, min_samples=7, most_seconds=60),
     DBSCANParams(eps=0.25),

@@ -30,6 +30,7 @@ from orangecontrib.cloud.widgets.owcloudoutliers import OWCloudOutliers
 from orangecontrib.cloud.widgets.owcloudpca import OWCloudPCA
 from orangecontrib.cloud.widgets.owcloudpurgedomain import OWCloudPurgeDomain
 from orangecontrib.cloud.widgets.owcloudrank import OWCloudRank
+from orangecontrib.cloud.widgets.owcloudselforganizingmap import OWCloudSelfOrganizingMap
 from orangecontrib.cloud.widgets.owcloudsilhouetteplot import OWCloudSilhouettePlot
 from orangecontrib.cloud.widgets.owcloudtsne import OWCloudTSNE
 from orangecontrib.cloud.widgets.owcloudvenndiagram import OWCloudVennDiagram
@@ -73,6 +74,12 @@ def other_embedding(w):
     w.controls.manifold_method_index.activated.emit(method)
 
 
+def other_grid(w):
+    w.shape_combo.setCurrentIndex(w.hexagonal)  # hexagons or squares
+    w.shape_combo.activated.emit(w.hexagonal)
+    w.run_button.click()
+
+
 def other_distance(w):
     w.distance_idx = 1 - w.distance_idx
     w._compute_again()
@@ -112,6 +119,7 @@ CHANGES = {
     OWCloudFeatureStatistics: other_group("color_var"),
     OWCloudDistributions: other_group("cvar"),
     OWCloudBoxPlot: other_group("group_var"),
+    OWCloudSelfOrganizingMap: other_grid,
     OWCloudSilhouettePlot: other_distance,
 }
 

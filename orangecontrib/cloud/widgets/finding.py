@@ -1,16 +1,17 @@
 """The base of the Cloud widgets whose job finds something for each row, leaves it on the
 machine for the steps of the widget's outputs, and may take many minutes: Cloud Outliers,
 Cloud Neighbors, Cloud Manifold Learning, and those of
-:mod:`~orangecontrib.cloud.widgets.clustering`.
+:mod:`~orangecontrib.cloud.widgets.clustering`. A viewer with such a job, Cloud Self-Organizing
+Map, only has the mixin :class:`KeepsFound`.
 
-* **Long runs.** :meth:`OWCloudFindingWidget.find` runs the job, which first only says how long
-  it would take if that is more than a minute (the param ``most_seconds``). The widget shows
-  it with a Stop button, and starts another job without this limit.
-* **What was found** stays in :attr:`OWCloudFindingWidget.found`, with the ID of the object on
-  the machine. The outputs' steps name it
+* **Long runs.** :meth:`KeepsFound.find` runs the job, which first only says how long it would
+  take if that is more than a minute (the param ``most_seconds``). The widget shows it with a
+  Stop button, and starts another job without this limit.
+* **What was found** stays in :attr:`KeepsFound.found`, with the ID of the object on the
+  machine. The outputs' steps name it
   (:class:`~orangecontrib.cloud.protocol.recipes.found.UsesFound`), so it stays there until
-  :meth:`~OWCloudFindingWidget.forget_found`. The next run deletes all objects of the widget's
-  jobs that it doesn't use any more, also those of a run that was cut off.
+  :meth:`~KeepsFound.forget_found`. The next run deletes all objects of the widget's jobs that
+  it doesn't use any more, also those of a run that was cut off.
 """
 
 from __future__ import annotations
@@ -29,10 +30,11 @@ from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
-__all__ = ["LONG_RUNTIME", "Found", "OWCloudFindingWidget"]
+__all__ = ["LONG_RUNTIME", "LONG_RUNTIME_TEXT", "Found", "KeepsFound", "OWCloudFindingWidget"]
 
 #: The widget says how long a run takes if it is longer than this (seconds).
 LONG_RUNTIME = 60.0
+LONG_RUNTIME_TEXT = "{} (a rough estimate). Press Stop to cancel."
 
 
 class Found(Protocol):
@@ -42,30 +44,16 @@ class Found(Protocol):
     machine_id: str | None
 
 
-class OWCloudFindingWidget(OWCloudStepWidget, openclass=True):
-    """Base class of these widgets (see the module's documentation). A subclass adds the
-    button with :meth:`add_run_button`."""
+class KeepsFound:
+    """A mixin for a Cloud widget that uses what its last job left on the machine (see the
+    module's documentation)."""
 
-    class Warning(OWCloudBaseWidget.Warning):
-        long_runtime = Msg("{} (a rough estimate). Press Stop to cancel.")
-
-    class Information(OWCloudBaseWidget.Information):
-        stopped = Msg('Stopped. Press "Start" to compute with these settings.')
-
-    def __init__(self):
-        super().__init__()
+    def __init__(self, *args: Any, **kwargs: Any):
+        super().__init__(*args, **kwargs)
         #: What the last job found, while it can be used.
         self.found: Found | None = None
         #: All objects that the widget's jobs left on a machine: (machine ID, ID).
         self._left: list[tuple[str | None, str]] = []
-
-    def add_run_button(self, box: QWidget) -> None:
-        """The button that stops a long run, or starts it again."""
-        self.run_button = gui.button(box, self, "Stop", callback=self.toggle_run)
-        self.run_button.setVisible(False)
-
-    # ------------------------------------------------------------------
-    # What was found
 
     @property
     def machine_id(self) -> str | None:
@@ -89,9 +77,6 @@ class OWCloudFindingWidget(OWCloudStepWidget, openclass=True):
             self._left.remove(left)
         return [object_id for _, object_id in unused]
 
-    # ------------------------------------------------------------------
-    # Long runs
-
     def find(
         self,
         task: CloudTask,
@@ -111,6 +96,22 @@ class OWCloudFindingWidget(OWCloudStepWidget, openclass=True):
             result = task.run_job(kind, inputs, given)
         self._left += [(task.machine_id, info.id) for info in result.objects.values()]
         return result
+
+
+class OWCloudFindingWidget(KeepsFound, OWCloudStepWidget, openclass=True):
+    """Base class of these widgets (see the module's documentation). A subclass adds the
+    button with :meth:`add_run_button`."""
+
+    class Warning(OWCloudBaseWidget.Warning):
+        long_runtime = Msg(LONG_RUNTIME_TEXT)
+
+    class Information(OWCloudBaseWidget.Information):
+        stopped = Msg('Stopped. Press "Start" to compute with these settings.')
+
+    def add_run_button(self, box: QWidget) -> None:
+        """The button that stops a long run, or starts it again."""
+        self.run_button = gui.button(box, self, "Stop", callback=self.toggle_run)
+        self.run_button.setVisible(False)
 
     def on_partial_result(self, result: str) -> None:
         """How long the run will take."""
