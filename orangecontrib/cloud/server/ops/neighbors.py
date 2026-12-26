@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, NeighborsParams, ObjectKind
+from orangecontrib.cloud.protocol.memory import sparse_bytes
 from orangecontrib.cloud.protocol.neighbors import ReferenceDistances
 from orangecontrib.cloud.server.ops.parallel import JobProgress, in_threads
 from orangecontrib.cloud.server.resources import worker_threads
@@ -62,6 +63,7 @@ def _bytes_needed(data: Any, reference: Any, metric: str, threads: int) -> int:
 
     n_columns = len(data.domain.attributes)
     learning = distances.learning_bytes(len(data), n_columns, metric)
+    learning += sparse_bytes(data.X)  # a copy with the values column by column
     of_references = 3 * 8 * len(reference) * (n_columns + 1)
     at_once = 8 * (4 * distances.VALUES_AT_ONCE + 5 * distances.PAIRS_AT_ONCE)
     at_once += 4 * 8 * n_columns  # a row at least

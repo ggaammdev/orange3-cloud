@@ -2,6 +2,7 @@
 another number of neighbors without comparing the rows again; and what is refused.
 """
 
+import tracemalloc
 from unittest.mock import patch
 
 import numpy as np
@@ -243,6 +244,24 @@ def test_distances_as_orange(metric):
             np.testing.assert_allclose(found.distances, expected, rtol=1e-7, atol=1e-12)
     assert values["imputed"] == (not metric_class(metric.key).supports_missing)
     assert values["excluded"] == 0 and not found.is_reference.any()
+
+
+def test_memory_of_a_sparse_table():
+    """The machine's memory is checked for the copy with the values column by column."""
+    names = [ContinuousVariable(f"x{i}", sparse=True) for i in range(100)]
+    data = Table.from_numpy(Domain(names), sp.random(20_000, 100, 0.3, "csr", random_state=0))
+    checked = []
+    with (
+        patch.object(neighbor_distances, "PAIRS_AT_ONCE", 2**10),
+        patch.object(neighbor_distances, "VALUES_AT_ONCE", 2**12),
+        patch.object(neighbors, "make_room", lambda ctx, needed: checked.append(needed) or 10**12),
+    ):
+        job(data[:100], data[:5], metric="cosine")
+        tracemalloc.start()
+        job(data, data[:5], metric="cosine")
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    assert peak < checked[-1], (peak, checked)
 
 
 def test_where_orange_is_wrong():

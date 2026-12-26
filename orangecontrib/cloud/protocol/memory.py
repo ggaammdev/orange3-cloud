@@ -27,6 +27,7 @@ __all__ = [
     "mds_memory_bytes",
     "mds_too_large_message",
     "prepared_columns",
+    "sparse_bytes",
     "table_arrays",
     "table_memory",
     "transform_bytes",
@@ -91,6 +92,13 @@ def _stay_sparse(variables: Any) -> bool:
     return 3 * sum(var.sparse for var in variables) > 2 * len(variables)
 
 
+def sparse_bytes(matrix: Any) -> int:
+    """The memory of a sparse matrix; 0 for an array."""
+    if not hasattr(matrix, "indices"):
+        return 0
+    return sum(array.nbytes for array in (matrix.data, matrix.indices, matrix.indptr))
+
+
 def feature_bytes(table: Any) -> int:
     """The memory for the features of a ``table`` that gets other columns next to them. None, as
     both tables share them, unless they are sparse: Orange copies those, and makes them dense if
@@ -98,7 +106,7 @@ def feature_bytes(table: Any) -> int:
     X, features = table.X, table.domain.attributes
     if not hasattr(X, "tocsr"):
         return 0
-    copy = sum(array.nbytes for array in (X.data, X.indices, X.indptr))
+    copy = sparse_bytes(X)
     return copy + (copy if _stay_sparse(features) else 8 * len(table) * len(features))
 
 

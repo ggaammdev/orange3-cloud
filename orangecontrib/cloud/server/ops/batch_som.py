@@ -27,10 +27,11 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
+from orangecontrib.cloud.protocol.memory import sparse_bytes
 from orangecontrib.cloud.protocol.self_organizing_map import MapGrid
 from orangecontrib.cloud.server.ops.parallel import Report
 
-__all__ = ["BatchMap", "ScaledRows", "training_bytes"]
+__all__ = ["BatchMap", "ScaledRows", "copied_bytes", "training_bytes"]
 
 PASSES = 30
 #: The width of the Gaussian in the last pass, in cells: that of Orange's last iteration.
@@ -74,6 +75,20 @@ def _rows_multiplied(rows: ScaledRows, n_cells: int) -> int:
     return max(1, min(rows.n_rows, PRODUCTS_AT_ONCE // max(n_cells, rows.n_columns)))
 
 
+def _numeric(table: Any) -> list[int]:
+    """The places of the numeric features."""
+    return [i for i, var in enumerate(table.domain.attributes) if var.is_continuous]
+
+
+def copied_bytes(table: Any) -> int:
+    """The memory for the copies that :class:`ScaledRows` makes of the features at most: of
+    sparse ones, unless it can use them as they are."""
+    if not hasattr(table.X, "tocsr"):
+        return 0
+    copies = (table.X.format != "csr") + (len(_numeric(table)) < table.X.shape[1])
+    return copies * sparse_bytes(table.X)
+
+
 class ScaledRows:
     """The numeric features of the rows that have a value in all of them, as Orange's
     Self-Organizing Map compares them: the lowest value of each feature is 0, and its highest
@@ -81,11 +96,11 @@ class ScaledRows:
 
     def __init__(self, table: Any, report: Report):
         self.sparse = hasattr(table.X, "tocsr")
-        columns = [i for i, var in enumerate(table.domain.attributes) if var.is_continuous]
+        columns = _numeric(table)
         self.X = table.X.tocsr() if self.sparse else table.X
         #: The columns to take from ``X``; ``None``: all.
         self._columns: list[int] | None = columns
-        if self.sparse:
+        if self.sparse and len(columns) < self.X.shape[1]:
             self.X = self.X[:, columns]
         if len(columns) == self.X.shape[1]:
             self._columns = None

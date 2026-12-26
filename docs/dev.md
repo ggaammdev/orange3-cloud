@@ -1278,7 +1278,7 @@ Each method times a part of its work first, for the widget's message and for the
 
 **As good as Orange's:** with four kinds of made-up data (10,000 and 20,000 rows, both grids and both starts), the rows' mean squared distance from their cells was 3 to 8% lower than with Orange's algorithm, except for very skewed columns (0.0005 against 0.0003, where all values are between 0 and 1). The two cells nearest to a row weren't neighbors on the map for 20 to 60% of the rows, against 80 to 99% with Orange's, and distances on the map agreed better with those in the data: Orange's begins with a small neighborhood, so its maps have many separate patches. 10,000 rows took 0.1 s instead of 7 to 13 s. For small tables (housing, iris) the distances were mostly higher with maps of about 100 cells, by up to 55%, one more reason to use Orange's algorithm for them.
 
-**Memory and time.** The job checks its memory first (`training_bytes`; the measured peaks of 13 shapes, dense and sparse, were at most 72% of that), and times a small part of the batch algorithm for the widget's message about long runs and the limit of two hours. On the local Docker machine (8 CPUs, 7.7 GiB):
+**Memory and time.** The job checks its memory first (`training_bytes`, and `copied_bytes` before it copies a sparse table; the measured peaks of 13 shapes, dense and sparse, were at most 72% of that), and times a small part of the batch algorithm for the widget's message about long runs and the limit of two hours. On the local Docker machine (8 CPUs, 7.7 GiB):
 
 | | cells | time |
 | --- | --- | --- |

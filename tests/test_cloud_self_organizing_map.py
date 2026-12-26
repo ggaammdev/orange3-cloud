@@ -8,9 +8,10 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QKeyEvent
-from Orange.data import ContinuousVariable, Domain, Table, TimeVariable
+from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table, TimeVariable
 from Orange.widgets.unsupervised.owsom import OWSOM, PieChart
 from step_widgets import StepWidgetTest, small_table
 
@@ -18,7 +19,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import resolve
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.self_organizing_map import MapGrid
-from orangecontrib.cloud.server.ops import batch_som, parallel, som
+from orangecontrib.cloud.server.ops import batch_som, parallel, prepared_rows, som
 from orangecontrib.cloud.server.worker import (
     JobCancelled,
     JobContext,
@@ -382,6 +383,24 @@ def test_mean_of_the_cells_near(hexagonal):
         x, y = training.grid.places()
         for used in training.used:  # with a single one, the others there would all be equal
             assert len(set(x[used])) > 1 and len(set(y[used])) > 1
+
+
+def test_copies_of_sparse_rows():
+    """The machine's memory is checked before a sparse table is copied, and one with only numeric
+    columns, whose values are stored row by row, isn't."""
+    dense = blobs(200)
+    sparse = Table.from_numpy(dense.domain, sp.csr_matrix(dense.X))
+    assert batch_som.copied_bytes(dense) == batch_som.copied_bytes(sparse) == 0
+    assert batch_som.ScaledRows(sparse, lambda *_: None).X is sparse.X
+    assert batch_som.copied_bytes(dense.to_sparse()) > 8 * dense.X.size  # column by column
+    kind = DiscreteVariable("kind", values=("a", "b"), sparse=True)
+    mixed = Table.from_numpy(Domain([*sparse.domain.attributes[1:], kind]), sparse.X)
+    with (
+        patch.object(prepared_rows, "make_room", lambda ctx, needed: needed - 1),
+        patch.object(som, "ScaledRows", None),
+        pytest.raises(OperationError, match="with 3 numeric columns needs about"),
+    ):
+        job("som", {"data": mixed})
 
 
 def test_refused():

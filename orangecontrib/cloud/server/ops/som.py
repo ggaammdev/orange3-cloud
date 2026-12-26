@@ -25,7 +25,13 @@ from pydantic import BaseModel, ValidationError
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind, SOMColorsParams, SOMParams
 from orangecontrib.cloud.protocol.recipes.map_cells import MapRows
 from orangecontrib.cloud.protocol.self_organizing_map import CellColors, MapGrid, TrainedMap
-from orangecontrib.cloud.server.ops.batch_som import PASSES, BatchMap, ScaledRows, training_bytes
+from orangecontrib.cloud.server.ops.batch_som import (
+    PASSES,
+    BatchMap,
+    ScaledRows,
+    copied_bytes,
+    training_bytes,
+)
 from orangecontrib.cloud.server.ops.parallel import JobProgress, Report
 from orangecontrib.cloud.server.ops.prepared_rows import check_free, refuse
 from orangecontrib.cloud.server.worker import JobContext, operation
@@ -87,6 +93,13 @@ def _as_orange(
     return grid.number(x, y), np.asarray(errors)
 
 
+def _grid(params: SOMParams, n_rows: int) -> MapGrid:
+    """The cells of the map for so many rows."""
+    if params.size_x is None:
+        return MapGrid.for_rows(n_rows, params.hexagonal)
+    return MapGrid(params.size_x, params.size_y, params.hexagonal)
+
+
 @operation(JobKind.SOM)
 def som(ctx: JobContext) -> dict[str, Any]:
     """Train a map for ``inputs["data"]``, with :class:`SOMParams`. The result is the object
@@ -95,18 +108,18 @@ def som(ctx: JobContext) -> dict[str, Any]:
     the batch algorithm trained it) and ``expected_seconds``. Or only ``rows`` and the last one,
     if it would take more than ``most_seconds``."""
     table, params = ctx.table("data"), _params(ctx, SOMParams)
-    if not any(var.is_continuous for var in table.domain.attributes):
+    n_columns = sum(var.is_continuous for var in table.domain.attributes)
+    if not n_columns:
         raise refuse(NO_COLUMNS)
+    about = {"rows": len(table), "columns": n_columns, "cells": _grid(params, len(table)).n_cells}
+    check_free(ctx, copied_bytes(table), TOO_LARGE, **about)
     run = JobProgress(ctx, f"Training the map with {len(table):,} rows")
     rows = ScaledRows(table, run.progress(0.0, 0.05))
-    n_rows, n_columns = rows.n_rows, rows.n_columns
+    n_rows = rows.n_rows
     if n_rows < 2:
         raise refuse(TOO_FEW_ROWS)
-    if params.size_x is None:
-        grid = MapGrid.for_rows(n_rows, params.hexagonal)
-    else:
-        grid = MapGrid(params.size_x, params.size_y, params.hexagonal)
-    about = {"rows": n_rows, "columns": n_columns, "cells": grid.n_cells}
+    grid = _grid(params, n_rows)
+    about |= {"rows": n_rows, "cells": grid.n_cells}
     batch = (
         rows.sparse
         or n_rows * grid.n_cells * (n_columns + ORANGE_COLUMNS) > ORANGE_WORK
