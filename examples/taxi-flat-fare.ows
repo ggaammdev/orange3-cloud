@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<scheme version="2.0" title="orange3-cloud: what is the line at $70?" description="Follows up something odd in a plot of New York City's yellow taxi trips of 2025 on a cloud machine: a sample of the trips, a selection in the plot, a tree that says what the selected trips have in common, and the answer checked on all 48.7 million trips. The machine reads the twelve monthly files from the NYC Taxi and Limousine Commission itself. Start a Medium machine with Cloud settings first.">
+<scheme version="2.0" title="orange3-cloud: what is the line at $70?" description="Follows up something odd in a plot of New York City's yellow taxi trips of 2025 on a cloud machine: a sample of the trips, a selection in the plot, a tree that says what the selected trips have in common, and the answer checked on all 48.7 million trips. The machine reads the twelve monthly files from the NYC Taxi and Limousine Commission itself. Start a machine with Cloud settings first; the size Small is enough.">
 	<nodes>
 		<node id="0" name="Cloud File" qualified_name="orangecontrib.cloud.widgets.owcloudfile.OWCloudFile" project_name="Orange3-Cloud" version="" title="Cloud File" position="(60, 240)" />
 		<node id="1" name="Edit Domain" qualified_name="Orange.widgets.data.oweditdomain.OWEditDomain" project_name="Orange3" version="" title="Names for Codes" position="(200, 240)" />
@@ -28,7 +28,7 @@
 		<link id="10" source_node_id="10" sink_node_id="11" source_channel="Model (local)" sink_channel="Tree" enabled="true" source_channel_id="local_model" sink_channel_id="tree" />
 	</links>
 	<annotations>
-		<text id="0" type="text/plain" rect="30, 530, 1240, 140">Start a machine first: Cloud settings… in any Cloud widget, size Medium or larger. Cloud File then makes the machine read all yellow taxi trips of 2025 (48.7 million) from the NYC Taxi and Limousine Commission; nothing goes through this computer. Edit Domain gives the codes for the rate and the payment their names, and Select Rows keeps the trips with a known rate.
+		<text id="0" type="text/plain" rect="30, 530, 1240, 140">Start a machine first: Cloud settings… in any Cloud widget; the size Small is enough. Cloud File then makes the machine read all yellow taxi trips of 2025 (48.7 million) from the NYC Taxi and Limousine Commission; nothing goes through this computer. Edit Domain gives the codes for the rate and the payment their names, and Select Rows keeps the trips with a known rate.
 
 Distance and Fare shows a random sample of 100,000 trips. One line stands out: many trips cost $70, however long they are. These trips are selected in the plot, and the tree learns what else they have in common: click Download model in Cloud Learner, then open What the Line Is. Fares by Rate checks the answer on all trips, and Tips by Rate and Payment shows how many trips there are of each kind, and what people tip.</text>
 	</annotations>
@@ -106,16 +106,16 @@ QGLAAAAAAABldJRlaAhLAnWMCmF0dHJpYnV0ZXOUfZQojA9wYXNzZW5nZXJfY291bnSUSwJoF0sC
 aBRLAYwHUGF5bWVudJRLAWgaSwKMCnRpcF9hbW91bnSUSwKMC0FpcnBvcnRfZmVllEsCdYwFbWV0
 YXOUfZR1YmF1Lg==
 </properties>
-		<properties node_id="3" format="pickle">gASV+wEAAAAAAAB9lCiMC2F1dG9fY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBNzYXZl
+		<properties node_id="3" format="pickle">gASV+AEAAAAAAAB9lCiMC2F1dG9fY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBNzYXZl
 ZFdpZGdldEdlb21ldHJ5lENCAdnQywADAAAAAAAbAAAAlAAAA6IAAALHAAAAHQAAAJYAAAOgAAAC
 xQAAAAAAAAAAAyAAAAAdAAAAlgAAA6AAAALFlIwLX192ZXJzaW9uX1+USwGMEGNvbnRleHRfc2V0
 dGluZ3OUXZSMFW9yYW5nZXdpZGdldC5zZXR0aW5nc5SMB0NvbnRleHSUk5QpgZR9lCiMBnZhbHVl
 c5R9lCiMDGFnZ3JlZ2F0aW9uc5R9lCiMD3Bhc3Nlbmdlcl9jb3VudJRLZoaUXZSMDXRyaXBfZGlz
-dGFuY2WUS2aGlF2UjARNZWFulGGMBFJhdGWUS2WGlF2UjAdQYXltZW50lEtlhpRdlIwLZmFyZV9h
-bW91bnSUS2aGlF2UKGgXjBJTdGFuZGFyZCBkZXZpYXRpb26UZYwKdGlwX2Ftb3VudJRLZoaUXZSM
-C0FpcnBvcnRfZmVllEtmhpRdlHVK/P///4aUjAhnYl9hdHRyc5RdlGgYS2WGlGFK/f///4aUaAVL
-AXWMCmF0dHJpYnV0ZXOUfZQoaBFLAmgUSwJoGEsBaBtLAWgeSwJoIksCaCVLAnWMBW1ldGFzlH2U
-dWJhdS4=
+dGFuY2WUS2aGlF2UjARSYXRllEtlhpRdlIwHUGF5bWVudJRLZYaUXZSMC2ZhcmVfYW1vdW50lEtm
+hpRdlCiMBE1lYW6UjBJTdGFuZGFyZCBkZXZpYXRpb26UZYwKdGlwX2Ftb3VudJRLZoaUXZSMC0Fp
+cnBvcnRfZmVllEtmhpRdlHVK/P///4aUjAhnYl9hdHRyc5RdlGgXS2WGlGFK/f///4aUaAVLAXWM
+CmF0dHJpYnV0ZXOUfZQoaBFLAmgUSwJoF0sBaBpLAWgdSwJoIksCaCVLAnWMBW1ldGFzlH2UdWJh
+dS4=
 </properties>
 		<properties node_id="4" format="literal">{   '__version__': 1,
     'auto_commit': True,
@@ -195,7 +195,7 @@ AXWMBW1ldGFzlH2UdWJhdS4=
     'regression_colors': 0,
     'savedWidgetGeometry': None,
     'show_intermediate': False,
-    'zoom': 5}</properties>
+    'zoom': 3}</properties>
 	</node_properties>
 	<session_state>
 		<window_groups />

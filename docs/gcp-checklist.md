@@ -17,6 +17,12 @@ Step 4 is automated too: `TestRealGoogleSaving` in `tests/test_real_saving.py` s
 ORANGE3_CLOUD_GCP_VM_TESTS=1 .venv/bin/pytest tests/test_real_saving.py -k RealGoogleSaving -s
 ```
 
+The taxi demos are automated in the same way: `TestRealFlatFare` in `tests/test_taxi_flat_fare.py` runs `examples/taxi-flat-fare.ows` on a year of trips (about 4 minutes on a Medium machine, about $0.04; also on a Small one, with `ORANGE3_CLOUD_TAXI_MACHINE=e2-standard-4`), and `TestRealTaxi` in `tests/test_taxi_demo.py` runs `examples/taxi-demo.ows` (about 40 minutes, $0.45 to $0.60). `ORANGE3_CLOUD_TAXI_SCREENSHOTS=<folder>` saves pictures of the widgets:
+
+```sh
+ORANGE3_CLOUD_TAXI=gcp .venv/bin/pytest tests/test_taxi_flat_fare.py -k on_cloud -s
+```
+
 ## Before you start
 
 - Orange with the add-on from a source checkout (`scripts/dev-setup.sh`), and the `gcloud` tool.

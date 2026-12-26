@@ -103,7 +103,7 @@ class TestRealFlatFare(FlatFare, RealTaxi, base.WidgetTest):
 
     shots = {
         "Distance and Fare": (900, 560),
-        "What the Line Is": (900, 420),
+        "What the Line Is": (1080, 420),
         "Fares by Rate": (1000, 420),
         "Tips by Rate and Payment": (1150, 620),
     }

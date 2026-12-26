@@ -4,6 +4,8 @@
 
 The data is the trip records of the [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) (TLC): twelve monthly Parquet files, 0.8 GB together. Orange's File widget can't read Parquet; as CSV, the year is 4.2 GB, and Orange on a laptop with 16 GB of memory can't load it. On a Medium cloud machine the whole workflow takes 35 to 45 minutes and costs $0.45 to $0.60.
 
+A second, smaller workflow, `examples/taxi-flat-fare.ows`, follows up something odd in one of the plots. It takes about two minutes on the smallest machine, for about a cent: see [below](#a-second-look-what-is-the-line-at-70).
+
 ![The taxi demo workflow in Orange](images/taxi-workflow.png)
 
 ## Run it
@@ -73,6 +75,43 @@ What this shows:
 - **Cross-validation runs one part at a time on a Medium machine.** Each part (a learner on two thirds of the 30.2 million card trips) needed 23–27 GB of memory, so the six parts ran one after another; a machine with more memory runs them side by side. Logistic regression took 16 of its 24 minutes, the forest 3.
 - **The year gives a better model.** Both learners reach an AUC of 0.75 on the whole year, against 0.71–0.72 on its first months.
 
+## A second look: what is the line at $70?
+
+`examples/taxi-flat-fare.ows` starts where the first demo stops. The plot of distance and fare has a strange line: many trips cost exactly $70, however long they are. This workflow finds out why. It shows a way to work with large data that fits most questions: look at a sample, ask a model about what you see, and check the answer on all rows.
+
+![The workflow: a sample goes to a plot, whose selection goes to a tree; a group-by and a pivot table look at all trips](images/taxi-flat-fare-workflow.png)
+
+Open it, start a machine and wait a minute or two. The size Small (4 vCPUs, 16 GB) is enough for the whole year, because Cloud File loads only the seven columns that the workflow needs. It has no formulas, so Orange shows no Security Warning.
+
+1. **Names for Codes** (Edit Domain) gives the trip records' codes their names: rate 2 is "JFK", payment 1 is "Card". **Trips by Meter** (Select Rows) keeps the 35.7 million trips with a known rate, up to 40 miles and $150.
+2. **Sample of 100,000** (Cloud Data Sampler) draws a random sample. That is enough to see what is going on, and a tree learns from it in a moment.
+3. **Distance and Fare** (Cloud Scatter Plot) shows the sample. The line at $70 is selected: drag a rectangle over it to select it yourself. The output "Data" has all trips of the sample, with a new column that says which ones are selected.
+
+   ![Distance and Fare: a density of 100,000 trips, with a rectangle around the line at $70](images/taxi-flat-fare-selection.png)
+
+4. **Target: Selected** (Select Columns) makes that column the target, and **Cloud Learner** trains Orange's Tree on it. The tree doesn't get distance and fare, which you know already. The question is what else the selected trips have in common.
+5. Click **Download model** in Cloud Learner, and open **What the Line Is** (Orange's Tree Viewer). The answer is the first split: the rate is JFK. Of the sample's 3,429 trips with this rate, 3,373 are selected (98%), and of the 96,571 others only 124.
+
+   ![What the Line Is: the tree splits by the rate, and nearly all trips with the rate JFK are selected](images/taxi-flat-fare-tree.png)
+
+6. **Fares by Rate** (Cloud Group By, and Cloud Data Table to see it) checks this on all trips. With the standard rate, a trip costs $16.52 on average, with a standard deviation of $12.20. With the rate JFK, it costs $70.00, with a standard deviation of $0.17. A taxi between Manhattan and JFK airport has a flat fare of $70.
+7. **Tips by Rate and Payment** (Cloud Pivot Table) says how many trips there are of each kind, and what people tip. 1.2 million trips had the rate JFK, and those paid by card got a tip of $14.05 on average. Select a cell there, and its trips go on as a cloud table, for your own next question.
+
+The times on Google Cloud, on all 48.7 million trips:
+
+| | Small (`e2-standard-4`) | Medium (`n2-standard-16`) |
+|---|---:|---:|
+| Load the year (7 columns) | 23 s | 24 s |
+| Names for Codes, Trips by Meter and Group by Rate | 10 s | 15 s |
+| Tips by Rate and Payment | 14 s | 18 s |
+| Sample of 100,000 | 2 s | 2 s |
+| Distance and Fare, and training the tree | under 1 s | under 1 s |
+| The whole workflow, once the machine has started | 1 min 10 s | 1 min 19 s |
+| Most memory used | 7 of 16 GB | 9 of 64 GB |
+| Cost, with about a minute for the start | $0.01 | $0.04 |
+
+A bigger machine doesn't help here: most of the time goes to the download and to steps that use one core. Another run on a Small machine took 1 min 54 s.
+
 ## The data
 
 The trip records are published by the TLC on its [trip record data page](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page), and are also part of NYC Open Data. New York City's Open Data law makes public data sets available "without any registration requirement, license requirement or restrictions on their use" (NYC Administrative Code § 23-502(d)). The TLC notes that the trip data was not created by the TLC, which makes no representations as to its accuracy. The files have been at the same addresses since the TLC moved them to Parquet in May 2022; the TLC says the schema may still change a little, to make it the same across years.
@@ -86,4 +125,4 @@ set -a; source .orange3-cloud-dev.env; set +a
 ORANGE3_CLOUD_TAXI=gcp .venv/bin/pytest tests/test_taxi_demo.py -k test_taxi_on_cloud -s
 ```
 
-With `ORANGE3_CLOUD_TAXI=aws` or `azure`, it runs on a Small machine with January only (`ORANGE3_CLOUD_TAXI_MONTHS` and `ORANGE3_CLOUD_TAXI_MACHINE` change that).
+With `ORANGE3_CLOUD_TAXI=aws` or `azure`, it runs on a Small machine with January only (`ORANGE3_CLOUD_TAXI_MONTHS` and `ORANGE3_CLOUD_TAXI_MACHINE` change that). `TestRealFlatFare` in `tests/test_taxi_flat_fare.py` does the same for `examples/taxi-flat-fare.ows`.

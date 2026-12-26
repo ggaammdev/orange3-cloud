@@ -34,7 +34,7 @@ The add-on works the same way on Google Cloud, AWS and Azure: the same machine s
 - [AWS](docs/setup-aws.md)
 - [Azure](docs/setup-azure.md)
 
-**New accounts often can't run Medium yet.** Every cloud limits how many vCPUs may run at once, and new accounts often allow fewer than the 16 that Medium needs. Each setup guide says how to ask for more; it often takes minutes, sometimes a day. The free trials of Google Cloud and Azure run only Small: upgrade to a paid account for Medium. Small is enough for the one-month version of the taxi demo below.
+**New accounts often can't run Medium yet.** Every cloud limits how many vCPUs may run at once, and new accounts often allow fewer than the 16 that Medium needs. Each setup guide says how to ask for more; it often takes minutes, sometimes a day. The free trials of Google Cloud and Azure run only Small: upgrade to a paid account for Medium. Small is enough for the one-month version of the taxi demo below, and for the [second taxi demo](docs/demo-taxi.md#a-second-look-what-is-the-line-at-70) on the whole year.
 
 ## Quick start: a year of New York taxi trips
 
@@ -88,70 +88,101 @@ With Docker Desktop or OrbStack running, choose **Local (Docker)** in Cloud sett
 
 ## Use it in your own workflows
 
-Start with **Cloud File** and connect its output the way you would connect Orange's File widget:
+Start with **Cloud File** and connect its output the way you would connect Orange's File widget. Every widget of Orange has its place in a cloud workflow:
 
-- **Change the data** with Orange's own widgets: Select Columns, Select Rows, Feature Constructor (Formula in Orange's toolbox), Edit Domain (renaming columns, renaming and merging categories), Continuize and Color. Their steps are replayed on all rows on the machine.
-- **Steps that learn from the data**, such as normalizing or discretizing, go through **Cloud Preprocess**: build the recipe in Orange's Preprocess widget and connect its Preprocessor output to Cloud Preprocess. **Cloud PCA** finds principal components, and **Cloud Impute** fills in missing values.
-- **Learners** come from Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...). Don't connect data to them; connect their Learner output to a Cloud widget.
-- **Look at the data** with the Cloud viewers instead of Orange's Data Table, Feature Statistics, Distributions, Box Plot, Violin Plot, Line Plot, Bar Plot, Mosaic Display, Sieve Diagram, Heat Map, Scatter Plot, Linear Projection, Radviz, FreeViz, Silhouette Plot, Self-Organizing Map, Venn Diagram, Distance Matrix and Distance Map.
+- **These work as they are:** Select Columns, Select Rows, Formula (Feature Constructor), Edit Domain, Continuize, Color and Apply Domain. They record their steps, and the machine replays them on all rows.
+- **For the others, use the Cloud widget with the same name:** Cloud Group By for Group by, Cloud Box Plot for Box Plot, Cloud PCA for PCA. It is in the section of the toolbox with the same name, and has the same options.
+- **Learners** are Orange's own (Random Forest, Logistic Regression, Tree, ...). Connect their Learner output to Cloud Learner or Cloud Test & Score, and the data only to that Cloud widget.
+- **Results and models come back to Orange's own widgets:** Cloud Test & Score's results go to ROC Analysis and Confusion Matrix, and a model that you download from Cloud Learner goes to Tree Viewer, Nomogram or Save Model.
+- **What you select goes on.** Select bars, boxes, points or clusters in a Cloud widget, and all of their rows go on as a cloud table, whether they are ten or ten million.
+- **Data that is on your computer** goes to the machine with Cloud Upload. For Python Script and other add-ons, Cloud Download brings a cloud table to your computer, if it fits.
+
+A good way to work with large data: draw a sample with Cloud Data Sampler, try things out on it, and then connect all rows. [examples/taxi-flat-fare.ows](examples/taxi-flat-fare.ows) shows this on a year of taxi trips, in about two minutes on a Small machine: see [the second demo](docs/demo-taxi.md#a-second-look-what-is-the-line-at-70).
+
+**Cloud: Data**
 
 | Cloud widget | What it does on the machine |
 |---|---|
-| Cloud File | Loads a CSV or Parquet file (also `.gz`, and Orange's `.tab` files), or several with the same columns, from your computer, a URL or your cloud's storage (`gs://`, `s3://` or `az://`). |
-| Cloud Upload | Sends a table from your computer to the machine, for example from Orange's Datasets, Paint Data or SQL Table. |
-| Cloud Data Info | Shows a table's size, columns, missing values on all rows, memory, source and the steps that led to it. |
-| Cloud Data Table | Shows the rows a page at a time, sorted on all rows. The rows you select go on as a cloud table. |
-| Cloud Download | Brings all rows of a cloud table to your computer, for Orange's other widgets, Python Script and other add-ons. Asks first when the table is large for your computer. |
-| Cloud Save Data | Saves a cloud table as `.tab`, CSV or Parquet (also `.gz`) in your cloud's storage or on your computer. |
-| Cloud Data Sampler | Draws a random sample of the rows, and gives the remaining ones too, as Orange's Data Sampler. |
-| Cloud Unique | Keeps one row of each group of rows with the same values in the chosen columns, as Orange's Unique. |
-| Cloud Group By | Computes means, medians, sums, counts, … of the values in each group of rows, as Orange's Group by. |
-| Cloud Pivot Table | Shows counts, means, sums, … for each pair of values of two columns, as Orange's Pivot Table, and sends the rows of the selected cells on. |
-| Cloud Melt | Makes a row for each value (wide to long), as Orange's Melt. |
-| Cloud Transpose | Turns the rows into columns, as Orange's Transpose, for tables of at most 20,000 rows. |
-| Cloud Create Instance | Makes a row from values that you set, starting from the median or most frequent ones of all rows, and adds it to the table, as Orange's Create Instance. |
-| Cloud Feature Statistics, Cloud Distributions, Cloud Box Plot, Cloud Violin Plot, Cloud Line Plot, Cloud Scatter Plot | Statistics and plots computed on all rows. What you select in a plot goes on as a cloud table. |
-| Cloud Mosaic Display, Cloud Sieve Diagram | How many rows have each combination of the values of two to four columns, counted on all rows, with a class's distribution in each cell or how far it is from the expected number (χ²). The machine also ranks the columns' combinations by how informative they are. |
-| Cloud Heat Map | Shows the numeric features as colors, as Orange's Heat Map, with clustering, splits and annotations. The rows of a large table are merged into up to 500 clusters by k-means, on all rows, and a selection of clusters goes on as their rows. |
-| Cloud Linear Projection, Cloud Radviz, Cloud FreeViz | Orange's projections of many columns into a plane, found on all rows: on a circle, by LDA or PCA, with Radviz, or optimized by FreeViz to separate the classes. The machine also ranks the columns' combinations by how well their plots separate the colors. |
-| Cloud Bar Plot | Draws a bar for each row of a table with at most 20,000, for example of Cloud Group By's groups, as Orange's Bar Plot. |
-| Cloud Preprocess | Fits a recipe from Orange's Preprocess widget on all rows. |
-| Cloud Impute | Fills in missing values with a method for each column (average, model, random values, ...), as Orange's Impute, learned from all rows. |
-| Cloud Rank | Scores the features with Orange's Rank methods on all rows, and keeps the best. |
-| Cloud Discretize | Discretizes numeric columns with Orange's Discretize methods, cut points found on all rows. |
-| Cloud Purge Domain | Removes unused values and constant columns and sorts values, as Orange's Purge Domain, decided on all rows. |
-| Cloud Categories | Counts a column's values on all rows, makes a numeric or text column categorical and merges infrequent values, as Orange's Edit Domain. |
-| Cloud Create Class | Makes a class column from substrings of a column's values, as Orange's Create Class, on all rows. |
-| Cloud Concatenate | Puts the rows of two or more cloud tables into one, as Orange's Concatenate. |
-| Cloud Merge Data | Merges the columns of two cloud tables by the values of chosen columns, the row index or the rows' identity, as Orange's Merge Data. |
-| Cloud Select by Data Index | Finds the rows of a subset in the cloud table that it comes from, as Orange's Select by Data Index. |
-| Cloud Randomize | Shuffles the values of the target, the features or the metas, as Orange's Randomize. |
-| Cloud Aggregate Columns | Adds the sum, mean, maximum, … of several columns as a new column, as Orange's Aggregate Columns. |
-| Cloud Split | Splits a text or categorical column by a delimiter into a column for each value found on all rows, as Orange's Split. |
-| Cloud Learner | Trains a model. The model stays on the machine and can be downloaded. |
-| Cloud Test & Score | Cross-validates learners in parallel, with scores on all rows. |
-| Cloud Predictions | Predicts all rows with the models from Cloud Learner, or with models on your computer, such as one from Load Model. |
-| Cloud Feature as Predictor | Uses a column of probabilities, scores or predictions as a model, as Orange's Feature as Predictor, to compare it with other models. |
-| Cloud Parameter Fitter | Scores a learner with several values of a parameter, such as a random forest's number of trees, as Orange's Parameter Fitter, all values and folds in parallel on all rows. |
-| Cloud Permutation Plot | Compares a learner's scores with those for a shuffled target, as Orange's Permutation Plot, all permutations and folds in parallel on all rows. |
-| Cloud k-Means, Cloud t-SNE, Cloud MDS | Clustering and embeddings of all rows. |
-| Cloud PCA | Principal components of all rows, as Orange's PCA, with a scree diagram. Unlike Orange's, they are exact for any number of columns. |
-| Cloud Correlations | Pearson or Spearman correlations between all pairs of numeric columns, or one column and the others, the strongest first, with p-values. Select a pair to see it in Cloud Scatter Plot. |
-| Cloud Correspondence Analysis | A map of the values of categorical columns, as Orange's Correspondence Analysis, counted on all rows: values that often occur in the same rows are near each other. |
-| Cloud Outliers | Finds the outliers among all rows with a one class SVM, robust covariance, Local Outlier Factor or an Isolation Forest, as Orange's Outliers, and says first how long it takes if that is long. |
-| Cloud Neighbors | Finds the rows nearest to some reference rows, such as a selection, among all rows, with the distances of Orange's Neighbors. |
-| Cloud DBSCAN | Finds clusters where many rows are close together, as Orange's DBSCAN, among all rows. Its plot shows the distances of all rows, and dragging the line to another neighborhood distance finds the new clusters in a moment. |
-| Cloud Louvain Clustering | Finds groups of similar rows in the network of each row's nearest rows, as Orange's Louvain Clustering, for tables of up to some 100,000 rows. |
-| Cloud Manifold Learning | Places all rows in a few dimensions with t-SNE, MDS, Isomap, Locally Linear Embedding or Spectral Embedding, as Orange's Manifold Learning. Most of them compare all rows with each other, so it checks the machine's memory first, and names a machine that has enough. |
-| Cloud Self-Organizing Map | Puts rows that are alike into the same or neighboring cells of a map, as Orange's Self-Organizing Map, trained with all rows: a million take about half a minute. The colors show a column's values in each cell, and the rows of the selected cells go on as a cloud table. |
-| Cloud Silhouette Plot | Shows how well each row fits into its cluster, as Orange's Silhouette Plot, computed from all rows. For large tables it draws the outline of the bars, and a range of silhouettes that you select goes on as its rows. |
-| Cloud Venn Diagram | Shows how many rows or columns up to five tables have in common, as Orange's Venn Diagram, from all rows. The selected regions go on as a cloud table. |
-| Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |
-| Cloud Distance Transformation | Normalizes and inverts the distances of such a matrix, as Orange's Distance Transformation. |
-| Cloud Distance File, Cloud Save Distance Matrix | Load a distance matrix from a file into the machine's memory, and save one as a file, in the formats of Orange's Distance File (`.dst` and Excel), in your cloud's storage or on your computer. A saved matrix loads again unchanged. |
-| Cloud Distance Matrix, Cloud Distance Map | Show a distance matrix that stays on the machine, a page at a time or as an image sorted by clustering, as Orange's Distance Matrix and Distance Map. In the image of a large matrix, each cell is the average of a block of distances, so every one counts. The selected rows go on as a cloud table. |
+| Cloud File | Loads a CSV, `.tab` or Parquet file (also `.gz`), or several with the same columns, from your computer, a URL or your cloud's storage (`gs://`, `s3://` or `az://`) |
+| Cloud Upload | Sends a table from your computer to the machine, for example from Orange's Datasets, Paint Data or SQL Table |
+| Cloud Download | Brings all rows of a cloud table to your computer. Asks first when the table is large |
+| Cloud Data Table | Shows the rows a page at a time, sorted on all rows |
+| Cloud Data Info | A table's size, columns, missing values, memory and source, and the steps that led to it |
+| Cloud Rank | Scores the features on all rows, and keeps the best |
+| Cloud Categories | Makes a numeric or text column categorical, and merges infrequent values, as Orange's Edit Domain |
+| Cloud Feature Statistics | A histogram and the main statistics of each column, as Orange's Column Statistics |
+| Cloud Save Data | Saves a table as `.tab`, CSV or Parquet (also `.gz`) in your cloud's storage or on your computer |
 
-Each widget's help page (press F1 or click "?" in the widget) explains its options. [docs/supported-widgets.md](docs/supported-widgets.md) lists what each of Orange's own widgets does on cloud data, and what to use instead of the ones that don't work.
+**Cloud: Transform**
+
+| Cloud widget | What it does on the machine |
+|---|---|
+| Cloud Data Sampler | Draws a random sample of the rows, and gives the remaining ones too |
+| Cloud Transpose | Turns the rows into columns, for tables with up to 20,000 rows |
+| Cloud Split | Splits a column with several values in a text into a column for each value |
+| Cloud Merge Data | Merges the columns of two tables by the values of chosen columns |
+| Cloud Concatenate | Puts the rows of two or more tables into one |
+| Cloud Select by Data Index | Finds the rows of a subset in the table that it comes from |
+| Cloud Unique | Keeps one row of each group of rows with the same values |
+| Cloud Aggregate Columns | Adds the sum, mean, maximum, … of several columns as a new column |
+| Cloud Group By | Means, medians, sums, counts, … of the values in each group of rows |
+| Cloud Pivot Table | Counts, means, sums, … for each pair of values of two columns |
+| Cloud Preprocess | Applies a recipe from Orange's Preprocess, such as normalizing, learned from all rows |
+| Cloud Impute | Fills in missing values, with a method for each column |
+| Cloud Discretize | Discretizes numeric columns, with cut points found on all rows |
+| Cloud Randomize | Shuffles the values of the target, the features or the metas |
+| Cloud Purge Domain | Removes unused values and constant columns |
+| Cloud Melt | Makes a row for each value (wide to long) |
+| Cloud Create Class | Makes a class column from texts that a column's values contain |
+| Cloud Create Instance | Makes a row from values that you set, and adds it to the table |
+
+**Cloud: Visualize**
+
+| Cloud widget | What it shows, computed on all rows |
+|---|---|
+| Cloud Box Plot, Cloud Violin Plot, Cloud Distributions | The distribution of a column, also in groups |
+| Cloud Scatter Plot | Two columns against each other: the points, or the density of a table with more than 20,000 rows |
+| Cloud Line Plot | The columns' means and ranges in each group, and a line for each row of a table with up to 20,000 |
+| Cloud Bar Plot | A bar for each row of a table with up to 20,000, for example Cloud Group By's groups |
+| Cloud Sieve Diagram, Cloud Mosaic Display | How many rows have each combination of values, and which columns belong together |
+| Cloud FreeViz, Cloud Linear Projection, Cloud Radviz | Many columns projected into a plane, with a ranking of the best combinations of columns |
+| Cloud Heat Map | The numeric columns as colors, with clustering. The rows of a large table are merged into up to 500 clusters |
+| Cloud Venn Diagram | How many rows or columns up to five tables have in common |
+| Cloud Silhouette Plot | How well each row fits into its cluster |
+
+**Cloud: Model**
+
+| Cloud widget | What it does on the machine |
+|---|---|
+| Cloud Learner | Trains a model with any of Orange's learners. The model stays on the machine and can be downloaded |
+
+**Cloud: Evaluate**
+
+| Cloud widget | What it does on the machine |
+|---|---|
+| Cloud Test & Score | Cross-validates learners in parallel, or scores them on test data |
+| Cloud Predictions | Predicts all rows with models from Cloud Learner, or with models on your computer, such as one from Load Model |
+| Cloud Feature as Predictor | Uses a column of probabilities, scores or predictions as a model, to compare it with others |
+| Cloud Permutation Plot | Compares a learner's scores with those for a shuffled target |
+| Cloud Parameter Fitter | Scores a learner with several values of a parameter, such as the number of trees |
+
+**Cloud: Unsupervised**
+
+| Cloud widget | What it does on the machine |
+|---|---|
+| Cloud k-Means, Cloud Louvain Clustering, Cloud DBSCAN, Cloud Hierarchical Clustering | Find clusters of similar rows |
+| Cloud PCA, Cloud Correspondence Analysis | Principal components of numeric columns, and a map of the values of categorical ones |
+| Cloud t-SNE, Cloud MDS, Cloud Manifold Learning | Place all rows in a few dimensions, for Cloud Scatter Plot |
+| Cloud Self-Organizing Map | Puts rows that are alike into the same or neighboring cells of a map |
+| Cloud Correlations | Correlations between all pairs of numeric columns, the strongest first |
+| Cloud Outliers | Finds the rows that are unlike the others, with four methods |
+| Cloud Neighbors | Finds the rows nearest to some reference rows, such as a selection |
+| Cloud Distances | Computes a distance matrix, which stays on the machine for the widgets above and below |
+| Cloud Distance Matrix, Cloud Distance Map | Show such a matrix, a page at a time or as an image |
+| Cloud Distance Transformation | Normalizes and inverts the distances |
+| Cloud Distance File, Cloud Save Distance Matrix | Load a matrix from a file, and save one |
+
+Each widget's help page (press F1 or click "?" in the widget) explains its options, and says where it differs from Orange's. [docs/supported-widgets.md](docs/supported-widgets.md) lists all of Orange's own widgets, and what each does on cloud data.
 
 ## Costs
 
@@ -186,19 +217,24 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 
 ## Known limits
 
-- **Data-changing widgets that learn from the data** (Normalize in Continuize or Preprocess, Discretize, ...) are refused on cloud data: use Cloud Preprocess instead. Orange's PCA stops with an error: use Cloud PCA. Orange's Impute gives only an empty row or an error: use Cloud Impute. Orange's Rank, Discretize and Purge Domain stop with an error in their usual settings and give results that differ from Orange's on all rows in others: use Cloud Rank, Cloud Discretize and Cloud Purge Domain instead. Create Class is refused (use Cloud Create Class); Edit Domain's "As categorical" is refused and its "Merge infrequent" merges nothing on cloud data (use Cloud Categories for both). [docs/supported-widgets.md](docs/supported-widgets.md) has the full list.
+- **Orange's own widgets see an empty table.** Connect one that computes, such as Box Plot or PCA, to a cloud table, and it shows nothing or an error. Use the Cloud widget with the same name. The [list of all widgets](docs/supported-widgets.md) says what to use.
+- **The table has to fit in the machine's memory.** Before large work, the Cloud widgets check how much it needs. If that is too much, they say so, and many name a machine size that is enough.
+- **Some methods compare every row with every other one,** so they are for some 10,000 to 100,000 rows, not for millions: Cloud Distances and what uses its matrix, Cloud MDS, and most methods of Cloud Manifold Learning. Take a sample first with Cloud Data Sampler. Cloud Louvain Clustering takes up to an hour for a million rows. Widgets whose work takes long say how long.
+- **Plots of large tables** show densities, averages or clusters of all rows, not a point for each row. Above 20,000 rows, Cloud Bar Plot and Cloud Transpose ask for a smaller table.
+- **Downloaded models** don't contain their training rows, except those of Orange's Tree. So Pythagorean Forest and CN2 Rule Viewer can't send on the rows of what you select, and Pythagorean Forest can't color a forest with a numeric target by its values.
+- **CN2 Rule Induction, SVM and Scoring Sheet** take minutes to hours on 100,000 rows or more. [Learners on large tables](docs/supported-widgets.md#learners-on-large-tables) has the times.
 - **Files:** CSV (with a header row, without one, or with Orange's three header rows), Orange's `.tab`, and Parquet, optionally gzipped. Files with rows of different lengths, files that aren't UTF-8, and Orange's one-row `c#name` headers aren't supported. Instance weights aren't supported: a weight column is skipped with a warning.
 - **The machine copies your environment.** Orange, your add-ons and the packages they need must be installable from the Python Package Index at your exact versions. Packages installed from a local folder can't be copied; Cloud settings lists them.
 - **One machine at a time.** No GPUs or ARM machines.
 
 ## Roadmap
 
-What may come next is in the [roadmap issues](https://github.com/ggaammdev/orange3-cloud/issues?q=label%3Aroadmap): Windows, Linux and Intel Macs, ARM, Spot and GPU machines, signing in from Orange, more widgets, budget limits and a hosted service. Add a thumbs-up to the ones you want most, or comment with how you'd use them: that helps decide what comes first.
+What may come next is in the [open roadmap issues](https://github.com/ggaammdev/orange3-cloud/issues?q=is%3Aopen+label%3Aroadmap): Windows and Linux, more versions of Orange, ARM, Spot and GPU machines, signing in from Orange, and budget limits. Add a thumbs-up to the ones you want most, or comment with how you'd use them: that helps decide what comes first.
 
 ## Help and feedback
 
 - [docs/setup-gcp.md](docs/setup-gcp.md), [docs/setup-aws.md](docs/setup-aws.md) and [docs/setup-azure.md](docs/setup-azure.md): setting up Google Cloud, AWS or Azure, and troubleshooting.
-- [docs/demo-taxi.md](docs/demo-taxi.md): the NYC taxi demo, its timings and screenshots.
+- [docs/demo-taxi.md](docs/demo-taxi.md): the two NYC taxi demos, their timings and screenshots.
 - [docs/demo-higgs.md](docs/demo-higgs.md): the HIGGS demo and its timings.
 - [docs/supported-widgets.md](docs/supported-widgets.md): Orange's widgets on cloud data.
 - Report problems and ideas in the GitHub issues of [ggaammdev/orange3-cloud](https://github.com/ggaammdev/orange3-cloud/issues).
