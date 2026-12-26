@@ -145,6 +145,11 @@ class TestCloudManifoldLearning(StepWidgetTest):
         )
         assert w.Warning.less_components.is_shown() and w.act_components == 5
         assert len(out.domain.metas) == len(self.local.domain.metas) + 5
+        w.auto_apply = False
+        w.commit.now()
+        w.controls.n_components.setValue(2)  # after Apply
+        self.wait_until_finished(w, timeout=60000)
+        assert w.Warning.less_components.is_shown()
 
         far = self.local.copy()
         with far.unlocked():
@@ -189,10 +194,11 @@ class TestCloudManifoldLearning(StepWidgetTest):
         assert outputs == [None] and "Isomap of 150 rows needs about" in text, text
         assert "The smallest that fits: Small" in text
         assert size_hints().largest().label == "Cloud Manifold Learning"
-        w.commit.now()
+        self.send_signal(w.Inputs.data, None, widget=w)
+        assert id(w) not in size_hints()._needs
+        self.send_signal(w.Inputs.data, self.cloud, widget=w)
         self.wait_until_finished(w, timeout=60000)
         assert self.outputs(w) != [None]
-        assert size_hints().largest().label != "Cloud Manifold Learning"
 
 
 def job(data, cancel=lambda: None, **params):

@@ -160,6 +160,21 @@ class TestCloudCorrelations(StepWidgetTest):
         self.send_signal(w.Inputs.data, None, widget=w)
         assert self.outputs(w) == [None] * 3 and model.rowCount() == 0
 
+    def test_pair_of_other_correlations(self):
+        """The chosen pair is one of the correlations, also if the filter hides them all."""
+        w, (_, features, _) = self.run_widget(OWCloudCorrelations, self.cloud)
+        other = next(name for name in "xaB" if self.cloud.domain[name] not in features)
+        w.filter.setText("no such name")
+        assert self.outputs(w)[1] == features  # only hidden
+        combo = w.controls.feature
+        combo.setCurrentIndex(combo.findText(other))
+        combo.activated.emit(combo.currentIndex())
+        self.wait_until_finished(w, timeout=60000)
+        assert self.outputs(w)[1] is None
+        w.filter.setText("")
+        assert other in [var.name for var in self.outputs(w)[1]]
+        assert len(w.table.selectionModel().selectedRows()) == 1
+
     def test_pair_in_cloud_scatter_plot(self):
         w, (_, features, _) = self.run_widget(OWCloudCorrelations, self.cloud)
         plot, _ = self.run_widget(OWCloudScatterPlot, self.cloud, {"features": features})

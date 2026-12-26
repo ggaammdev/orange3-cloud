@@ -1,12 +1,16 @@
 """Cloud Feature as Predictor, compared with Orange's widget on the same rows, and its model in
 Cloud Predictions."""
 
+import threading
+from unittest.mock import patch
+
 import numpy as np
 from Orange.base import Model
 from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.widgets.evaluate.owfeatureaspredictor import OWFeatureAsPredictor
 from step_widgets import StepWidgetTest
 
+from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.protocol.recipes.impute import Method
 from orangecontrib.cloud.widgets.owcloudfeatureaspredictor import OWCloudFeatureAsPredictor
 from orangecontrib.cloud.widgets.owcloudimpute import OWCloudImpute
@@ -105,6 +109,32 @@ class TestCloudFeatureAsPredictor(StepWidgetTest):
         again, (learner, model) = self.reopened(w, cloud)
         assert again.column.name == "LSTAT" and learner.fit_regression
         assert model.name == w.fitted.model.name
+
+    def test_range_of_the_column_before(self):
+        """The machine finds a column's range while the user is back at another column."""
+        w, _ = self.run_widget(
+            OWCloudFeatureAsPredictor, self.upload(scored_table()), auto_apply=False
+        )
+        first = w.column.name
+        (second,) = {"p", "score"} - {first}
+        known, go_on, stats = dict(w.ranges), threading.Event(), CloudClient.stats
+
+        def waits(*args, **kwargs):
+            go_on.wait(60)
+            return stats(*args, **kwargs)
+
+        combo = w.column_combo
+        names = [var.name for var in combo.model()]
+        with patch.object(CloudClient, "stats", waits):
+            for name in (second, first):
+                combo.setCurrentIndex(names.index(name))
+                combo.activated.emit(combo.currentIndex())
+            assert w.task is not None
+            go_on.set()
+            self.wait_until_finished(w, timeout=60000)
+        assert w.column.name == first and known.keys() == {first}
+        assert w.ranges.keys() == {first, second} and w.ranges[first] == known[first]
+        assert w.ranges[second] != known[first]
 
     def test_column_with_a_learned_formula(self):
         """The model computes its column for other data, with what the machine learned."""

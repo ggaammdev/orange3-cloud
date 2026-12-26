@@ -6,6 +6,7 @@ MDS that doesn't fit in memory is refused before it runs.
 """
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -15,8 +16,10 @@ from test_derive import CloudTableTest
 
 from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.gcp_vm import MACHINE_TYPES
+from orangecontrib.cloud.data import cloud_distances
 from orangecontrib.cloud.data.cloud_distances import DistancesTooLargeError, check_mds_memory
 from orangecontrib.cloud.data.remote_table import is_cloud_table, resolve
+from orangecontrib.cloud.gui.machine_size import size_hints
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.memory import mds_memory_bytes
 from orangecontrib.cloud.server.ops.mds import check_memory
@@ -149,6 +152,15 @@ class TestCloudMDS(CloudTableTest):
         w.on_partial_result(20_000)
         assert w.Warning.long_runtime.is_shown()
         assert "rough estimate" in str(w.Warning.long_runtime)
+
+    def test_suggested_size_goes_with_the_data(self):
+        w = self.create_widget(OWCloudMDS)
+        with patch.object(cloud_distances, "FREE_SHARE", 1e-9):
+            self.send_signal(w.Inputs.data, self.data, widget=w)
+            self.wait_until_finished(w, timeout=300000)
+        assert w.Error.cloud_error.is_shown() and id(w) in size_hints()._needs
+        self.send_signal(w.Inputs.data, None, widget=w)
+        assert id(w) not in size_hints()._needs
 
     def test_local_data(self):
         w = self.create_widget(OWCloudMDS)

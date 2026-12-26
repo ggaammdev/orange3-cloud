@@ -34,6 +34,7 @@ from orangecontrib.cloud.data.cloud_distances import (
     DistancesUnavailableError,
 )
 from orangecontrib.cloud.data.remote_table import resolve
+from orangecontrib.cloud.gui.machine_size import size_hints
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixInfo
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
@@ -438,6 +439,11 @@ class TestCloudDistanceMap(DistancesTest):
             w = self.show(OWCloudDistanceMap, distances, sorting=1)
             (message,) = self.messages(w)
             assert "Hierarchical clustering (average linkage) of 61 rows needs" in message
+            assert id(w) in size_hints()._needs
+            self.send_signal(w.Inputs.distances, None, widget=w)
+            assert id(w) not in size_hints()._needs
+            self.send_signal(w.Inputs.distances, distances, widget=w)
+            self.settle(w)
             assert w.view.image is None and w.sorting == 1 and self.outputs(w)[0] is None
             w.sorting = 0
             w._sorting_changed()

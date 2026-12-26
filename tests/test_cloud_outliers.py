@@ -128,6 +128,21 @@ class TestCloudOutliers(StepWidgetTest):
         with pytest.raises(Exception, match="Find them again with Cloud Outliers"):
             self.rows(inliers.transform(Domain(inliers.domain.attributes[:1])))
 
+    def test_other_settings_after_apply(self):
+        """What the widget says is about the run, not about what the user chooses meanwhile."""
+        w, _ = self.run_widget(
+            OWCloudOutliers, self.cloud, outlier_method=FOREST, auto_commit=False
+        )
+        w.isf_editor.cont = 1
+        w.lof_editor.cont = 50
+        w.commit.now()
+        w.method_combo.setCurrentIndex(LOF)
+        w.method_combo.activated.emit(LOF)
+        assert w.task is not None
+        self.wait_until_finished(w, timeout=60000)
+        assert "3 of 300 rows" in w.info_label.text()
+        assert not w.Information.few_outliers.is_shown()
+
     def test_long_runs(self):
         """The widget says how long it takes, and the user can stop it and start it again."""
         with patch.object(finding, "LONG_RUNTIME", 0.0):

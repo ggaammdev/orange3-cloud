@@ -119,15 +119,12 @@ class OWCloudLouvainClustering(OWCloudClusteringWidget):
     def data_changed(self) -> None:
         """Offer no more components than there are features, and fewer neighbors than rows."""
         super().data_changed()
-        if self.data is None:
-            return
-        n_features, n_rows = len(self.data.domain.attributes), None
-        if self.can_compute():
-            n_rows = self.data.ref.n_rows
-        if n_features:
-            self.components_slider.setMaximum(min(MAX_COMPONENTS, n_features))
-        if n_rows is not None:
-            self.neighbors_spin.setMaximum(max(1, min(MAX_NEIGHBORS, n_rows - 1)))
+        n_features = 0 if self.data is None else len(self.data.domain.attributes)
+        self.components_slider.setMaximum(min(MAX_COMPONENTS, n_features or MAX_COMPONENTS))
+        # Unknown after a filter: the job takes no more neighbors than there are.
+        n_rows = self.data.ref.n_rows if self.can_compute() else None
+        most = MAX_NEIGHBORS if n_rows is None else max(1, min(MAX_NEIGHBORS, n_rows - 1))
+        self.neighbors_spin.setMaximum(most)
 
     def _pca_changed(self) -> None:
         self.components_slider.setEnabled(self.apply_pca)

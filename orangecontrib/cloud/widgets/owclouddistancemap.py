@@ -209,6 +209,7 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
 
     def clear_view(self) -> None:
         self._orders = {}
+        size_hints().set(self, None)
         self._clear_map()
         self.commit.now()
 

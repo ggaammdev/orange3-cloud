@@ -54,6 +54,7 @@ class _Request(NamedTuple):
     """What the machine has to do."""
 
     params: ManifoldParams
+    wanted: int  #: the components that the user wants, also if there are fewer features
     name: str  #: of the method
     #: The machines to suggest if this one is too small.
     sizes: list[MachineType]
@@ -171,6 +172,10 @@ class OWCloudManifoldLearning(OWCloudFindingWidget):
         """The components to make: not more than there are features, as in Orange."""
         return max(1, min(self.n_components, len(self.data.domain.attributes)))
 
+    def data_changed(self) -> None:
+        super().data_changed()
+        size_hints().set(self, None)
+
     def check(self) -> bool:
         size_hints().set(self, None)
         return super().check()
@@ -185,7 +190,7 @@ class OWCloudManifoldLearning(OWCloudFindingWidget):
         }
         params = ManifoldParams(method=METHODS[method], n_components=self.act_components, **given)
         sizes = self.size_choices()[1]
-        return _Request(params, self.method_names[method], sizes)
+        return _Request(params, self.n_components, self.method_names[method], sizes)
 
     def compute(self, task: CloudTask, data: RemoteTable, recipe: _Request) -> _Found:
         """Embed the rows, and record the output's step."""
@@ -222,9 +227,9 @@ class OWCloudManifoldLearning(OWCloudFindingWidget):
         """Send the output, and say what the user should know about it."""
         self.run_ended()
         self.send_output(result.table, result)
-        values, params = result.values, result.request.params
+        values, params, wanted = result.values, result.request.params, result.request.wanted
         n_components, n_groups = params.n_components, values.get("groups", 1)
-        self.Warning.less_components(n_components, shown=n_components < self.n_components)
+        self.Warning.less_components(n_components, shown=n_components < wanted)
         hint = " Choose more neighbors." if params.method in ("isomap", "lle") else ""
         self.Warning.graph_not_connected(n_groups, hint, shown=n_groups > 1)
         undetermined = values.get("undetermined", False)

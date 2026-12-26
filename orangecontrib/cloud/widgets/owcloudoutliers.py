@@ -60,6 +60,7 @@ class _Found(NamedTuple):
     object_id: str
     machine_id: str | None
     values: dict[str, Any]
+    params: OutliersParams
 
 
 class OWCloudOutliers(OWCloudFindingWidget):
@@ -178,7 +179,7 @@ class OWCloudOutliers(OWCloudFindingWidget):
             (OutlierColumns(object_id, distances=recipe.method == "covariance"), n_rows),
         )
         tables = (recorded(data, step, step.domain(data.domain), n) for step, n in steps)
-        return _Found(*tables, object_id, task.machine_id, values)
+        return _Found(*tables, object_id, task.machine_id, values, recipe)
 
     # ------------------------------------------------------------------
     # The result
@@ -187,11 +188,11 @@ class OWCloudOutliers(OWCloudFindingWidget):
         """Send the outputs, and say what the user should know about them."""
         self.run_ended()
         self.send_output(result.inliers, result)
-        values, method = result.values, self.outlier_method
+        values, params = result.values, result.params  # the user may have changed the settings
         others = values["rows"] - values["learned_from"]
         self.Information.without_target(values["learned_from"], others, shown=others > 0)
         share = values["outliers"] / values["rows"]
-        few = method == LOF and share < self.lof_editor.cont / 100 / 2
+        few = params.method == METHODS[LOF] and share < params.contamination / 2
         self.Information.few_outliers(shown=few)
 
     def send_output(self, table: Table | None, found: _Found | None = None) -> None:

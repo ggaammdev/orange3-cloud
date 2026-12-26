@@ -233,6 +233,7 @@ class OWCloudMDS(OWCloudBaseWidget):
     def handleNewSignals(self) -> None:
         self.cancel()
         self.values = {}
+        size_hints().set(self, None)
         self._clear_output()
         self.Information.modified.clear()
         self._clear_cloud_messages()

@@ -89,6 +89,13 @@ class PairsModel(QAbstractTableModel):
         different, places = np.unique(columns, return_inverse=True)
         return np.array([self._names[i] for i in different.tolist()], dtype=object)[places]
 
+    def has(self, columns: list[int]) -> bool:
+        """Whether there is a pair of these columns, shown or not."""
+        if self.found is None or len(columns) != 2:
+            return False
+        first, second = self.found.first, self.found.second
+        return bool((np.isin(first, columns) & np.isin(second, columns)).any())
+
     def row_of(self, columns: list[int]) -> int | None:
         """Where the pair of these columns is shown, if it is."""
         if self.found is None or len(columns) != 2:
@@ -275,8 +282,7 @@ class OWCloudCorrelations(OWCloudViewer):
         self.Information.strongest(*(len(found), found.n_pairs) if cut else (0, 0), shown=cut)
         undefined = 0 if found is None else found.n_undefined
         self.Information.undefined(undefined, shown=undefined > 0)
-        if found is not None and self._selected_row() is None and self.pairs_model.rowCount():
-            self.selection = [domain[i] for i in self.pairs_model.pair(0)]
+        self._choose_pair()
         self._select_pair()
 
     # ------------------------------------------------------------------
@@ -284,7 +290,19 @@ class OWCloudCorrelations(OWCloudViewer):
 
     def _filter_changed(self, text: str) -> None:
         self.pairs_model.filter(text)
+        if self._choose_pair():
+            self._send_features()
         self._select_pair()
+
+    def _choose_pair(self) -> bool:
+        """Choose the first pair in the list if the chosen one isn't among the correlations,
+        or none if the filter hides them all. Whether that changed something."""
+        model, before = self.pairs_model, self.selection
+        if self.found is None or model.has(self._selected_columns()):
+            return False
+        domain = self.data.domain
+        self.selection = [domain[i] for i in model.pair(0)] if model.rowCount() else []
+        return self.selection != before
 
     def _select_pair(self) -> None:
         """Select the chosen pair in the list again, if it is there."""
@@ -294,10 +312,12 @@ class OWCloudCorrelations(OWCloudViewer):
             self.table.scrollTo(self.pairs_model.index(row, 0))
 
     def _selected_row(self) -> int | None:
-        if self.data is None:
-            return None
-        domain = self.data.domain
-        return self.pairs_model.row_of([domain.index(v) for v in self.selection if v in domain])
+        return self.pairs_model.row_of(self._selected_columns())
+
+    def _selected_columns(self) -> list[int]:
+        """The chosen pair, as indices into the domain."""
+        domain = None if self.data is None else self.data.domain
+        return [] if domain is None else [domain.index(v) for v in self.selection if v in domain]
 
     def _selection_changed(self) -> None:
         """The user selected a pair."""

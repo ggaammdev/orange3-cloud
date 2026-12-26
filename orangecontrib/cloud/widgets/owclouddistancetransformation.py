@@ -64,6 +64,7 @@ class _Transformed(NamedTuple):
 
     values: dict[str, Any]
     distances: CloudDistances
+    inversion: str  #: the job's param
 
 
 def _transform(
@@ -83,7 +84,7 @@ def _transform(
         result = task.run_job(JobKind.TRANSFORM_DISTANCES, inputs, params.model_dump())
     info = result.objects["distances"]
     new = replace(distances, object_id=info.id, metric=metric, size_bytes=info.size_bytes)
-    return _Transformed(result.values, new)
+    return _Transformed(result.values, new, params.inversion)
 
 
 class OWCloudDistanceTransformation(OWCloudDistancesOutput):
@@ -185,7 +186,7 @@ class OWCloudDistanceTransformation(OWCloudDistancesOutput):
     def _transformed(self, transformed: _Transformed) -> None:
         self.values = transformed.values
         if infinite := self.values["infinite"]:
-            is_reciprocal = INVERSIONS[self.inversion_method].key == "reciprocal"
+            is_reciprocal = transformed.inversion == "reciprocal"
             (self.Warning.infinite if is_reciprocal else self.Warning.still_infinite)(infinite)
         self.send_distances(transformed.distances)
         self._update_info()

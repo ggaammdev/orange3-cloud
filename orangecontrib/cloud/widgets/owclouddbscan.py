@@ -119,8 +119,13 @@ class OWCloudDBSCAN(OWCloudClusteringWidget):
         if self.data is None:
             return
         if not self._is_first_data:
-            self._takes_proposal = True
+            self._take_proposal()
         self._is_first_data = False
+
+    def _take_proposal(self) -> None:
+        """The distance isn't that of these rows: take the one that the machine proposes, also
+        if the workflow is saved and opened before it has."""
+        self._takes_proposal, self.eps_is_known = True, False
 
     def _neighbors_changed(self) -> None:
         """Another number of neighbors: the distance stays, as in Orange."""
@@ -133,7 +138,7 @@ class OWCloudDBSCAN(OWCloudClusteringWidget):
 
     def _rows_changed(self) -> None:
         """The rows are compared in another way."""
-        self._takes_proposal = True
+        self._take_proposal()
         self._neighbors_changed()
 
     def _eps_changed(self) -> None:

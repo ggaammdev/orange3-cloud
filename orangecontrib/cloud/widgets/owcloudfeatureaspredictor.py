@@ -246,14 +246,15 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
             index = data.domain.index(column)
             self._applied = False
             self.run_cloud(
-                lambda task: _range(task, task.resolve(data), index),
+                lambda task: (column.name, _range(task, task.resolve(data), index)),
                 on_done=self.on_partial_result,
             )
         self.commit.deferred()
 
-    def on_partial_result(self, found: tuple[float, float]) -> None:
-        """The range of the column."""
-        self.ranges[self.column.name] = found
+    def on_partial_result(self, result: tuple[str, tuple[float, float]]) -> None:
+        """The range of a column, with its name: the user may have chosen another one."""
+        name, found = result
+        self.ranges[name] = found
         self._update_controls()
 
     def still_used(self) -> set[str]:
@@ -277,7 +278,7 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
             found = known or (0, 1)
             if column.is_continuous and known is None:
                 found = _range(task, table_id, data.domain.index(column))
-                task.send_partial(found)
+                task.send_partial((column.name, found))
             if found[0] != found[0]:
                 return None
             transform = column.is_continuous and (wanted or needs_function(column, target, found))
@@ -285,12 +286,11 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
             result = task.run_job(JobKind.FIT, {"data": table_id}, objects={"learner": learner})
             return _fitted(result, data, table_id, learner, task.machine_id)
 
-        self.run_cloud(fit, on_done=self._done)
+        def done(fitted: _Fitted | None) -> None:
+            self.Error.no_values(column.name, shown=fitted is None)
+            self._send(fitted)
 
-    def _done(self, fitted: _Fitted | None) -> None:
-        if fitted is None:
-            self.Error.no_values(self.column.name)
-        self._send(fitted)
+        self.run_cloud(fit, on_done=done)
 
     def _send(self, fitted: _Fitted | None) -> None:
         """Send the learner and the model, or ``None`` for nothing."""

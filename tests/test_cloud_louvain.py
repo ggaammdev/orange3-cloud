@@ -10,6 +10,7 @@ import pytest
 import scipy.sparse as sp
 from Orange.clustering.louvain import Louvain, matrix_to_knn_graph
 from Orange.data import DiscreteVariable, Domain, Table
+from Orange.data.filter import FilterContinuous, Values
 from Orange.widgets.unsupervised.owlouvainclustering import OWLouvainClustering
 from step_widgets import StepWidgetTest
 from test_cloud_dbscan import numbers, run, table
@@ -107,6 +108,15 @@ class TestCloudLouvainClustering(StepWidgetTest):
         again, (same,) = self.reopened(w, self.cloud)
         assert (again.k_neighbors, again.resolution) == (20, 2.5)
         self.assert_same_clusters(same, rows)
+
+    def test_neighbors_of_an_unknown_number_of_rows(self):
+        """The limit of a small table doesn't stay for one after a filter."""
+        w, _ = self.run_widget(OWCloudLouvainClustering, self.upload(self.local[:6]))
+        assert w.neighbors_spin.maximum() == 5
+        filtered = Values([FilterContinuous(0, FilterContinuous.IsDefined)])(self.cloud)
+        assert filtered.ref.n_rows is None
+        self.send_signal(w.Inputs.data, filtered, widget=w)
+        assert w.neighbors_spin.maximum() == 200
 
     def test_long_runs(self):
         """The second job says how long it takes, too. Stop ends the run, and Start goes on

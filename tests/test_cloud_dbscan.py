@@ -172,6 +172,21 @@ class TestCloudDBSCAN(StepWidgetTest):
         orange.commit.now()
         self.assert_same_clusters(self.outputs(w)[0], self.outputs(orange)[0])
 
+    def test_saved_before_the_machine_proposes_a_distance(self):
+        """The workflow doesn't keep the distance of rows that were compared otherwise."""
+        w, _ = self.run_widget(OWCloudDBSCAN, self.cloud)
+        other = self.upload(table(200, seed=1))
+        for data, change in (
+            (self.cloud, w.controls.normalize.click),
+            (other, lambda: self.send_signal(w.Inputs.data, other, widget=w)),
+        ):
+            before = w.eps
+            change()
+            assert w.task is not None
+            again, _ = self.reopened(w, data)
+            self.finish(w)
+            assert again.eps == w.eps != before
+
     def test_large_distances(self):
         """Without normalizing, distances may be larger than Orange's limit of 1,000."""
         large = numbers(self.local.X[:, :2] * 1e4)

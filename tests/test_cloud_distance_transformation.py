@@ -91,6 +91,17 @@ class TestCloudDistanceTransformation(DistancesTest):
         (message,) = self.messages(w)
         assert "no longer available" in message
 
+    def test_other_settings_after_apply(self):
+        """The warning is about the run, not about what the user chooses meanwhile."""
+        distances, _ = self.both_distances()
+        w, _ = self.transform(distances, autocommit=False)
+        w.controls.inversion_method.buttons[RECIPROCAL].click()
+        w.commit.now()
+        w.controls.inversion_method.buttons[1].click()
+        assert w.task is not None
+        self.wait_until_finished(w, timeout=60000)
+        assert w.Warning.infinite.is_shown() and not w.Warning.still_infinite.is_shown()
+
     def test_connection_lost(self):
         """The distances of other settings aren't sent, and the widget goes on by itself."""
         distances, matrix = self.both_distances()
