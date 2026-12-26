@@ -11,7 +11,8 @@ prints the machine's job times and the cost of each step, measures each
 viewer again on the derived tables, optionally saves the widgets' windows
 (``ORANGE3_CLOUD_TAXI_SCREENSHOTS=<folder>``) and the timings
 (``ORANGE3_CLOUD_TAXI_REPORT=<file.json>``), stops the machine, and checks
-that nothing of it is left.
+that nothing of it is left. ``test_taxi_flat_fare.py`` runs the second taxi
+demo in the same way.
 """
 
 import io
@@ -271,22 +272,37 @@ class StepLog:
         return job
 
 
-@pytest.mark.skipif(
+on_a_cloud = pytest.mark.skipif(
     CLOUD not in ("gcp", "aws", "azure"),
     reason="runs the taxi demo on a cloud machine; set ORANGE3_CLOUD_TAXI=gcp, aws or azure",
 )
-class TestRealTaxi(base.WidgetTest):
-    """``examples/taxi-demo.ows`` on a real cloud machine (see the module)."""
+
+
+class RealTaxi:
+    """A workflow on the taxi trips on a real cloud machine (see the module), mixed into a
+    ``WidgetTest``."""
+
+    #: The widgets whose windows are saved, and the least width and height of each.
+    shots: dict[str, tuple[int, int]] = {}
+    #: How the names of their files begin.
+    shot_prefix = "taxi"
 
     spin = RealDemo.spin
 
-    def test_taxi_on_cloud(self):
+    def run_workflow(self, widgets, connected, report):
+        """Wait until every widget has its result; check them. Override."""
+        raise NotImplementedError
+
+    def after_workflow(self, widgets, session, report):
+        """Measure more on the machine. Override."""
+
+    def run_on_cloud(self, path):
         from orangecontrib.cloud.gui.settings_dialog import CloudSettingsDialog
 
         cloud = Cloud(CLOUD)
         session = CloudSession(store=HandleStore(Path(tempfile.mkdtemp()) / "machine.json"))
         self._previous, CloudSession._instance = CloudSession._instance, session
-        workflow = load_workflow(WORKFLOW)
+        workflow = load_workflow(path)
         widgets = {n.title: workflow.widget_for_node(n) for n in workflow.nodes}
         if cloud.months != 12:
             url = months_url(cloud.months)
@@ -295,7 +311,8 @@ class TestRealTaxi(base.WidgetTest):
         dialog = CloudSettingsDialog(None, session)
         page = dialog.pages[CLOUD]
         handle, started = None, time.monotonic()
-        report = {"cloud": CLOUD, "machine_type": cloud.machine_type, "months": cloud.months}
+        report = {"workflow": path.stem, "cloud": CLOUD, "machine_type": cloud.machine_type,
+                  "months": cloud.months}  # fmt: skip
         try:
             dialog.show()
             self.spin(lambda: cloud.page_ready(page), 180)
@@ -310,7 +327,7 @@ class TestRealTaxi(base.WidgetTest):
             with MemoryLog(handle) as memory:
                 try:
                     self.run_workflow(widgets, connected, report)
-                    self.measure_viewers(widgets, session, report)
+                    self.after_workflow(widgets, session, report)
                 finally:
                     report.update(memory.report())
             self.screenshots(widgets)
@@ -323,9 +340,51 @@ class TestRealTaxi(base.WidgetTest):
             session.shutdown()
             CloudSession._instance = self._previous
             print(json.dumps(report, indent=1))
-            if path := os.environ.get("ORANGE3_CLOUD_TAXI_REPORT"):
-                Path(path).write_text(json.dumps(report, indent=1))
+            if to := os.environ.get("ORANGE3_CLOUD_TAXI_REPORT"):
+                Path(to).write_text(json.dumps(report, indent=1))
         cloud.check_nothing_left(handle)
+
+    def check_rows(self, widgets, report):
+        """No widget shows an error, and all of the trips are on the machine."""
+        info = widgets["Cloud File"].table_info
+        report["rows"] = info.n_rows
+        report["memory_gb"] = round(info.memory_bytes / 1e9, 2)
+        report["statuses"] = {
+            t: w.cloud_status for t, w in widgets.items() if hasattr(w, "cloud_status")
+        }
+        errors = {t: [str(m) for m in w.Error.active] for t, w in widgets.items()}
+        assert not any(errors.values()), errors
+        expected = {12: 48_722_602, 1: 3_475_226}.get(report["months"])
+        assert expected is None or report["rows"] == expected
+
+    def screenshots(self, widgets):
+        folder = os.environ.get("ORANGE3_CLOUD_TAXI_SCREENSHOTS")
+        if not folder:
+            return
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        for title, (width, height) in self.shots.items():
+            w = widgets[title]
+            w.show()
+            w.resize(max(w.width(), width), max(w.height(), height))
+            for _ in range(20):
+                self.process_events()
+                time.sleep(0.05)
+            name = title.lower().replace(" & ", "-").replace(" ", "-")
+            w.grab().save(str(Path(folder) / f"{self.shot_prefix}-{name}.png"))
+            w.hide()
+
+
+@on_a_cloud
+class TestRealTaxi(RealTaxi, base.WidgetTest):
+    """``examples/taxi-demo.ows`` on a real cloud machine."""
+
+    shots = dict.fromkeys(
+        (*VIEWERS, "Cloud k-Means", "Cloud Test & Score", "Kinds of Trips", "Cloud File"),
+        (900, 560),
+    )
+
+    def test_taxi_on_cloud(self):
+        self.run_on_cloud(WORKFLOW)
 
     def run_workflow(self, widgets, connected, report):
         """Wait until every Cloud widget has its result; check them."""
@@ -333,11 +392,7 @@ class TestRealTaxi(base.WidgetTest):
         for title, widget in widgets.items():
             if widget in cloud:
                 log.watch(title, widget)
-        ts, kmeans, f = (
-            widgets["Cloud Test & Score"],
-            widgets["Cloud k-Means"],
-            widgets["Cloud File"],
-        )
+        ts, kmeans = widgets["Cloud Test & Score"], widgets["Cloud k-Means"]
 
         def finished():
             viewers = all(widgets[t].result is not None for t in VIEWERS)
@@ -348,23 +403,15 @@ class TestRealTaxi(base.WidgetTest):
         self.spin(lambda: all(w.task is None for w in cloud_widgets(widgets)), 600)
         report["workflow_seconds"] = round(time.monotonic() - connected)
         report["steps"] = log.steps
-        report["rows"] = f.table_info.n_rows
-        report["memory_gb"] = round(f.table_info.memory_bytes / 1e9, 2)
         report["scores"] = ts.scores(None)
         report["rows_evaluated"] = ts.evaluation.values["rows"]
-        report["statuses"] = {
-            t: w.cloud_status for t, w in widgets.items() if hasattr(w, "cloud_status")
-        }
         print(f"Workflow done {report['workflow_seconds']} s after connecting")
         for step in log.steps:
             print(step)
         print("Scores:", report["scores"])
-        errors = {t: [str(m) for m in w.Error.active] for t, w in widgets.items()}
-        assert not any(errors.values()), errors
-        expected = {12: 48_722_602, 1: 3_475_226}.get(report["months"])
-        assert expected is None or report["rows"] == expected
+        self.check_rows(widgets, report)
 
-    def measure_viewers(self, widgets, session, report):
+    def after_workflow(self, widgets, session, report):
         """Each viewer's statistics once more, one at a time, on the tables
         already derived: the time the machine takes to compute them on all
         rows. (``smoothing`` doesn't change these statistics; another value
@@ -397,23 +444,6 @@ class TestRealTaxi(base.WidgetTest):
             report["viewer_seconds"][title] = round(time.monotonic() - t0, 1)
         print("Viewers:", report["viewer_seconds"])
 
-    def screenshots(self, widgets):
-        folder = os.environ.get("ORANGE3_CLOUD_TAXI_SCREENSHOTS")
-        if not folder:
-            return
-        Path(folder).mkdir(parents=True, exist_ok=True)
-        for title in (*VIEWERS, "Cloud k-Means", "Cloud Test & Score", "Kinds of Trips",
-                      "Cloud File"):  # fmt: skip
-            w = widgets[title]
-            w.show()
-            w.resize(max(w.width(), 900), max(w.height(), 560))
-            for _ in range(20):
-                self.process_events()
-                time.sleep(0.05)
-            name = title.lower().replace(" & ", "-").replace(" ", "-")
-            w.grab().save(str(Path(folder) / f"taxi-{name}.png"))
-            w.hide()
-
 
 # ----------------------------------------------------------------------
 # On a machine in this process, with made-up trips
@@ -421,7 +451,7 @@ class TestRealTaxi(base.WidgetTest):
 
 def write_trips(path, n, month, seed):
     """A month of made-up trips with the columns and types of the TLC's
-    2025 files, including impossible ones (negative fares, zero distance)."""
+    2025 files and all codes, including impossible ones (negative fares, zero distance)."""
     import numpy as np
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -432,10 +462,13 @@ def write_trips(path, n, month, seed):
     minutes = rng.exponential(15, n)
     minutes[::50] = -3
     distance = rng.exponential(3, n).round(2)
+    rate = rng.choice(np.array([1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 99]), n)
+    distance[rate == 2] += 15  # from and to JFK
     distance[::40] = 0
     fare = (3 + 2.5 * distance + rng.normal(0, 1, n)).round(2)
     fare[::60] = -10
-    payment = rng.choice(np.array([0, 1, 1, 1, 1, 2, 2, 3, 4]), n)
+    fare[(rate == 2) & (fare > 0)] = 70  # the flat fare
+    payment = rng.choice(np.array([0, 1, 1, 1, 1, 2, 2, 3, 4, 5]), n)
     tip = np.where(payment == 1, fare * rng.uniform(0, 0.3, n) * (rng.random(n) > 0.2), 0).round(2)
     passengers = pa.array(rng.integers(1, 5, n), mask=rng.random(n) < 0.05)
     money = {name: rng.choice(np.array(values), n) for name, values in (
@@ -450,7 +483,7 @@ def write_trips(path, n, month, seed):
         .astype("datetime64[us]"),
         "passenger_count": passengers,
         "trip_distance": distance,
-        "RatecodeID": rng.choice(np.array([1, 1, 1, 2, 5, 99]), n),
+        "RatecodeID": rate,
         "store_and_fwd_flag": pa.array(rng.choice(np.array(["N", "Y"]), n), pa.large_string()),
         "PULocationID": pa.array(rng.integers(1, 266, n), pa.int32()),
         "DOLocationID": pa.array(rng.integers(1, 266, n), pa.int32()),
@@ -465,14 +498,14 @@ def write_trips(path, n, month, seed):
     pq.write_table(table, path)
 
 
-class TestTaxiWorkflow(base.WidgetTest):
-    """The workflow on two months of made-up trips, as two files read as one
-    table by a machine in this process: every widget gets its result, and
-    the steps of Orange's own widgets are replayed on all rows."""
+class MadeUpTrips:
+    """Runs a workflow on two months of made-up trips, as two files read as one table by a
+    machine in this process. Mixed into a ``WidgetTest``."""
 
     spin = RealDemo.spin
 
-    def test_workflow_on_made_up_trips(self):
+    def open_on_trips(self, path, n):
+        """The widgets of the workflow, by title, once Cloud File loads ``n`` trips a month."""
         import functools
         import http.server
         import shutil
@@ -487,7 +520,7 @@ class TestTaxiWorkflow(base.WidgetTest):
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         (folder / "web").mkdir()
         for month in (1, 2):
-            write_trips(folder / "web" / f"trips-2025-{month:02}.parquet", 1500, month, month)
+            write_trips(folder / "web" / f"trips-2025-{month:02}.parquet", n, month, month)
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=folder / "web")
         handler.log_message = lambda *args: None
         web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -503,17 +536,26 @@ class TestTaxiWorkflow(base.WidgetTest):
         self.addCleanup(session.shutdown)
         self.addCleanup(session.disconnect, forget=True, wait=True)
         session.start_machine(spec=SPEC, wait=True)
-        workflow = load_workflow(WORKFLOW)
+        workflow = load_workflow(path)
         self.addCleanup(workflow.clear)
-        widgets = {n.title: workflow.widget_for_node(n) for n in workflow.nodes}
+        widgets = {node.title: workflow.widget_for_node(node) for node in workflow.nodes}
         source = f"http://127.0.0.1:{web.server_address[1]}/trips-2025-{{01..02}}.parquet"
         widgets["Cloud File"].columns_source = source  # keep the workflow's columns
         widgets["Cloud File"].set_url(source)
+        assert widgets["Cloud File"].load()
+        return widgets
+
+
+class TestTaxiWorkflow(MadeUpTrips, base.WidgetTest):
+    """The workflow on made-up trips: every widget gets its result, and the steps of
+    Orange's own widgets are replayed on all rows."""
+
+    def test_workflow_on_made_up_trips(self):
+        widgets = self.open_on_trips(WORKFLOW, 1500)
         log = StepLog(time.monotonic())
         for title, widget in widgets.items():
             if widget in cloud_widgets(widgets):
                 log.watch(title, widget)
-        assert widgets["Cloud File"].load()
         ts, kmeans = widgets["Cloud Test & Score"], widgets["Cloud k-Means"]
 
         def finished():

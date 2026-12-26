@@ -1,0 +1,203 @@
+<?xml version='1.0' encoding='utf-8'?>
+<scheme version="2.0" title="orange3-cloud: what is the line at $70?" description="Follows up something odd in a plot of New York City's yellow taxi trips of 2025 on a cloud machine: a sample of the trips, a selection in the plot, a tree that says what the selected trips have in common, and the answer checked on all 48.7 million trips. The machine reads the twelve monthly files from the NYC Taxi and Limousine Commission itself. Start a Medium machine with Cloud settings first.">
+	<nodes>
+		<node id="0" name="Cloud File" qualified_name="orangecontrib.cloud.widgets.owcloudfile.OWCloudFile" project_name="Orange3-Cloud" version="" title="Cloud File" position="(60, 240)" />
+		<node id="1" name="Edit Domain" qualified_name="Orange.widgets.data.oweditdomain.OWEditDomain" project_name="Orange3" version="" title="Names for Codes" position="(200, 240)" />
+		<node id="2" name="Select Rows" qualified_name="Orange.widgets.data.owselectrows.OWSelectRows" project_name="Orange3" version="" title="Trips by Meter" position="(340, 240)" />
+		<node id="3" name="Cloud Group By" qualified_name="orangecontrib.cloud.widgets.owcloudgroupby.OWCloudGroupBy" project_name="Orange3-Cloud" version="" title="Group by Rate" position="(520, 60)" />
+		<node id="4" name="Cloud Data Table" qualified_name="orangecontrib.cloud.widgets.owclouddatatable.OWCloudDataTable" project_name="Orange3-Cloud" version="" title="Fares by Rate" position="(690, 60)" />
+		<node id="5" name="Cloud Pivot Table" qualified_name="orangecontrib.cloud.widgets.owcloudpivottable.OWCloudPivotTable" project_name="Orange3-Cloud" version="" title="Tips by Rate and Payment" position="(520, 180)" />
+		<node id="6" name="Cloud Data Sampler" qualified_name="orangecontrib.cloud.widgets.owclouddatasampler.OWCloudDataSampler" project_name="Orange3-Cloud" version="" title="Sample of 100,000" position="(520, 320)" />
+		<node id="7" name="Cloud Scatter Plot" qualified_name="orangecontrib.cloud.widgets.owcloudscatterplot.OWCloudScatterPlot" project_name="Orange3-Cloud" version="" title="Distance and Fare" position="(690, 320)" />
+		<node id="8" name="Select Columns" qualified_name="Orange.widgets.data.owselectcolumns.OWSelectAttributes" project_name="Orange3" version="" title="Target: Selected" position="(860, 320)" />
+		<node id="9" name="Tree" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Tree" position="(860, 440)" />
+		<node id="10" name="Cloud Learner" qualified_name="orangecontrib.cloud.widgets.owcloudlearner.OWCloudLearner" project_name="Orange3-Cloud" version="" title="Cloud Learner" position="(1030, 320)" />
+		<node id="11" name="Tree Viewer" qualified_name="Orange.widgets.visualize.owtreeviewer.OWTreeGraph" project_name="Orange3" version="" title="What the Line Is" position="(1200, 320)" />
+	</nodes>
+	<links>
+		<link id="0" source_node_id="0" sink_node_id="1" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="1" source_node_id="1" sink_node_id="2" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="2" source_node_id="2" sink_node_id="3" source_channel="Matching Data" sink_channel="Data" enabled="true" source_channel_id="matching_data" sink_channel_id="data" />
+		<link id="3" source_node_id="3" sink_node_id="4" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="4" source_node_id="2" sink_node_id="5" source_channel="Matching Data" sink_channel="Data" enabled="true" source_channel_id="matching_data" sink_channel_id="data" />
+		<link id="5" source_node_id="2" sink_node_id="6" source_channel="Matching Data" sink_channel="Data" enabled="true" source_channel_id="matching_data" sink_channel_id="data" />
+		<link id="6" source_node_id="6" sink_node_id="7" source_channel="Data Sample" sink_channel="Data" enabled="true" source_channel_id="data_sample" sink_channel_id="data" />
+		<link id="7" source_node_id="7" sink_node_id="8" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="annotated_data" sink_channel_id="data" />
+		<link id="8" source_node_id="8" sink_node_id="10" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="9" source_node_id="9" sink_node_id="10" source_channel="Learner" sink_channel="Learner" enabled="true" source_channel_id="learner" sink_channel_id="learner" />
+		<link id="10" source_node_id="10" sink_node_id="11" source_channel="Model (local)" sink_channel="Tree" enabled="true" source_channel_id="local_model" sink_channel_id="tree" />
+	</links>
+	<annotations>
+		<text id="0" type="text/plain" rect="30, 530, 1240, 140">Start a machine first: Cloud settings… in any Cloud widget, size Medium or larger. Cloud File then makes the machine read all yellow taxi trips of 2025 (48.7 million) from the NYC Taxi and Limousine Commission; nothing goes through this computer. Edit Domain gives the codes for the rate and the payment their names, and Select Rows keeps the trips with a known rate.
+
+Distance and Fare shows a random sample of 100,000 trips. One line stands out: many trips cost $70, however long they are. These trips are selected in the plot, and the tree learns what else they have in common: click Download model in Cloud Learner, then open What the Line Is. Fares by Rate checks the answer on all trips, and Tips by Rate and Payment shows how many trips there are of each kind, and what people tip.</text>
+	</annotations>
+	<node_properties>
+		<properties node_id="0" format="literal">{   '__version__': 1,
+    'column_rows': [   {'name': 'VendorID', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'tpep_pickup_datetime', 'numeric_ok': True, 'role': 'skip', 'type': 'datetime', 'values': ''},
+                       {'name': 'tpep_dropoff_datetime', 'numeric_ok': True, 'role': 'skip', 'type': 'datetime', 'values': ''},
+                       {'name': 'passenger_count', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                       {'name': 'trip_distance', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                       {'name': 'RatecodeID', 'numeric_ok': True, 'role': 'feature', 'type': 'categorical', 'values': '1, 2, 3, 4, 5, 6, 99'},
+                       {'name': 'store_and_fwd_flag', 'numeric_ok': False, 'role': 'skip', 'type': 'categorical', 'values': 'N, Y'},
+                       {'name': 'PULocationID', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'DOLocationID', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'payment_type', 'numeric_ok': True, 'role': 'feature', 'type': 'categorical', 'values': '0, 1, 2, 3, 4, 5'},
+                       {'name': 'fare_amount', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                       {'name': 'extra', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'mta_tax', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'tip_amount', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                       {'name': 'tolls_amount', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'improvement_surcharge', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'total_amount', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'congestion_surcharge', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''},
+                       {'name': 'Airport_fee', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                       {'name': 'cbd_congestion_fee', 'numeric_ok': True, 'role': 'skip', 'type': 'numeric', 'values': ''}],
+    'columns_source': 'https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-{01..12}.parquet',
+    'controlAreaVisible': True,
+    'domain_editor': {},
+    'inferred_rows': [   {'name': 'VendorID', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'tpep_pickup_datetime', 'numeric_ok': True, 'role': 'feature', 'type': 'datetime', 'values': ''},
+                         {'name': 'tpep_dropoff_datetime', 'numeric_ok': True, 'role': 'feature', 'type': 'datetime', 'values': ''},
+                         {'name': 'passenger_count', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'trip_distance', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'RatecodeID', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'store_and_fwd_flag', 'numeric_ok': False, 'role': 'feature', 'type': 'categorical', 'values': 'N, Y'},
+                         {'name': 'PULocationID', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'DOLocationID', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'payment_type', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'fare_amount', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'extra', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'mta_tax', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'tip_amount', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'tolls_amount', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'improvement_surcharge', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'total_amount', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'congestion_surcharge', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'Airport_fee', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''},
+                         {'name': 'cbd_congestion_fee', 'numeric_ok': True, 'role': 'feature', 'type': 'numeric', 'values': ''}],
+    'local_path': '',
+    'savedWidgetGeometry': None,
+    'source': 1,
+    'table_id': '',
+    'table_machine_id': '',
+    'url': 'https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-{01..12}.parquet'}</properties>
+		<properties node_id="1" format="pickle">gASVRgIAAAAAAAB9lCiMFF9kb21haW5fY2hhbmdlX2hpbnRzlH2UKIwLQ2F0ZWdvcmljYWyUjApS
+YXRlY29kZUlElCiMATGUjAEylIwBM5SMATSUjAE1lIwBNpSMAjk5lHSUKYeUhpRdlCiMEUNhdGVn
+b3JpZXNNYXBwaW5nlChoBYwIU3RhbmRhcmSUhpRoBowDSkZLlIaUaAeMBk5ld2Fya5SGlGgIjBVO
+YXNzYXUgb3IgV2VzdGNoZXN0ZXKUhpRoCYwKTmVnb3RpYXRlZJSGlGgKjApHcm91cCByaWRllIaU
+aAuMB1Vua25vd26UhpR0lIWUhpSMBlJlbmFtZZSMBFJhdGWUhZSGlGVoA4wMcGF5bWVudF90eXBl
+lCiMATCUaAVoBmgHaAhoCXSUKYeUhpRdlChoEChoJ4wJRmxleCBGYXJllIaUaAWMBENhcmSUhpRo
+BowEQ2FzaJSGlGgHjAlObyBjaGFyZ2WUhpRoCIwHRGlzcHV0ZZSGlGgJaB2GlHSUhZSGlGgijAdQ
+YXltZW50lIWUhpRldYwWX21lcmdlX2RpYWxvZ19zZXR0aW5nc5R9lIwSY29udHJvbEFyZWFWaXNp
+YmxllIiMEW91dHB1dF90YWJsZV9uYW1llIwAlIwTc2F2ZWRXaWRnZXRHZW9tZXRyeZRDQgHZ0MsA
+AwAAAAAAfgAAAIQAAAQFAAACtwAAAIAAAACGAAAEAwAAArUAAAAAAAAAAAMgAAAAgAAAAIYAAAQD
+AAACtZSMC19fdmVyc2lvbl9flEsFdS4=
+</properties>
+		<properties node_id="2" format="pickle">gASVAAIAAAAAAAB9lCiMC2F1dG9fY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBBwdXJn
+ZV9hdHRyaWJ1dGVzlImMDXB1cmdlX2NsYXNzZXOUiYwTc2F2ZWRXaWRnZXRHZW9tZXRyeZRDQgHZ
+0MsAAwAAAAAAYgAAAMYAAAPpAAAC+QAAAGQAAADIAAAD5wAAAvcAAAAAAAAAAAMgAAAAZAAAAMgA
+AAPnAAAC95SMEHVwZGF0ZV9vbl9jaGFuZ2WUiIwLX192ZXJzaW9uX1+USwKMEGNvbnRleHRfc2V0
+dGluZ3OUXZSMFW9yYW5nZXdpZGdldC5zZXR0aW5nc5SMB0NvbnRleHSUk5QpgZR9lCiMBnZhbHVl
+c5R9lCiMCmNvbmRpdGlvbnOUXZQoKIwEUmF0ZZRLAUsDXZR0lCiMDXRyaXBfZGlzdGFuY2WUSwJL
+Bl2UKEc/uZmZmZmZmkdARAAAAAAAAGV0lCiMC2ZhcmVfYW1vdW50lEsCSwZdlChHQAgAAAAAAABH
+QGLAAAAAAABldJRlaAhLAnWMCmF0dHJpYnV0ZXOUfZQojA9wYXNzZW5nZXJfY291bnSUSwJoF0sC
+aBRLAYwHUGF5bWVudJRLAWgaSwKMCnRpcF9hbW91bnSUSwKMC0FpcnBvcnRfZmVllEsCdYwFbWV0
+YXOUfZR1YmF1Lg==
+</properties>
+		<properties node_id="3" format="pickle">gASV+wEAAAAAAAB9lCiMC2F1dG9fY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBNzYXZl
+ZFdpZGdldEdlb21ldHJ5lENCAdnQywADAAAAAAAbAAAAlAAAA6IAAALHAAAAHQAAAJYAAAOgAAAC
+xQAAAAAAAAAAAyAAAAAdAAAAlgAAA6AAAALFlIwLX192ZXJzaW9uX1+USwGMEGNvbnRleHRfc2V0
+dGluZ3OUXZSMFW9yYW5nZXdpZGdldC5zZXR0aW5nc5SMB0NvbnRleHSUk5QpgZR9lCiMBnZhbHVl
+c5R9lCiMDGFnZ3JlZ2F0aW9uc5R9lCiMD3Bhc3Nlbmdlcl9jb3VudJRLZoaUXZSMDXRyaXBfZGlz
+dGFuY2WUS2aGlF2UjARNZWFulGGMBFJhdGWUS2WGlF2UjAdQYXltZW50lEtlhpRdlIwLZmFyZV9h
+bW91bnSUS2aGlF2UKGgXjBJTdGFuZGFyZCBkZXZpYXRpb26UZYwKdGlwX2Ftb3VudJRLZoaUXZSM
+C0FpcnBvcnRfZmVllEtmhpRdlHVK/P///4aUjAhnYl9hdHRyc5RdlGgYS2WGlGFK/f///4aUaAVL
+AXWMCmF0dHJpYnV0ZXOUfZQoaBFLAmgUSwJoGEsBaBtLAWgeSwJoIksCaCVLAnWMBW1ldGFzlH2U
+dWJhdS4=
+</properties>
+		<properties node_id="4" format="literal">{   '__version__': 1,
+    'auto_commit': True,
+    'controlAreaVisible': True,
+    'rows_per_page': 1000,
+    'savedWidgetGeometry': b'\x01\xd9\xd0\xcb\x00\x03\x00\x00\x00\x00\x00\x84\x00\x00\x00\x93\x00\x00\x04o\x00\x00\x02:\x00\x00\x00\x86\x00\x00\x00\x95'
+                           b'\x00\x00\x04m\x00\x00\x028\x00\x00\x00\x00\x00\x00\x00\x00\x03 \x00\x00\x00\x86\x00\x00\x00\x95\x00\x00\x04m\x00\x00\x028',
+    'select_rows': True,
+    'stored_selection': None,
+    'stored_sort': None}</properties>
+		<properties node_id="5" format="pickle">gASV3wEAAAAAAAB9lCiMDGFnZ3JlZ2F0aW9uc5RdlCiMBUNvdW50lIwETWVhbpRljAthdXRvX2Nv
+bW1pdJSIjBJjb250cm9sQXJlYVZpc2libGWUiIwTc2F2ZWRXaWRnZXRHZW9tZXRyeZRDQgHZ0MsA
+AwAAAAAADgAAAIQAAARdAAAC8wAAABAAAACGAAAEWwAAAvEAAAAAAAAAAAMgAAAAEAAAAIYAAARb
+AAAC8ZSMC19fdmVyc2lvbl9flEsBjBBjb250ZXh0X3NldHRpbmdzlF2UjBVvcmFuZ2V3aWRnZXQu
+c2V0dGluZ3OUjAdDb250ZXh0lJOUKYGUfZQojAZ2YWx1ZXOUfZQojAtjb2xfZmVhdHVyZZSMB1Bh
+eW1lbnSUS2WGlIwLcm93X2ZlYXR1cmWUjARSYXRllEtlhpSMCXNlbGVjdGlvbpQpSv7///+GlIwL
+dmFsX2ZlYXR1cmWUjAp0aXBfYW1vdW50lEtmhpRoCUsBdYwKYXR0cmlidXRlc5R9lCiMD3Bhc3Nl
+bmdlcl9jb3VudJRLAowNdHJpcF9kaXN0YW5jZZRLAmgXSwFoFEsBjAtmYXJlX2Ftb3VudJRLAmgc
+SwKMC0FpcnBvcnRfZmVllEsCdYwFbWV0YXOUfZR1YmF1Lg==
+</properties>
+		<properties node_id="6" format="literal">{   '__version__': 1,
+    'controlAreaVisible': True,
+    'number_of_folds': 10,
+    'replacement': False,
+    'sampleSizeNumber': 100000,
+    'sampleSizePercentage': 70,
+    'sampling_type': 1,
+    'savedWidgetGeometry': None,
+    'seed': None,
+    'selectedFold': 1,
+    'stratify': False,
+    'use_seed': True}</properties>
+		<properties node_id="7" format="pickle">gASVCAIAAAAAAAB9lCiMC2F1dG9fY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjApyZXNv
+bHV0aW9ulEvIjBNzYXZlZFdpZGdldEdlb21ldHJ5lENCAdnQywADAAAAAAByAAAAlAAAA/kAAALH
+AAAAdAAAAJYAAAP3AAACxQAAAAAAAAAAAyAAAAB0AAAAlgAAA/cAAALFlIwJc2VsZWN0aW9ulH2U
+KIwEcm93c5RKoIYBAIwKcmVjdGFuZ2xlc5RdlChLAYwNdHJpcF9kaXN0YW5jZZRHQCAAAAAAAABH
+QEEAAAAAAACMC2ZhcmVfYW1vdW50lEdAUUAAAAAAAEdAUcAAAAAAAHSUYXWMC19fdmVyc2lvbl9f
+lEsBjBBjb250ZXh0X3NldHRpbmdzlF2UjBVvcmFuZ2V3aWRnZXQuc2V0dGluZ3OUjAdDb250ZXh0
+lJOUKYGUfZQojAZ2YWx1ZXOUfZQojAphdHRyX2NvbG9ylE5K/v///4aUjAZhdHRyX3iUaAtLZoaU
+jAZhdHRyX3mUaAxLZoaUaA5LAXWMCmF0dHJpYnV0ZXOUfZQojA9wYXNzZW5nZXJfY291bnSUSwJo
+C0sCjARSYXRllEsBjAdQYXltZW50lEsBaAxLAowKdGlwX2Ftb3VudJRLAowLQWlycG9ydF9mZWWU
+SwJ1jAVtZXRhc5R9lHViYXUu
+</properties>
+		<properties node_id="8" format="pickle">gASVQAIAAAAAAAB9lCiMC2F1dG9fY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBNpZ25v
+cmVfbmV3X2ZlYXR1cmVzlImME3NhdmVkV2lkZ2V0R2VvbWV0cnmUQ0IB2dDLAAMAAAAAAGIAAABi
+AAAD6QAAApUAAABkAAAAZAAAA+cAAAKTAAAAAAAAAAADIAAAAGQAAABkAAAD5wAAApOUjBJ1c2Vf
+aW5wdXRfZmVhdHVyZXOUiYwLX192ZXJzaW9uX1+USwGMEGNvbnRleHRfc2V0dGluZ3OUXZSMFW9y
+YW5nZXdpZGdldC5zZXR0aW5nc5SMB0NvbnRleHSUk5QpgZR9lCiMBnZhbHVlc5R9lCiMEWRvbWFp
+bl9yb2xlX2hpbnRzlH2UKIwNdHJpcF9kaXN0YW5jZZRLAoaUjAlhdmFpbGFibGWUSwCGlIwLZmFy
+ZV9hbW91bnSUSwKGlGgVSwGGlIwPcGFzc2VuZ2VyX2NvdW50lEsChpSMCWF0dHJpYnV0ZZRLAIaU
+jARSYXRllEsBhpRoHEsBhpSMB1BheW1lbnSUSwGGlGgcSwKGlIwKdGlwX2Ftb3VudJRLAoaUaBxL
+A4aUjAtBaXJwb3J0X2ZlZZRLAoaUaBxLBIaUjAhTZWxlY3RlZJRLAYaUjAVjbGFzc5RLAIaUdUr+
+////hpRoB0sBdYwKYXR0cmlidXRlc5R9lChoGksCaBNLAmgeSwFoIUsBaBdLAmgkSwJoJ0sCaCpL
+AXWMBW1ldGFzlH2UdWJhdS4=
+</properties>
+		<properties node_id="9" format="literal">{   '__version__': 1,
+    'auto_apply': True,
+    'binary_trees': True,
+    'controlAreaVisible': True,
+    'learner_name': '',
+    'limit_depth': True,
+    'limit_majority': False,
+    'limit_min_internal': True,
+    'limit_min_leaf': True,
+    'max_depth': 2,
+    'min_internal': 5,
+    'min_leaf': 100,
+    'savedWidgetGeometry': None,
+    'sufficient_majority': 95}</properties>
+		<properties node_id="10" format="literal">{'__version__': 1, 'auto_apply': True, 'controlAreaVisible': True, 'savedWidgetGeometry': None}</properties>
+		<properties node_id="11" format="literal">{   '__version__': 1,
+    'context_settings': [],
+    'controlAreaVisible': True,
+    'line_width_method': 2,
+    'max_node_width': 150,
+    'max_tree_depth': 0,
+    'regression_colors': 0,
+    'savedWidgetGeometry': None,
+    'show_intermediate': False,
+    'zoom': 5}</properties>
+	</node_properties>
+	<session_state>
+		<window_groups />
+	</session_state>
+</scheme>
