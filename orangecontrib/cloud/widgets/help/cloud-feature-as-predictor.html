@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Feature as Predictor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Feature as Predictor</h1>
+<p class="summary">Uses a column of a cloud table as a model, for example probabilities or scores that another program computed, as Orange's Feature as Predictor. So you can compare them with the models that you train.</p>
+<p><img src="images/cloud-feature-as-predictor.png" alt="Cloud Feature as Predictor with a column that goes through a logistic function"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table with a target, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Learner</b>: for Cloud Test &amp; Score, which fits the function in each fold</li><li><b>Model</b>: the model, for Cloud Predictions. It stays on the machine</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>Choose the column. The list has the features and meta columns that can predict the target:</p>
+<ul>
+<li>for a categorical target, categorical columns whose values are all values of the target, and, if the target has two values, numeric columns. A number is the probability of the target's second value</li>
+<li>for a numeric target, numeric columns</li>
+</ul>
+<p><b>Transform through logistic function</b> turns any numbers into probabilities, with a logistic regression of the target on the column. Probabilities are between 0 and 1. If a value in any row isn't, the function is needed, and you can't turn it off. For a numeric target, <b>Transform through linear function</b> fits a line instead. The machine fits both with all rows, and the widget shows the intercept and the coefficient.</p>
+<p>To score the column as it is, connect the model and the same data to Cloud Predictions. If the model has a function, use Cloud Test &amp; Score with the learner, which fits it without the rows that it scores.</p>
+</body>
+</html>

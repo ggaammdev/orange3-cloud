@@ -77,8 +77,13 @@ def _known(var: Any, domain: Any) -> bool:
 
 def _missing_columns(model: Any, domain: Any) -> list[str]:
     """The columns that the model was trained on and a table with ``domain`` hasn't. As in
-    Orange, all their values count as missing."""
+    Orange, all their values count as missing. The model of Feature as Predictor needs only its
+    own column."""
+    from Orange.modelling.column import ColumnModel
+
     trained_on = getattr(model, "original_domain", model.domain)
+    if isinstance(model, ColumnModel):
+        trained_on = model.domain
     return [var.name for var in trained_on.attributes if not _known(var, domain)]
 
 
@@ -102,11 +107,27 @@ class _Blocks:
         for start in self.starts:
             yield self.data[start : start + self.step].transform(self.classless)
 
-    def any_value_for(self, model: Any) -> bool:
-        """Whether any row has a value in a column that the model was trained on."""
-        from Orange.statistics.util import all_nan
+    def row_with_values(self, model: Any) -> Any:
+        """The first row with values that the model predicts from, as a table, if there is one."""
+        for block in self:
+            if (rows := np.flatnonzero(_with_values(model, block))).size:
+                return block[rows[:1]]
+        return None
 
-        return any(not all_nan(block.transform(model.original_domain).X) for block in self)
+
+def _known_in_rows(x: Any) -> np.ndarray:
+    """Which rows of a matrix have any value: all rows of a sparse one, or of one without columns
+    (then the model's are in the metas)."""
+    if isinstance(x, np.ndarray) and x.shape[1]:
+        return ~np.isnan(x).all(axis=1)
+    return np.ones(x.shape[0], dtype=bool)
+
+
+def _with_values(model: Any, block: Any) -> np.ndarray:
+    """Which rows have any value in the columns that the model was trained on, and in those that
+    it predicts from."""
+    trained_on = block.transform(model.original_domain)
+    return _known_in_rows(trained_on.X) & _known_in_rows(trained_on.transform(model.domain).X)
 
 
 def _model_output(pred: _Prediction, block: Any) -> tuple[np.ndarray, np.ndarray | None]:
@@ -121,17 +142,18 @@ def _model_output(pred: _Prediction, block: Any) -> tuple[np.ndarray, np.ndarray
 def _predict_block(
     pred: _Prediction, block: Any, blocks: _Blocks
 ) -> tuple[np.ndarray, np.ndarray | None]:
-    """The predictions for some of the rows. A model refuses a table without any value in the
-    columns that it was trained on, so that must be so for all rows, not only for these."""
-    from Orange.data.table import DomainTransformationError
-
+    """The predictions for some of the rows. Models refuse a table without any value in their
+    columns, but other rows may have some: then one of these is predicted too."""
     try:
         values, probs = _model_output(pred, block)
-    except DomainTransformationError:
-        if not blocks.any_value_for(pred.model):
+    except Exception:
+        if _with_values(pred.model, block).any():
+            raise
+        row = blocks.row_with_values(pred.model)
+        if row is None:
             raise ValueError(NO_VALUES) from None
-        in_model_domain = block.transform(pred.model.original_domain).transform(pred.model.domain)
-        values, probs = _model_output(pred, in_model_domain)
+        values, probs = _model_output(pred, type(block).concatenate([block, row]))
+        values, probs = values[:-1], None if probs is None else probs[:-1]
     if values.ndim > 1 and values.shape[1] > 1:
         raise ValueError(MULTIPLE_TARGETS)
     return values.reshape(-1), probs

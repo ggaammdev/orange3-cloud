@@ -2,6 +2,7 @@
 they go on by themselves when the same machine is back."""
 
 from conftest import SPEC
+from Orange.base import Learner
 from Orange.classification import MajorityLearner
 from Orange.data import Domain
 from Orange.data.filter import FilterContinuous, Values
@@ -9,6 +10,7 @@ from Orange.projection import Projector
 from Orange.widgets.data.owdiscretize import DefaultKey, Methods
 from step_widgets import StepWidgetTest, small_table
 
+from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.remote_table import is_cloud_table
 from orangecontrib.cloud.protocol.pickles import digest
 from orangecontrib.cloud.protocol.recipes.categories import Merge
@@ -24,6 +26,7 @@ from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
 from orangecontrib.cloud.widgets.owclouddbscan import OWCloudDBSCAN
 from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
+from orangecontrib.cloud.widgets.owcloudfeatureaspredictor import OWCloudFeatureAsPredictor
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 from orangecontrib.cloud.widgets.owcloudlouvainclustering import OWCloudLouvainClustering
@@ -110,6 +113,12 @@ def other_resolution(w):
     w.commit.now()
 
 
+def other_column(w):
+    index = 1 - w.column_combo.currentIndex()
+    w.column_combo.setCurrentIndex(index)
+    w.column_combo.activated.emit(index)
+
+
 #: Widgets, and a change of their settings for which the machine has to compute.
 CHANGES = {
     OWCloudCategories: merge,
@@ -118,6 +127,7 @@ CHANGES = {
     OWCloudCreateClass: rename_class,
     OWCloudDBSCAN: lambda w: w.controls.normalize.click(),
     OWCloudDiscretize: discretize,
+    OWCloudFeatureAsPredictor: other_column,
     OWCloudLouvainClustering: other_resolution,
     OWCloudManifoldLearning: other_embedding,
     OWCloudNeighbors: other_metric,
@@ -139,6 +149,8 @@ def content(table):
     projector has only the settings, and needs no machine."""
     if table is None or isinstance(table, Projector):
         return None
+    if isinstance(table, (CloudModel, Learner)):
+        return table.name
     if not is_cloud_table(table):
         return str(list(table))
     recipe = table.ref.steps[-1][1] if table.ref.steps else None

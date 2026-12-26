@@ -21,7 +21,8 @@ from conftest import SPEC, https_server
 from Orange.base import Model
 from Orange.classification import LogisticRegressionLearner, TreeLearner
 from Orange.classification.rules import CN2Learner
-from Orange.data import Domain, Table
+from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
+from Orange.modelling.column import ColumnLearner
 from Orange.regression import LinearRegressionLearner
 from Orange.widgets.evaluate.owpredictions import OWPredictions
 from Orange.widgets.evaluate.utils import SelectableColumnsHeader
@@ -101,6 +102,36 @@ def test_missing_columns_and_values(monkeypatch):
     model = LinearRegressionLearner()(data[:, ["CRIM", "ZN", "MEDV"]])
     found, table = predicted_by(model, others)
     assert predict.NO_VALUES in found["failed"] and table is None
+
+
+def test_model_without_values_in_a_block(monkeypatch):
+    """Orange's models refuse rows that have values, but none in the model's columns: one with a
+    column of the data as probabilities too, also if the data has only this column."""
+    monkeypatch.setattr(predict, "BLOCK_BYTES", 1)  # blocks of 1000 rows
+    p = np.random.default_rng(0).random(1500)
+    y = (p > 0.4).astype(float)
+    p[:1000] = np.nan
+    target, column = DiscreteVariable("y", values=("no", "yes")), ContinuousVariable("p")
+    data = Table.from_numpy(
+        Domain([ContinuousVariable("x"), column], target), np.column_stack([y, p]), y
+    )
+    alone = data.transform(Domain([], target, [column]))
+    trained = LogisticRegressionLearner()(data[1000:, ["p", "y"]])
+    for model, table in (
+        (trained, data),
+        (ColumnLearner(target, column)(data), data),
+        (ColumnLearner(target, column)(alone), alone),
+    ):
+        found, predicted = predicted_by(model, table)
+        assert found["failed"] is None, found
+        probabilities = predicted.get_column(f"{model.name} (yes)").astype(float)
+        assert len(probabilities) == 1500
+        np.testing.assert_allclose(probabilities[1000:], model(table[1000:], Model.Probs)[:, 1])
+        assert len(np.unique(probabilities[:1000])) == 1  # all missing, or the model's average
+    # Such a model needs no other column of the data that it comes from.
+    model = ColumnLearner(target, column)(data)
+    assert predicted_by(model, alone)[0]["missing_columns"] == []
+    assert predicted_by(model, data[:, ["x", "y"]])[0]["missing_columns"] == ["p"]
 
 
 def test_local_model_goes_without_training_data():

@@ -473,6 +473,7 @@ CHECKS: dict[str, Check] = {
     "ROC Analysis": Check("evaluate.owrocanalysis.OWROCAnalysis", extra=_results),
     "Performance Curve": Check("evaluate.owliftcurve.OWLiftCurve", extra=_results),
     "Calibration Plot": Check("evaluate.owcalibrationplot.OWCalibrationPlot", extra=_results),
+    # Cloud Feature as Predictor: test_cloud_feature_as_predictor.py
     "Feature as Predictor": Check(
         "evaluate.owfeatureaspredictor.OWFeatureAsPredictor", table=_numeric_target
     ),

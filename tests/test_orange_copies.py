@@ -36,6 +36,7 @@ _GROUP_BY = "Orange.widgets.data.owgroupby"
 _PIVOT = "Orange.widgets.data.owpivot"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
+_COLUMN_PREDICTOR = "Orange.widgets.evaluate.owfeatureaspredictor:OWFeatureAsPredictor"
 _IMPUTE = "Orange.widgets.data.owimpute"
 _IMPUTERS = "Orange.preprocess.impute"
 _MELT = "Orange.widgets.data.owmelt"
@@ -226,6 +227,10 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "widgets/owcloudrandomize.py: OWCloudRandomize": {
         _RANDOMIZE: "c60828047c4b848f",
+    },
+    "widgets/owcloudfeatureaspredictor.py: OWCloudFeatureAsPredictor": {
+        _COLUMN_PREDICTOR: "338dd1a260e0ce88",
+        "Orange.modelling.column:valid_prob_range": "84cfe092748ccb47",
     },
     "widgets/owcloudunique.py: OWCloudUnique": {
         _UNIQUE: "b7c406c1d575f36d",

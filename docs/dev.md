@@ -916,7 +916,7 @@ The output, Predictions, is a new cloud table that stays on the machine: the dat
 
 When the data has the target the models predict, the scores table shows their scores on all rows with a known target, computed on the machine with `Orange.evaluation.scoring` as Orange's Predictions computes them (for a target class, the scorers' target, not one against the rest as in Test & Score). Models that predict another target get no scores and a warning; a model that fails is marked "(error)" and left out of the output.
 
-A column that a model was trained on and the data hasn't counts as missing values, which the model fills in as it learned to. Orange does the same without a message; the widget names the columns in a warning. Without any value in the model's columns, Orange refuses to predict, and so does the machine. It decides that from all rows: a block of rows without values, in a table that has some elsewhere, is predicted.
+A column that a model was trained on and the data hasn't counts as missing values, which the model fills in as it learned to. Orange does the same without a message; the widget names the columns in a warning. The model of Feature as Predictor needs only its own column, so only that one can be missing. Without any value in the model's columns, Orange refuses to predict, and so does the machine. It decides that from all rows: a block of rows without values, in a table that has some elsewhere, is predicted.
 
 **Models on this computer** go to the machine first (`widgets/local_models.py`, `data/local_model.py`), and are then an object like a model that was trained there:
 
@@ -927,6 +927,15 @@ A column that a model was trained on and the data hasn't counts as missing value
 - **When it doesn't work.** A model that can't be pickled, or that needs a package or class that the machine hasn't (an add-on installed after the machine started), gives an error that says so. A model saved by another version of Orange or scikit-learn can often be opened, but fails when it predicts, and the version isn't in it any more once Orange has opened it. So if a model from this computer fails with an error typical of that (`AttributeError`, `TypeError` or `ImportError`), the widget adds that this may be the reason.
 
 On the local machine (8 CPUs), predicting 1M rows with logistic regression and a random forest of 10 trees took 19 s (the forest 12 s); the output table was about 420 MB, mostly the meta columns, which Orange keeps as Python objects when the data has a text column.
+
+### Cloud Feature as Predictor
+
+**Cloud Feature as Predictor** (`widgets/owcloudfeatureaspredictor.py`) has the options of Orange's Feature as Predictor and makes the same learner, Orange's `ColumnLearner`. Its model comes from a `fit` job, as Cloud Learner's, and stays on the machine as a `CloudModel`. Two things depend on the rows, so the machine finds them:
+
+- **Whether the function is needed.** A numeric column predicts a categorical target as the probability of its second value, which only works with numbers from 0 to 1. For others, the column has to go through a logistic function, and the option is on and can't be changed, as in Orange. The machine's `basic` statistics give the smallest and the largest of all values. The widget asks for them when it makes the model, or, without "Apply Automatically", when the user chooses a column, so that the option is right before Apply. They are kept for the columns of this data.
+- **The function's coefficients.** The job's values have them, and the widget shows them, which Orange's only puts in the report.
+
+A numeric column without any value gives an error message. With such a column, Orange's widget stops with an error of scikit-learn's for a categorical target, and gives a model without predictions for a numeric one.
 
 ### Cloud PCA
 

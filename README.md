@@ -131,6 +131,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Learner | Trains a model. The model stays on the machine and can be downloaded. |
 | Cloud Test & Score | Cross-validates learners in parallel, with scores on all rows. |
 | Cloud Predictions | Predicts all rows with the models from Cloud Learner, or with models on your computer, such as one from Load Model. |
+| Cloud Feature as Predictor | Uses a column of probabilities, scores or predictions as a model, as Orange's Feature as Predictor, to compare it with other models. |
 | Cloud k-Means, Cloud t-SNE, Cloud MDS | Clustering and embeddings of all rows. |
 | Cloud PCA | Principal components of all rows, as Orange's PCA, with a scree diagram. Unlike Orange's, they are exact for any number of columns. |
 | Cloud Correlations | Pearson or Spearman correlations between all pairs of numeric columns, or one column and the others, the strongest first, with p-values. Select a pair to see it in Cloud Scatter Plot. |

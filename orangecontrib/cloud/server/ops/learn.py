@@ -100,10 +100,13 @@ def fit_operation(ctx: JobContext) -> dict[str, Any]:
     """Train ``parts["learner"]`` on ``inputs["data"]``.
 
     Result: object ``model`` and values ``rows``, ``learner`` (its name),
-    ``model_type`` and ``training_seconds``. If it would take longer than the param
-    ``most_seconds``, no object, and only ``rows``, ``learner`` and ``expected_seconds``.
+    ``model_type`` and ``training_seconds``, and for the learner of Feature as Predictor the
+    ``intercept`` and ``coefficient`` of its function (``None`` without one). If it would take
+    longer than the param ``most_seconds``, no object, and only ``rows``, ``learner`` and
+    ``expected_seconds``.
     """
     from Orange.base import Learner
+    from Orange.modelling.column import ColumnModel
 
     data = ctx.table("data")
     learner = ctx.parts.get("learner")
@@ -129,9 +132,14 @@ def fit_operation(ctx: JobContext) -> dict[str, Any]:
         "model", model, ObjectKind.MODEL, description=f"{name} trained on {rows:,} rows"
     )
     ctx.progress(1.0, "Trained")
-    return {
+    values = {
         "rows": rows,
         "learner": name,
         "model_type": info.type,
         "training_seconds": seconds,
     }
+    if isinstance(model, ColumnModel):
+        for name in ("intercept", "coefficient"):
+            number = getattr(model, name)
+            values[name] = None if number is None else float(number)
+    return values
