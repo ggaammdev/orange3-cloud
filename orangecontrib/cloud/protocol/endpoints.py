@@ -14,7 +14,14 @@ from orangecontrib.cloud.protocol.distance_files import (
 )
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixInfo
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, ObjectInfo
+from orangecontrib.cloud.protocol.jobs import (
+    JobInfo,
+    JobRequest,
+    JobResult,
+    LoadModelRequest,
+    ObjectInfo,
+    ObjectList,
+)
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.tables import (
     DeriveRequest,
@@ -196,6 +203,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         response_model=JobResult,
     ),
     Endpoint("DELETE", f"{_P}/jobs/{{id}}", "Cancel a job", response_model=JobInfo),
+    Endpoint("GET", f"{_P}/objects", "List stored objects", response_model=ObjectList),
     Endpoint(
         "GET",
         f"{_P}/objects/{{id}}",
@@ -213,6 +221,15 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         f"{_P}/objects/{{id}}",
         "Delete a stored object",
         response_model=DeleteResponse,
+    ),
+    Endpoint(
+        "POST",
+        f"{_P}/models",
+        "Load a model from the add-on's computer",
+        request_body="json",
+        request_model=LoadModelRequest,
+        response_model=JobInfo,
+        job=True,
     ),
     Endpoint(
         "POST",

@@ -19,6 +19,7 @@ computes them.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -37,6 +38,7 @@ __all__ = ["BLOCK_BYTES", "predict_operation"]
 BLOCK_BYTES = 256 * 1024**2
 
 MULTIPLE_TARGETS = "Multiple targets are not supported."
+NO_VALUES = "the data has no values in the columns that the model was trained on."
 
 
 def _block_rows(data: Any) -> int:
@@ -54,11 +56,60 @@ class _Prediction:
         self.values: np.ndarray | None = None  # in the model's class values
         self.probabilities: np.ndarray | None = None
         self.seconds = 0.0
+        self.missing_columns: list[str] = []
         target = model.domain.class_var
         self.discrete = target is not None and target.is_discrete
 
 
-def _predict_block(pred: _Prediction, block: Any) -> tuple[np.ndarray, np.ndarray | None]:
+def _known(var: Any, domain: Any) -> bool:
+    """Whether a table with ``domain`` has the column, or one that it is computed from."""
+    from Orange.data import Variable
+
+    while var not in domain:
+        if var.compute_value is None:
+            return False
+        source = getattr(var.compute_value, "variable", None)
+        if not isinstance(source, Variable):
+            return True  # computed from several columns, or in a way of its own
+        var = source
+    return True
+
+
+def _missing_columns(model: Any, domain: Any) -> list[str]:
+    """The columns that the model was trained on and a table with ``domain`` hasn't. As in
+    Orange, all their values count as missing."""
+    trained_on = getattr(model, "original_domain", model.domain)
+    return [var.name for var in trained_on.attributes if not _known(var, domain)]
+
+
+class _Blocks:
+    """The data without its target, some rows at a time."""
+
+    def __init__(self, data: Any):
+        from Orange.data import Domain
+
+        self.data = data
+        self.step = _block_rows(data)
+        self.starts = list(range(0, len(data), self.step)) or [0]
+        self.classless = Domain(data.domain.attributes, None, data.domain.metas)
+
+    def __len__(self) -> int:
+        return len(self.starts)
+
+    def __iter__(self) -> Iterator[Any]:
+        # A slice of a table shares its arrays; transform() copies only the
+        # block's class-less view.
+        for start in self.starts:
+            yield self.data[start : start + self.step].transform(self.classless)
+
+    def any_value_for(self, model: Any) -> bool:
+        """Whether any row has a value in a column that the model was trained on."""
+        from Orange.statistics.util import all_nan
+
+        return any(not all_nan(block.transform(model.original_domain).X) for block in self)
+
+
+def _model_output(pred: _Prediction, block: Any) -> tuple[np.ndarray, np.ndarray | None]:
     from Orange.base import Model
 
     if pred.discrete:
@@ -67,46 +118,53 @@ def _predict_block(pred: _Prediction, block: Any) -> tuple[np.ndarray, np.ndarra
     return np.asarray(pred.model(block, Model.Value), dtype=float), None
 
 
+def _predict_block(
+    pred: _Prediction, block: Any, blocks: _Blocks
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """The predictions for some of the rows. A model refuses a table without any value in the
+    columns that it was trained on, so that must be so for all rows, not only for these."""
+    from Orange.data.table import DomainTransformationError
+
+    try:
+        values, probs = _model_output(pred, block)
+    except DomainTransformationError:
+        if not blocks.any_value_for(pred.model):
+            raise ValueError(NO_VALUES) from None
+        in_model_domain = block.transform(pred.model.original_domain).transform(pred.model.domain)
+        values, probs = _model_output(pred, in_model_domain)
+    if values.ndim > 1 and values.shape[1] > 1:
+        raise ValueError(MULTIPLE_TARGETS)
+    return values.reshape(-1), probs
+
+
 def _predict(ctx: JobContext, data: Any, preds: list[_Prediction]) -> None:
     """Fill in each model's predictions, block by block of rows."""
-    from Orange.data import Domain
-
-    n = len(data)
-    step = _block_rows(data)
-    starts = list(range(0, n, step)) or [0]
-    domain = data.domain
-    classless = Domain(domain.attributes, None, domain.metas)
-    total = len(preds) * len(starts)
-    done = 0
-    for pred in preds:
+    blocks = _Blocks(data)
+    total = len(preds) * len(blocks)
+    for i, pred in enumerate(preds):
+        pred.missing_columns = _missing_columns(pred.model, data.domain)
         values, probs = [], []
-        for start in starts:
+        for done, block in enumerate(blocks, start=i * len(blocks) + 1):
             ctx.check_cancelled()
-            if pred.failed is None:
-                # A slice of a table shares its arrays; transform() copies
-                # only the block's class-less view.
-                block = data[start : start + step].transform(classless)
-                started = time.perf_counter()
-                try:
-                    v, p = _predict_block(pred, block)
-                    if v.ndim > 1 and v.shape[1] > 1:
-                        raise ValueError(MULTIPLE_TARGETS)
-                    values.append(v.reshape(-1))
-                    if p is not None:
-                        probs.append(p)
-                except MemoryError:
-                    raise
-                except Exception as exc:  # noqa: BLE001 - job runner: reported as the model's error
-                    pred.failed = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            started = time.perf_counter()
+            try:
+                v, p = _predict_block(pred, block, blocks)
+                values.append(v)
+                if p is not None:
+                    probs.append(p)
+            except MemoryError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - job runner: reported as the model's error
+                pred.failed = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+                break
+            finally:
                 pred.seconds += time.perf_counter() - started
-            done += 1
             status = f"Predicting with {pred.name}: {done} of {total} blocks"
             ctx.progress(0.9 * done / total, status)
-        if pred.failed is None:
-            pred.values = np.concatenate(values) if values else np.empty(0)
+        else:
+            pred.values = np.concatenate(values)
             if pred.discrete:
-                width = len(pred.model.domain.class_var.values)
-                pred.probabilities = np.vstack(probs) if probs else np.empty((0, width))
+                pred.probabilities = np.vstack(probs)
 
 
 def _output_table(data: Any, preds: list[_Prediction]) -> Any:
@@ -220,7 +278,9 @@ def predict_operation(ctx: JobContext) -> dict[str, Any]:
     Params: ``names`` (optional, a name per model for its columns; default
     the model's name).
     Result: table ``table`` (none if every model failed) and values
-    ``rows``, ``models`` (name, failed, target, scored, seconds per model),
+    ``rows``, ``models`` (name, failed, target, scored, seconds and
+    ``missing_columns``, those the model was trained on and the data hasn't,
+    per model),
     ``scorers``, ``scores`` (per target, rows are models, ``null`` for
     models without scores), ``scored_rows``, ``missing_targets`` and
     ``predict_seconds``.
@@ -269,6 +329,7 @@ def predict_operation(ctx: JobContext) -> dict[str, Any]:
                 ),
                 "scored": scored[i],
                 "seconds": pred.seconds,
+                "missing_columns": pred.missing_columns,
             }
             for i, pred in enumerate(preds)
         ],

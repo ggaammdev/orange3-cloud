@@ -74,7 +74,7 @@ These have no input for a cloud table, or make their own data. What they give is
 - **File, CSV File Import**: use Cloud File, which loads the file on the machine.
 - **Datasets, SQL Table, Paint Data**: connect Cloud Upload, which sends the table to the machine. From SQL Table, at most 1,000,000 rows, as in Orange: export a larger one to a file and load it with Cloud File. With a cloud table connected, Paint Data starts from the empty row.
 - **Distance File**: gives a local distance matrix, which the Cloud widgets can't take. Use Cloud Distance File, which loads the same files on the machine.
-- **Load Model**: gives a local model, for Orange's own Predictions on local data. Cloud Predictions takes only models from Cloud Learner.
+- **Load Model**: gives a local model. Cloud Predictions takes it, sends it to the machine and predicts all rows of a cloud table with it.
 
 ## Learners on large tables
 

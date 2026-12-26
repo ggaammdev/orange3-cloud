@@ -30,6 +30,7 @@ __all__ = [
     "VARIABLE_CACHES",
     "Pickler",
     "Refs",
+    "StablePickler",
     "Unavailable",
     "class_by_name",
     "digest",
@@ -396,7 +397,7 @@ def digest(obj: Any, refs: Refs | None = None) -> str:
     return hashlib.sha256(dumps(obj, refs)).hexdigest()
 
 
-class _StablePickler(Pickler):
+class StablePickler(Pickler):
     """Pickles equal objects the same, also in another run of Orange (never to
     be unpickled). A pickle notes which texts are one and the same object, and
     has the elements of a set in an order that changes with each run."""
@@ -413,7 +414,7 @@ def stable_digest(obj: Any) -> str:
     """The SHA-256 of ``obj``'s contents, the same for equal columns that were
     read in another run of Orange, unlike :func:`digest`."""
     buffer = io.BytesIO()
-    _StablePickler(buffer, protocol=PICKLE_PROTOCOL).dump(obj)
+    StablePickler(buffer, protocol=PICKLE_PROTOCOL).dump(obj)
     return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 

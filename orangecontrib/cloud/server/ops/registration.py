@@ -26,6 +26,7 @@ OPERATION_MODULES = (
     "louvain",
     "manifold",
     "mds",
+    "model_files",
     "neighbors",
     "outliers",
     "overlaps",

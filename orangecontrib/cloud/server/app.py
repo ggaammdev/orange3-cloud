@@ -612,6 +612,7 @@ def create_machine_app(config: ServerConfig) -> FastAPI:
         distance_cells,
         distance_files,
         exports,
+        model_files,
         table_files,
     )
     from orangecontrib.cloud.server.ops.stats import route as stats
@@ -623,6 +624,7 @@ def create_machine_app(config: ServerConfig) -> FastAPI:
             objects.router,
             tables.router,
             table_files.router,
+            model_files.router,
             exports.router,
             downloads.router,
             derive.router,

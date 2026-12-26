@@ -24,11 +24,13 @@ __all__ = [
     "JobResult",
     "JobState",
     "KDistancesParams",
+    "LoadModelRequest",
     "LouvainParams",
     "NeighborGraphParams",
     "NeighborsParams",
     "ObjectInfo",
     "ObjectKind",
+    "ObjectList",
     "OutliersParams",
     "OverlapsParams",
     "OverlapsResult",
@@ -97,6 +99,7 @@ class JobKind(str, Enum):
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer
+    LOAD_MODEL = "load_model"  #: a model from the add-on's computer
     WRITE_TABLE_FILE = "write_table_file"  #: a whole table, to download
     EXPORT_TABLE = "export_table"  #: a table as a file for other programs
     SEND_FILE = "send_file"  #: a file that a job wrote, to storage
@@ -126,7 +129,29 @@ class ObjectInfo(BaseModel):
     #: Array shape, for distance matrices.
     shape: list[int] | None = None
     description: str = ""
+    #: For models from the add-on's computer (``POST /v1/models``): the request's
+    #: ``content_key``.
+    content_key: str | None = None
     created_at: datetime
+
+
+class ObjectList(BaseModel):
+    """``GET /v1/objects``."""
+
+    objects: list[ObjectInfo] = Field(default_factory=list)
+
+
+class LoadModelRequest(BaseModel):
+    """``POST /v1/models``: keep an Orange model from the add-on's computer on the machine.
+    The uploaded file is its pickle, and goes when it is read."""
+
+    #: ID from ``POST /v1/uploads``.
+    upload_id: str
+    #: The model's name, for messages.
+    name: str
+    #: Names the model by its contents, so that the add-on finds it when it has the same
+    #: model again.
+    content_key: str = Field(min_length=1, max_length=128)
 
 
 class JobRequest(BaseModel):

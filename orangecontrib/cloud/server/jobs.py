@@ -395,6 +395,11 @@ class JobManager:
             raise ApiError(ErrorCode.NOT_FOUND, f"No object with ID '{object_id}'.")
         return info
 
+    def list_objects(self) -> list[ObjectInfo]:
+        """All stored objects, oldest first."""
+        with self._lock:
+            return sorted(self.objects.values(), key=lambda info: info.created_at)
+
     def delete_object(self, object_id: str) -> None:
         """Delete a stored object from the worker."""
         self.object_info(object_id)

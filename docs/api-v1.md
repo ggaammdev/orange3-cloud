@@ -139,9 +139,11 @@ Large results stay on the machine; the result only references them. Asking for t
 | `GET /v1/jobs/{id}` | | `JobInfo` | |
 | `GET /v1/jobs/{id}/result` | | `JobResult` | |
 | `DELETE /v1/jobs/{id}` | | `JobInfo` | |
+| `GET /v1/objects` | | `ObjectList` | |
 | `GET /v1/objects/{id}` | | pickle | |
 | `GET /v1/objects/{id}/info` | | `ObjectInfo` | |
 | `DELETE /v1/objects/{id}` | | `DeleteResponse` | |
+| `POST /v1/models` | `LoadModelRequest` | `JobInfo` | yes |
 | `POST /v1/distances` | `LoadDistancesRequest` | `JobInfo` | yes |
 | `GET /v1/distances/{id}` | | `MatrixInfo` | |
 | `POST /v1/distances/{id}/cells` | `CellsRequest` | pickle | |
@@ -390,7 +392,7 @@ Job kinds (`JobKind`). Inputs, options and outputs are indicative and subject to
 |---|---|---|
 | `fit` | input `data`, part `learner` (an Orange learner, with its preprocessors); param `most_seconds` (default `null`) | object `model` (kind `model`; its `size_bytes` is the download size), values `rows`, `learner` (its name), `model_type` and `training_seconds`. If the learner is that of CN2 Rule Induction, or has it inside, and takes longer than `most_seconds`: no object, and only the values `rows`, `learner` and `expected_seconds` (a rough estimate) |
 | `evaluate` | input `data` (and `test_data` with `method` `test_on_test_data`), part `learners` (a list of Orange learners); params `method` (`cross_validation`, the default, or `test_on_test_data`), `folds` (default 10), `stratified` (default true), `max_parallel` (optional: most parts at a time; default as many as the machine's threads and memory allow), `most_seconds` (default `null`; as for `fit`, and `learner` then has the names of the learners with CN2 Rule Induction). The folds are those of Orange's Test & Score (`CrossValidation(k, stratified, random_state=42)`); every learner × fold runs as its own task, in a forked process | object `results` (kind `results`: Orange's `Results` for all rows, without the learners that failed; none if all failed; its `size_bytes` is the download size), values `rows`, `method`, `folds`, `learners` (`name`, `failed` (error text or `null`), `train_time`, `test_time` per learner), `scorers` (`id`, `name`, `long_name`, Orange's scorers for the target), `scores` (per target: `""` is the average over classes, then each class value one against the rest; rows are learners, columns scorers, `null` where a score can't be computed), `warnings`, `parallel` (most parts run at a time), `threads_per_part`, `part_memory_bytes` (memory counted per part, per learner), `processes` (per learner: its parts ran in forked processes) and `parts_run_again` (parts stopped for memory and run again) |
-| `predict` | inputs `data` and `models` (a list of model object IDs, e.g. from `fit`); params `names` (optional: a column name per model; default the model's name). Every model predicts every row, on the data without its target, as in Orange's Predictions | table `table` (none if every model failed): the data plus, as meta attributes, a prediction column per model and, for a categorical target, a probability column per class value ("name (value)"). Values `rows`, `models` (`name`, `failed` (error text or `null`), `target` (the model's target), `scored`, `seconds` per model), `scorers`, `scores` (as for `evaluate`, but a target class is the scorers' target, as in Orange's Predictions, not one against the rest; `null` rows for models without scores; empty without a target), `scored_rows` (rows with a known target), `missing_targets` and `predict_seconds`. A deleted model gives `not_found` |
+| `predict` | inputs `data` and `models` (a list of model object IDs, e.g. from `fit`); params `names` (optional: a column name per model; default the model's name). Every model predicts every row, on the data without its target, as in Orange's Predictions | table `table` (none if every model failed): the data plus, as meta attributes, a prediction column per model and, for a categorical target, a probability column per class value ("name (value)"). Values `rows`, `models` (`name`, `failed` (error text or `null`), `target` (the model's target), `scored`, `seconds` and `missing_columns` (the columns that the model was trained on and the data hasn't; they count as missing values) per model), `scorers`, `scores` (as for `evaluate`, but a target class is the scorers' target, as in Orange's Predictions, not one against the rest; `null` rows for models without scores; empty without a target), `scored_rows` (rows with a known target), `missing_targets` and `predict_seconds`. A deleted model gives `not_found` |
 | `kmeans` | input `data`; params `ks` (a list of numbers of clusters, each at least 2), `init` (`k-means++`, the default, or `random`), `n_init` (default 10), `max_iter` (default 300), `normalize` (default true), `silhouette_rows` (default 100000). Clusters as Orange's k-Means widget does (its preprocessing and seed) | for each k that didn't fail, table `k<k>` (e.g. `k3`): the data plus meta columns "Cluster" and "Silhouette" (scaled `arctan(s) / pi + 0.5` as in Orange; named "Simplified silhouette" above `silhouette_rows`); object `outputs` (kind `other`: `{k: {"domain": the table's domain, "centroids": the centroids table}}`). Values `rows`, `silhouette` (`exact`: scikit-learn's `silhouette_samples`, up to `silhouette_rows` rows; `simplified`: centroid-based, above), `silhouette_rows`, `normalized`, `clusterings` (`k`, `score` (mean silhouette), `failed` (error text or `null`), `iterations`, `seconds` per k), `fit_seconds` and `silhouette_seconds` |
 | `tsne` | input `data`; params `perplexity` (1 to 500, default 30), `multiscale` (default false: "Preserve global structure"), `exaggeration` (1 to 4, default 1), `initialization` (`pca`, the default, or `spectral`), `metric` (`l2`, the default, `l1` or `cosine`), `normalize` (default true), `pca` (default true) and `pca_components` (2 to 50, default 20, at most the number of columns). Embeds as Orange's t-SNE widget does, with `Orange.projection.TSNE` and its seed, using all the worker's threads | table `table`: the data plus meta columns "t-SNE-x" and "t-SNE-y". Values `rows`, `n_jobs` (threads), `iterations` (750), `kl_divergence` and `seconds` (`prepare`, `affinities`, `optimize`). Fails with `bad_request` and Orange's message for fewer than 2 rows or columns, or constant data |
 | `distances` | input `data`; params `metric` (`euclidean`, the default, `manhattan`, `cosine`, `mahalanobis`, `hamming`, `pearson`, `pearson_absolute`, `spearman`, `spearman_absolute` or `jaccard`: `Orange.distance`'s metrics), `normalize` (default false; Euclidean and Manhattan only) and `axis` (`rows`, the default, or `columns`). Checks and fixes the data as Orange's Distances widget does (categorical columns ignored where the metric can't use them, missing values imputed), without its limit of 20,000 rows. First compares the memory it needs (`distances_memory_bytes`: n × n × 8 bytes times the metric's working matrices, from 1.2 for Manhattan to 5.1 for Spearman, plus 4 copies of the data) with what the worker may still use, and fails with `payload_too_large` (413) if it doesn't fit | object `distances` (kind `distances`: Orange's `DistMatrix` as the widget outputs it, `shape` [n, n]). Values `items`, `axis`, `metric` (Orange's name, e.g. "Euclidean (normalized)"), `warnings` (the widget's, e.g. "Missing values were imputed"), `labels` (the column names, between columns; else `null`), `memory_needed_bytes`, `memory_budget_bytes` and `seconds`. Fails with `bad_request` and Orange's message where the widget refuses the data (e.g. "No binary features") |
@@ -433,7 +435,11 @@ Cancels a queued or running job. Returns its `JobInfo`, already in state `cancel
 
 ### Objects
 
-Objects are results kept on the machine: models, distance matrices, evaluation results and other Python objects. They are listed in job results as `ObjectInfo`: `id`, `kind` (`model`, `distances`, `results`, `table`, `stats`, `other`), `type` (the qualified class name), `size_bytes` (size of the pickle, so the add-on can warn before large downloads), `shape` (for distance matrices), `description`, `created_at`.
+Objects are results kept on the machine: models, distance matrices, evaluation results and other Python objects. They are listed in job results as `ObjectInfo`: `id`, `kind` (`model`, `distances`, `results`, `table`, `stats`, `other`), `type` (the qualified class name), `size_bytes` (size of the pickle, so the add-on can warn before large downloads), `shape` (for distance matrices), `description`, `content_key` (for models from `POST /v1/models`, else `null`), `created_at`.
+
+#### `GET /v1/objects`
+
+All objects on the machine, oldest first, as `ObjectList`. The add-on looks for a model's `content_key` in it before it sends the model.
 
 #### `GET /v1/objects/{id}`
 
@@ -448,6 +454,14 @@ What the object is, as `ObjectInfo`. `not_found` if the machine doesn't have it 
 #### `DELETE /v1/objects/{id}`
 
 Frees the object. Returns `DeleteResponse`.
+
+#### `POST /v1/models`
+
+Keeps an Orange model from the user's computer on the machine, for Cloud Predictions. Runs as a job of kind `load_model`.
+
+- Body: `LoadModelRequest`: `upload_id` (from `POST /v1/uploads`; the file is the model's pickle, made with `dumps`), `name` (for messages) and `content_key` (names the model by its contents).
+- The job gives the object `model` with the `content_key`, for `predict` like the models of `fit`, and deletes the uploaded file, also when it fails. Values: `model_type`.
+- `bad_request` if the file isn't an Orange model, or needs a package or a class that the machine hasn't: the message names it. `payload_too_large` if the machine hasn't the memory.
 
 ### Distances
 

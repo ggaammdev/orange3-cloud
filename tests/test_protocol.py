@@ -51,12 +51,14 @@ from orangecontrib.cloud.protocol.jobs import (
     JobResult,
     JobState,
     KDistancesParams,
+    LoadModelRequest,
     LouvainParams,
     ManifoldParams,
     NeighborGraphParams,
     NeighborsParams,
     ObjectInfo,
     ObjectKind,
+    ObjectList,
     OutliersParams,
     OverlapsParams,
     OverlapsResult,
@@ -218,6 +220,8 @@ EXAMPLES: list[BaseModel] = [
         kind=StatsKind.SHARED_VALUES, columns=[0], other_table="t-2", other_columns=[1, 2]
     ),
     OBJECT,
+    ObjectList(objects=[OBJECT]),
+    LoadModelRequest(upload_id="u-1", name="tree", content_key="0123abcd"),
     MatrixInfo(
         n_items=150,
         axis="rows",

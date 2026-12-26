@@ -493,8 +493,10 @@ class JobContext:
         obj: Any,
         kind: ObjectKind = ObjectKind.OTHER,
         description: str = "",
+        size_bytes: int | None = None,
     ) -> ObjectInfo:
-        """Store a Python object (model, distances, ...) as output ``name``."""
+        """Store a Python object (model, distances, ...) as output ``name``.
+        ``size_bytes``: the size of its pickle, if it is known."""
         shape = getattr(obj, "shape", None)
         if not (isinstance(shape, tuple) and all(isinstance(s, int) for s in shape)):
             shape = None
@@ -502,7 +504,7 @@ class JobContext:
             id=new_id("o"),
             kind=kind,
             type=qualified_class_name(obj),
-            size_bytes=pickled_size(obj),
+            size_bytes=pickled_size(obj) if size_bytes is None else size_bytes,
             shape=list(shape) if shape is not None else None,
             description=description,
             created_at=utc_now(),

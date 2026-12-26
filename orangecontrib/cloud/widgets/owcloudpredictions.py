@@ -1,7 +1,9 @@
-"""Cloud Predictions: predict a cloud table with cloud models, on the machine.
+"""Cloud Predictions: predict a cloud table with models, on the machine.
 
-The table's ID and the models' IDs (from Cloud Learner) go to the machine as
-a ``predict`` job (``server/ops/predict.py``). The predictions stay there as
+The models are cloud models, for example from Cloud Learner, or Orange's own models on
+this computer, for example from Load Model, which go to the machine first
+(:mod:`~orangecontrib.cloud.widgets.local_models`). The table's ID and the models' IDs go to
+the machine as a ``predict`` job (``server/ops/predict.py``). The predictions stay there as
 a new cloud table, the data plus a prediction column and, for a categorical
 target, probability columns per model, like the output of Orange's
 Predictions widget; it goes out as a ``RemoteTable`` (view it with Cloud
@@ -12,12 +14,15 @@ table shows their scores on all rows, computed on the machine.
 from __future__ import annotations
 
 import contextlib
+import weakref
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QBrush, QStandardItem
 from AnyQt.QtWidgets import QLabel
+from Orange.base import Model
 from Orange.data import Table
 from Orange.evaluation.scoring import Score
 from Orange.widgets import gui
@@ -28,35 +33,65 @@ from Orange.widgets.widget import Input, Msg, MultiInput, Output
 
 from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_model import CloudModel, ModelUnavailableError
+from orangecontrib.cloud.data.estimate import format_bytes
+from orangecontrib.cloud.data.local_model import LocalModel, model_name
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.tables import TableInfo
 from orangecontrib.cloud.widgets import owcloudlearner  # noqa: F401 (CloudModel summaries)
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
+from orangecontrib.cloud.widgets.local_models import (
+    ModelsRequest,
+    ModelsSent,
+    NotUploaded,
+    send_models,
+)
 from orangecontrib.cloud.widgets.task import CloudTask
 
 __all__ = ["OWCloudPredictions"]
 
 RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+#: Columns named in one message.
+COLUMNS_NAMED = 5
+#: A model that another version of Orange or scikit-learn saved often opens, and then fails
+#: with one of these.
+OTHER_VERSION_ERRORS = ("AttributeError", "TypeError", "ImportError", "ModuleNotFoundError")
+OTHER_VERSION = (
+    "Another version of Orange or scikit-learn may have saved this model: train it again with "
+    "this one."
+)
 
 
 @dataclass
 class _Predicted:
     """A finished ``predict`` job: its values and the output table."""
 
+    models: ModelsSent
     values: dict[str, Any]
     table: RemoteTable | None  #: None if every model failed
     info: TableInfo | None
     machine_id: str | None
 
 
+def _local(models: Iterable[CloudModel | Model]) -> list[Model]:
+    """Those of the models that are on this computer."""
+    return [model for model in models if isinstance(model, Model)]
+
+
+def _names(names: list[str]) -> str:
+    """E.g. "'a', 'b' and 3 more"."""
+    named = ", ".join(f"'{name}'" for name in names[:COLUMNS_NAMED])
+    more = len(names) - COLUMNS_NAMED
+    return f"{named} and {more} more" if more > 0 else named
+
+
 class OWCloudPredictions(OWCloudBaseWidget):
-    """Predict a cloud table with cloud models, on the machine."""
+    """Predict a cloud table with models, on the machine."""
 
     name = "Cloud Predictions"
     description = (
-        "Predict a cloud table with cloud models, on the machine. The predictions "
-        "stay in the cloud; scores are computed on all rows."
+        "Predict a cloud table with cloud models or models on this computer, on the "
+        "machine. The predictions stay in the cloud; scores are computed on all rows."
     )
     icon = "icons/CloudPredictions.svg"
     priority = 50
@@ -66,7 +101,10 @@ class OWCloudPredictions(OWCloudBaseWidget):
     class Inputs:
         data = Input("Data", Table, default=True, doc="A cloud table (from Cloud File).")
         predictors = MultiInput(
-            "Predictors", CloudModel, filter_none=True, doc="Cloud models (from Cloud Learner)."
+            "Predictors",
+            (CloudModel, Model),
+            filter_none=True,
+            doc="Cloud models (from Cloud Learner), or models on this computer.",
         )
 
     class Outputs:
@@ -84,18 +122,37 @@ class OWCloudPredictions(OWCloudBaseWidget):
         missing_targets = Msg(
             "{} rows have no target value; the scores are computed on the other {} rows."
         )
+        missing_columns = Msg(
+            "The data hasn't all columns that the models were trained on. They count as "
+            "missing values:\n{}"
+        )
+
+    class Information(OWCloudBaseWidget.Information):
+        not_uploaded = Msg(
+            "Not predicted: these models aren't on the machine. Press Upload to send them.\n{}"
+        )
 
     TARGET_AVERAGE = "(Average over classes)"
 
     score_table = SettingProvider(ScoreTable)
     target_class: str = Setting(TARGET_AVERAGE)
+    #: The keys of the models that this widget sent to a machine.
+    uploaded_keys: list = Setting([], schema_only=True)
 
     _running = False
+    #: The Cloud Predictions widgets that exist, which may use the same models.
+    _widgets: ClassVar[weakref.WeakSet] = weakref.WeakSet()
 
     def __init__(self):
         super().__init__()
         self.data: Table | None = None
-        self.predictors: list[CloudModel] = []
+        self.predictors: list[CloudModel | Model] = []
+        #: What is known of those on this computer, their copies on which machine, and
+        #: those that the user has to send, or that are being sent.
+        self.sent = ModelsSent({}, {}, 0.0)
+        self.sent_to: str | None = None
+        self.not_uploaded: list[LocalModel] = []
+        self.uploading: list[LocalModel] = []
         self.predicted: _Predicted | None = None
         #: Replaced prediction tables, deleted on the machine at the next run.
         self._stale: list[_Predicted] = []
@@ -114,7 +171,14 @@ class OWCloudPredictions(OWCloudBaseWidget):
         self.output_label = QLabel()
         self.output_label.setWordWrap(False)
         box.layout().addWidget(self.output_label)
+        self.models_box = box = gui.vBox(self.controlArea, "Models on this computer")
+        self.models_label = QLabel()
+        box.layout().addWidget(self.models_label)
+        self.upload_button = gui.button(
+            box, self, "Upload", callback=self._upload_clicked, autoDefault=False
+        )
         gui.rubber(self.controlArea)
+        self._widgets.add(self)
 
         self.score_table = ScoreTable(self)
         self.info_label = QLabel()
@@ -133,12 +197,12 @@ class OWCloudPredictions(OWCloudBaseWidget):
         self._update_target_combo()
 
     @Inputs.predictors
-    def set_predictor(self, index: int, predictor: CloudModel) -> None:
+    def set_predictor(self, index: int, predictor: CloudModel | Model) -> None:
         """Replace the predictor at ``index``."""
         self.predictors[index] = predictor
 
     @Inputs.predictors.insert
-    def insert_predictor(self, index: int, predictor: CloudModel) -> None:
+    def insert_predictor(self, index: int, predictor: CloudModel | Model) -> None:
         """Receive a new Predictors input."""
         self.predictors.insert(index, predictor)
 
@@ -180,11 +244,39 @@ class OWCloudPredictions(OWCloudBaseWidget):
         self.predicted = None
         self.Outputs.predictions.send(None)
         self.Error.predictor_failed.clear()
-        self.Warning.wrong_targets.clear()
-        self.Warning.missing_targets.clear()
+        self.Warning.clear()
+        self.Information.not_uploaded.clear()
+        self.not_uploaded = []
 
-    def predict(self) -> None:
-        """Predict the cloud table with the cloud models (a ``predict`` job)."""
+    def _models_request(self, clicked: bool, machine_id: str | None) -> ModelsRequest:
+        on_this_machine = self.sent_to == machine_id
+        others = (w.sent.on_machine for w in self._widgets if w is not self)
+        return ModelsRequest(
+            clicked=clicked,
+            sent_before=frozenset(self.uploaded_keys),
+            prepared=dict(self.sent.prepared),
+            on_machine=dict(self.sent.on_machine) if on_this_machine else {},
+            others=frozenset(key for keys in others for key in keys),
+        )
+
+    def _upload_clicked(self) -> None:
+        if not self.uploading:
+            self.predict(clicked=True)
+            return
+        models = self.uploading
+        self.cancel()
+        self._wait_for_upload(models)
+        self._update_info()
+
+    def _wait_for_upload(self, models: list[LocalModel]) -> None:
+        """Leave it to the user to send the models."""
+        self.not_uploaded = models
+        lines = (f"{model.name}: {format_bytes(model.size_bytes)}" for model in models)
+        self.Information.not_uploaded("\n".join(lines))
+
+    def predict(self, clicked: bool = False) -> None:
+        """Predict the cloud table with the models (a ``predict`` job). ``clicked``: the user
+        wants large models on this computer sent for it."""
         self.cancel()
         self._clear_cloud_messages()
         self._clear()
@@ -200,21 +292,30 @@ class OWCloudPredictions(OWCloudBaseWidget):
         handle = self.session.handle
         machine_id = handle.machine_id if handle is not None else None
         stale, self._stale = self._stale, []
+        request = self._models_request(clicked, machine_id)
 
-        def work(task: CloudTask) -> _Predicted:
+        def work(task: CloudTask) -> _Predicted | NotUploaded:
             client = task.client
             for old in stale:  # free the replaced predictions (best effort)
                 if old.info is not None and old.machine_id == machine_id:
                     with contextlib.suppress(CloudError):
                         client.delete_table(old.info.id)
+            sent = send_models(task, _local(models), request)
+            if isinstance(sent, NotUploaded):
+                return sent
             table_id = task.resolve(data)
-            model_ids = [model.resolve(machine_id) for model in models]
+            model_ids = [
+                model.resolve(machine_id)
+                if isinstance(model, CloudModel)
+                else sent.object_id(model)
+                for model in models
+            ]
             try:
                 result = task.run_job(
                     JobKind.PREDICT,
                     inputs={"data": table_id, "models": model_ids},
-                    params={"names": [model.name for model in models]},
-                    progress_range=(0.0, 0.95),
+                    params={"names": [model_name(model) for model in models]},
+                    progress_range=(sent.progress, 0.95),
                 )
             except CloudNotFoundError as exc:  # the table was there a moment ago
                 raise ModelUnavailableError() from exc
@@ -223,22 +324,50 @@ class OWCloudPredictions(OWCloudBaseWidget):
             if info is not None:
                 task.set_status("Fetching the predictions' columns")
                 table = RemoteTable.from_info(info, client.table_domain(info.id), machine_id)
-            return _Predicted(result.values, table, info, machine_id)
+            return _Predicted(sent, result.values, table, info, machine_id)
 
-        if self.run_cloud(work, on_done=self._predicted):
+        if self.run_cloud(work, on_done=self._worked):
             self._running = True  # after run_cloud, whose cancel() resets it
         else:
             self._stale = stale + self._stale
         self._update_info()
 
-    def _predicted(self, predicted: _Predicted) -> None:
-        self._running = False
+    def on_partial_result(self, models: list[LocalModel]) -> None:
+        """These models go to the machine now."""
+        self.uploading = models
+        self._update_info()
+
+    def _worked(self, result: _Predicted | NotUploaded) -> None:
+        self._running, self.uploading = False, []
+        if isinstance(result, NotUploaded):
+            self.sent.prepared = result.prepared
+            self._wait_for_upload(result.models)
+        else:
+            self.sent, self.sent_to = result.models, result.machine_id
+            self.uploaded_keys = list(result.models.on_machine)
+            self._show_predictions(result)
+        self._update_info()
+
+    def _failure(self, index: int, model: dict[str, Any]) -> str:
+        """Why the model at ``index`` failed, on the machine."""
+        text = f"{model['name']}: {model['failed']}"
+        local = index < len(self.predictors) and isinstance(self.predictors[index], Model)
+        if local and model["failed"].startswith(OTHER_VERSION_ERRORS):
+            text += f"\n{OTHER_VERSION}"
+        return text
+
+    def _show_predictions(self, predicted: _Predicted) -> None:
         self.predicted = predicted
         values = predicted.values
         models = values.get("models", [])
-        failed = [f"{m['name']}: {m['failed']}" for m in models if m.get("failed")]
+        failed = [self._failure(i, m) for i, m in enumerate(models) if m.get("failed")]
         if failed:
             self.Error.predictor_failed("\n".join(failed))
+        missing_columns = [
+            f"{m['name']}: {_names(m['missing_columns'])}" for m in models if m["missing_columns"]
+        ]
+        if missing_columns:
+            self.Warning.missing_columns("\n".join(missing_columns))
         if self.data is not None and self.data.domain.class_var is not None:
             wrong = [
                 f"{m['name']} predicts '{m['target']}'"
@@ -252,7 +381,6 @@ class OWCloudPredictions(OWCloudBaseWidget):
                 self.Warning.missing_targets(f"{missing:,}", f"{values.get('scored_rows', 0):,}")
         self.Outputs.predictions.send(predicted.table)
         self._update_scores()
-        self._update_info()
 
     # ------------------------------------------------------------------
     # Scores table
@@ -313,10 +441,14 @@ class OWCloudPredictions(OWCloudBaseWidget):
 
     def cancel(self) -> None:
         super().cancel()
-        self._running = False
+        self._running, self.uploading = False, []
+
+    def onDeleteWidget(self) -> None:
+        self._widgets.discard(self)
+        super().onDeleteWidget()
 
     def on_exception(self, ex: Exception) -> None:
-        self._running = False
+        self._running, self.uploading = False, []
         super().on_exception(ex)
         self._update_info()
 
@@ -352,6 +484,23 @@ class OWCloudPredictions(OWCloudBaseWidget):
                 "on the cloud machine (view with Cloud Data Table)."
             )
         self.output_label.setText(output)
+        self._show_local_models()
+
+    def _show_local_models(self) -> None:
+        """The models on this computer, how large they are, and the button to send them."""
+        models = list({id(model): model for model in _local(self.predictors)}.values())
+        lines = []
+        for model in models:
+            known = self.sent.prepared.get(id(model))
+            text = model_name(model)
+            if known is not None:
+                there = known.key in self.sent.on_machine and known not in self.not_uploaded
+                text += f": {format_bytes(known.size_bytes)}{', on the machine' if there else ''}"
+            lines.append(text)
+        self.models_label.setText("\n".join(lines))
+        self.models_box.setVisible(bool(models))
+        self.upload_button.setText("Cancel upload" if self.uploading else "Upload")
+        self.upload_button.setVisible(bool(self.uploading or self.not_uploaded))
 
     def send_report(self) -> None:
         if self.predicted is not None:

@@ -26,7 +26,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.protocol.jobs import ObjectInfo
+from orangecontrib.cloud.protocol.jobs import ObjectInfo, ObjectList
 from orangecontrib.cloud.protocol.machine import DeleteResponse
 from orangecontrib.cloud.protocol.pickles import dump
 from orangecontrib.cloud.protocol.wire import PAYLOAD_HEADER, PAYLOAD_PICKLE, PICKLE_CONTENT_TYPE
@@ -147,6 +147,12 @@ def get_object_files(request: Request) -> ObjectFiles:
 
 
 router = APIRouter()
+
+
+@router.get("/objects", response_model=ObjectList)
+def list_objects(request: Request) -> ObjectList:
+    """All objects on the machine."""
+    return ObjectList(objects=get_jobs(request).list_objects())
 
 
 @router.get("/objects/{object_id}")

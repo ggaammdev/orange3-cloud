@@ -2,38 +2,48 @@
 machine's server (with its job system) running in-process over HTTPS:
 predictions kept on the machine as a new cloud table that Cloud Data Table
 shows, with the same predictions and scores as Orange's own Predictions
-widget.
+widget. Models on this computer go to the machine first.
 
 ``TestCloudPredictionsMillion`` predicts 1M rows:
 ``pytest -m slow tests/test_cloud_predictions.py``.
 """
 
+import copy
+import pickle
 import shutil
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pytest
 from conftest import SPEC, https_server
 from Orange.base import Model
 from Orange.classification import LogisticRegressionLearner, TreeLearner
-from Orange.data import Table
+from Orange.classification.rules import CN2Learner
+from Orange.data import Domain, Table
 from Orange.regression import LinearRegressionLearner
 from Orange.widgets.evaluate.owpredictions import OWPredictions
 from Orange.widgets.evaluate.utils import SelectableColumnsHeader
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
+from orangecanvas.registry import WidgetDescription
+from orangecanvas.scheme import Scheme, SchemeNode
 from test_cloud_file import write_csv
 from test_widget_base import TOKEN, SharedMachineProvider
 
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
+from orangecontrib.cloud.data import local_model
 from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.protocol.pickles import dumps, load
 from orangecontrib.cloud.protocol.tables import ColumnSpec
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
-from orangecontrib.cloud.server.ops import predict
-from orangecontrib.cloud.server.worker import JobContext, WorkerStore
+from orangecontrib.cloud.server.ops import model_files, predict
+from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
+from orangecontrib.cloud.widgets import local_models
 from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
+from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 from orangecontrib.cloud.widgets.owcloudpredictions import OWCloudPredictions
 
 
@@ -60,6 +70,84 @@ def test_predict_operation_in_blocks(monkeypatch):
     rmse = values["scores"][""][0][ids.index("RMSE")]
     assert rmse == pytest.approx(np.sqrt(np.mean((model(data) - data.Y) ** 2)))
     assert values["scores"][""][1] is None
+
+
+def predicted_by(model, data):
+    """The ``predict`` operation's values for one model, and its table."""
+    store = WorkerStore()
+    store.tables["t-1"], store.objects["o-1"] = data, model
+    ctx = JobContext("j-1", "predict", {"data": "t-1", "models": ["o-1"]}, {}, {}, store)
+    values = predict.predict_operation(ctx)
+    table = store.tables[ctx.tables["table"].id] if ctx.tables else None
+    return values["models"][0], table
+
+
+def test_missing_columns_and_values(monkeypatch):
+    """Columns that the data hasn't count as missing, as in Orange, and are named. A part of
+    the rows without any value doesn't make the model fail; all rows without one do."""
+    monkeypatch.setattr(predict, "BLOCK_BYTES", 1)  # blocks of 1000 rows
+    data = Table("housing")
+    data = Table.concatenate([data] * 3)
+    model = LinearRegressionLearner()(data)
+    others = data.transform(Domain(data.domain.attributes[2:], data.domain.class_var)).copy()
+    with others.unlocked():
+        others.X[:1000] = np.nan  # the first block
+    found, table = predicted_by(model, others)
+    assert found["failed"] is None and found["missing_columns"] == ["CRIM", "ZN"]
+    np.testing.assert_allclose(table.get_column("linear regression"), model(others))
+    with others.unlocked():
+        others.X[:] = np.nan
+        others.X[0, 0] = 1  # Orange looks at the values only if there are any
+    model = LinearRegressionLearner()(data[:, ["CRIM", "ZN", "MEDV"]])
+    found, table = predicted_by(model, others)
+    assert predict.NO_VALUES in found["failed"] and table is None
+
+
+def test_local_model_goes_without_training_data():
+    """A model from Orange's widgets has its training data, which stays here. The model that
+    arrives predicts the same, has the same name each time it is opened, and the user's isn't
+    changed."""
+    data = Table("titanic")
+    for learner in (TreeLearner(), CN2Learner()):
+        model = learner(data)
+        model.instances = data
+        saved = pickle.dumps(model)
+        ready, again = (local_model.prepare(pickle.loads(saved)) for _ in range(2))
+        assert ready.key == again.key and len(saved) > ready.size_bytes
+        assert ready.size_bytes < len(dumps(model)) / 5
+        with ready.file(lambda: None) as file:
+            arrived = load(file)
+        np.testing.assert_array_equal(arrived(data, Model.Probs), model(data, Model.Probs))
+        assert arrived.instances is None and model.instances is data
+
+
+def test_machine_refuses_what_it_cannot_read(tmp_path):
+    """The message says why, and the uploaded file goes."""
+    cases = {
+        b"cno_such_package\nModel\n.": "hasn't something that the model needs: No module named",
+        b"not a pickle": "can't read the model 'm'",
+        dumps([1]): "isn't an Orange model",
+    }
+    for content, message in cases.items():
+        path = tmp_path / "u-1" / "model.pickle"
+        path.parent.mkdir()
+        path.write_bytes(content)
+        params = {"path": str(path), "name": "m", "content_key": "k"}
+        with pytest.raises(OperationError, match=message):
+            ctx = JobContext("j-1", "load_model", {}, params, {}, WorkerStore())
+            model_files.load_model_operation(ctx)
+        assert not path.parent.exists()
+
+
+def test_link_from_cloud_learner():
+    """Cloud Learner has two outputs that fit. Orange Canvas chooses the model on the machine."""
+    learner, predictions = (
+        SchemeNode(WidgetDescription(**widget.get_widget_description()))
+        for widget in (OWCloudLearner, OWCloudPredictions)
+    )
+    links = Scheme().propose_links(learner, predictions)
+    weights = {source.name: weight for source, _, weight in links}
+    assert weights["Model"] > weights["Model (local)"]
 
 
 class TestCloudPredictions(base.WidgetTest):
@@ -225,6 +313,79 @@ class TestCloudPredictions(base.WidgetTest):
                     compared += 1
         assert compared >= 2 * 5  # CA, AUC, F1, Prec, Recall at least
 
+    def orange_model(self, learner) -> Model:
+        """A model that Orange trained on this computer, saved it and opened it again."""
+        rows = self.session.client.table_rows(self.table_id, 0, 1000)
+        model = learner(rows)
+        model.instances = rows  # as Orange's learner widgets do
+        return pickle.loads(pickle.dumps(model))
+
+    def test_models_on_this_computer(self):
+        """Orange's own models predict all rows on the machine, next to cloud models. The
+        same one is sent once, and again after the machine lost it."""
+        client = self.session.client
+        tree = self.orange_model(TreeLearner(max_depth=5))
+        w = self.predict([tree, self.fit(LogisticRegressionLearner())])
+        out = self.get_output(w.Outputs.predictions, widget=w)
+        assert out.ref.n_rows == self.N_ROWS
+        cloud = client.table_rows(out.ref.table_id, 0, 5000)
+        data = client.table_rows(self.table_id, 0, 5000)
+        np.testing.assert_array_equal(cloud.get_column("tree"), tree(data))
+        assert set(w.scores()) == {"tree", "logistic regression"}
+        assert "tree: " in w.models_label.text() and "on the machine" in w.models_label.text()
+        assert w.upload_button.isHidden() and not w.Warning.active
+
+        (key,) = w.uploaded_keys
+        with mock.patch.object(client, "upload", side_effect=AssertionError):
+            again = self.predict([pickle.loads(pickle.dumps(tree))])  # another widget
+        assert again.sent.on_machine == w.sent.on_machine
+        client.delete_object(again.sent.on_machine[key])
+        again.predict()
+        self.wait_until_finished(again, timeout=60000)
+        assert again.scores()["tree"] == w.scores()["tree"]
+        assert again.sent.on_machine != w.sent.on_machine
+
+    def test_large_model_on_this_computer(self):
+        """The user decides whether a large model is sent, after seeing its size."""
+        model = self.orange_model(LogisticRegressionLearner())
+        with mock.patch.object(local_models, "AUTOMATIC_BYTES", 0):
+            w = self.create_widget(OWCloudPredictions)
+            self.send_signal(w.Inputs.data, self.data, widget=w)
+            self.send_signal(w.Inputs.predictors, model, 0, widget=w)
+            self.wait_until_finished(w, timeout=60000)
+            assert "logistic regression: " in str(w.Information.not_uploaded)
+            assert w.predicted is None and not w.upload_button.isHidden()
+            w.upload_button.click()
+            self.wait_until_finished(w, timeout=60000)
+            assert w.predicted is not None and not w.Information.active
+            # Later the workflow is opened with a new machine: the user agreed already.
+            self.session.client.delete_object(*w.sent.on_machine.values())
+            settings = w.settingsHandler.pack_data(w)
+            w = self.create_widget(OWCloudPredictions, stored_settings=settings)
+            self.send_signal(w.Inputs.data, self.data, widget=w)
+            self.send_signal(w.Inputs.predictors, model, 0, widget=w)
+            self.wait_until_finished(w, timeout=60000)
+            assert w.predicted is not None
+
+    def test_problems_of_models_on_this_computer(self):
+        w = self.create_widget(OWCloudPredictions)
+        self.send_signal(w.Inputs.data, self.data, widget=w)
+        other = LogisticRegressionLearner()(Table("heart_disease"))
+        self.send_signal(w.Inputs.predictors, other, 0, widget=w)
+        self.wait_until_finished(w, timeout=60000)
+        assert predict.NO_VALUES in str(w.Error.predictor_failed)
+        assert "'age', 'gender', 'chest pain'" in str(w.Warning.missing_columns)
+        broken = self.orange_model(LogisticRegressionLearner())
+        del broken.skl_model.intercept_  # as if another version had saved it
+        self.send_signal(w.Inputs.predictors, broken, 0, widget=w)
+        self.wait_until_finished(w, timeout=60000)
+        assert "Another version of Orange" in str(w.Error.predictor_failed)
+        broken = copy.copy(broken)
+        broken.key = lambda: None
+        self.send_signal(w.Inputs.predictors, broken, 0, widget=w)
+        self.wait_until_finished(w, timeout=60000)
+        assert "can't be sent to the machine" in str(w.Error.cloud_error)
+
     def test_errors(self):
         w = self.create_widget(OWCloudPredictions)
         assert w.info_label.text() == "No data and no models."
@@ -247,5 +408,5 @@ class TestCloudPredictionsMillion(TestCloudPredictions):
 
     N_ROWS = 1_000_000
 
-    def test_errors(self):
-        pass
+    test_errors = test_large_model_on_this_computer = None
+    test_problems_of_models_on_this_computer = None

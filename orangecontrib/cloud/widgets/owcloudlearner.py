@@ -59,7 +59,10 @@ class OWCloudLearner(OWCloudTrainingWidget):
         learner = Input("Learner", Learner, doc="Any Orange learner, e.g. Random Forest.")
 
     class Outputs:
-        model = Output("Model", CloudModel, doc="The model, kept on the cloud machine.")
+        # The default: Cloud Predictions takes both.
+        model = Output(
+            "Model", CloudModel, default=True, doc="The model, kept on the cloud machine."
+        )
         local_model = Output(
             "Model (local)", Model, doc="The model on this computer, after Download model."
         )

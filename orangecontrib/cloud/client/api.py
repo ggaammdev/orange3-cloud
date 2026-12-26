@@ -57,7 +57,15 @@ from orangecontrib.cloud.protocol.distance_files import (
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState, ObjectInfo
+from orangecontrib.cloud.protocol.jobs import (
+    JobInfo,
+    JobRequest,
+    JobResult,
+    JobState,
+    LoadModelRequest,
+    ObjectInfo,
+    ObjectList,
+)
 from orangecontrib.cloud.protocol.local_columns import LocalColumns
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.pickles import digest, dumps, loads
@@ -686,6 +694,10 @@ class CloudClient:
                 download.add(chunk)
         download.finish()
 
+    def list_objects(self) -> list[ObjectInfo]:
+        """``GET /v1/objects``."""
+        return self._json("GET", "/objects", ObjectList).objects
+
     def object_info(self, object_id: str) -> ObjectInfo:
         """``GET /v1/objects/{id}/info``: what a stored object is, or
         :class:`CloudNotFoundError` if the machine doesn't have it any more."""
@@ -694,6 +706,10 @@ class CloudClient:
     def delete_object(self, object_id: str) -> DeleteResponse:
         """``DELETE /v1/objects/{id}``."""
         return self._json("DELETE", f"/objects/{object_id}", DeleteResponse)
+
+    def load_model(self, request: LoadModelRequest) -> JobInfo:
+        """``POST /v1/models``: start a job that keeps an uploaded model as an object."""
+        return self._json("POST", "/models", JobInfo, **_body(request))
 
     def load_distances(self, request: LoadDistancesRequest) -> JobInfo:
         """``POST /v1/distances``: start a job that reads a distance matrix from a file."""
