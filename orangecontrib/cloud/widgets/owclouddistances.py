@@ -16,7 +16,6 @@ refuses with a message that says what fits; the machine checks again.
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
@@ -27,24 +26,17 @@ from Orange.data import Table
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
 from Orange.widgets.utils.widgetpreview import WidgetPreview
-from Orange.widgets.widget import Input, Msg, Output
-from orangewidget.utils.signals import PartialSummary, summarize
+from Orange.widgets.widget import Input, Msg
 
-from orangecontrib.cloud.client.api import CloudClient
-from orangecontrib.cloud.client.errors import CloudError
-from orangecontrib.cloud.client.providers.sizes import DISK_DEFAULT_GB, MachineType
-from orangecontrib.cloud.data.cloud_distances import (
-    CloudDistances,
-    DistancesTooLargeError,
-    check_memory,
-)
+from orangecontrib.cloud.client.providers.sizes import MachineType
+from orangecontrib.cloud.data.cloud_distances import CloudDistances, check_memory
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
-from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
-__all__ = ["METRICS", "OWCloudDistances", "free"]
+__all__ = ["METRICS", "OWCloudDistances"]
 
 
 class Metric(NamedTuple):
@@ -157,25 +149,7 @@ def _compute(
     return _Computed(values, distances)
 
 
-@summarize.register
-def summarize_cloud_distances(distances: CloudDistances) -> PartialSummary:
-    """The output's summary in Orange's canvas."""
-    return PartialSummary(f"{distances.n_items:,}×{distances.n_items:,}", str(distances))
-
-
-def free(client: CloudClient, object_ids: list[str]) -> None:
-    """Delete objects that nothing uses any more on the machine (best effort)."""
-    for object_id in object_ids:
-        with contextlib.suppress(CloudError):
-            client.delete_object(object_id)
-
-
-def _size(n_bytes: float) -> str:
-    gb = n_bytes / 1024**3
-    return f"{gb:.1f} GB" if gb >= 0.1 else f"{n_bytes / 1024**2:.1f} MB"
-
-
-class OWCloudDistances(OWCloudBaseWidget):
+class OWCloudDistances(OWCloudDistancesOutput):
     """Distances between the rows or columns of a cloud table, kept on the machine."""
 
     name = "Cloud Distances"
@@ -191,14 +165,6 @@ class OWCloudDistances(OWCloudBaseWidget):
     class Inputs:
         data = Input("Data", Table, doc="A cloud table (from Cloud File).")
 
-    class Outputs:
-        distances = Output(
-            "Distances",
-            CloudDistances,
-            dynamic=False,
-            doc="The distance matrix, kept on the cloud machine.",
-        )
-
     class Warning(OWCloudBaseWidget.Warning):
         data_changed = Msg("{}")
 
@@ -210,9 +176,6 @@ class OWCloudDistances(OWCloudBaseWidget):
         super().__init__()
         self.data: Table | None = None
         self.values: dict[str, Any] = {}
-        self.output: CloudDistances | None = None
-        #: Matrices on the machine to delete at the next run: (machine ID, ID).
-        self._stale: list[tuple[str | None, str]] = []
         self._init_controls()
         self._update_info()
 
@@ -277,19 +240,14 @@ class OWCloudDistances(OWCloudBaseWidget):
     def commit(self) -> None:
         """Compute the distances on the machine with the current options."""
         self.cancel()
-        self._clear_output()
-        self._clear_cloud_messages()
+        self.values = {}
+        self.clear_output()
         self.Warning.data_changed.clear()
-        size_hints().set(self, None)
         data = self.data
         if data is not None and not is_cloud_table(data):
             self._show_error(self.Error.cloud_error, LOCAL_DATA)
         elif data is not None:
-            handle = self.session.handle
-            machine_id = handle.machine_id if handle is not None else None
-            stale = [i for m, i in self._stale if m == machine_id]
-            self._stale = []
-            params = self._params()
+            stale, params = self.take_stale(), self._params()
             _, sizes = self.size_choices()
 
             def work(task: CloudTask) -> _Computed:
@@ -299,28 +257,15 @@ class OWCloudDistances(OWCloudBaseWidget):
             self.run_cloud(work, on_done=self._computed)
         self._update_info()
 
-    def _clear_output(self) -> None:
-        """Send nothing; the replaced matrix is deleted at the next run."""
-        if self.output is not None:
-            self._stale.append((self.output.machine_id, self.output.object_id))
-        self.output = None
-        self.values = {}
-        self.Outputs.distances.send(None)
-
     def _computed(self, computed: _Computed) -> None:
         self.values = computed.values
-        self.output = computed.distances
         warnings = computed.values.get("warnings") or []
         self.Warning.data_changed("\n".join(warnings), shown=bool(warnings))
-        self.Outputs.distances.send(computed.distances)
+        self.send_distances(computed.distances)
         self._update_info()
 
     def on_exception(self, ex: Exception) -> None:
         super().on_exception(ex)
-        if isinstance(ex, DistancesTooLargeError):
-            # The Cloud settings' size picker suggests a machine that fits.
-            need = SizeNeed(ex.needed_bytes, ex.needed_bytes, DISK_DEFAULT_GB, "Cloud Distances")
-            size_hints().set(self, need)
         self._update_info()
 
     def cancel(self) -> None:
@@ -339,7 +284,7 @@ class OWCloudDistances(OWCloudBaseWidget):
             n = values["items"]
             text = (
                 f"{values['metric']} distances between {n:,} {values['axis']}:\n"
-                f"a {n:,} × {n:,} matrix ({_size(n * n * 8)}) on the machine,\n"
+                f"a {n:,} × {n:,} matrix ({matrix_size(n)}) on the machine,\n"
                 f"computed in {values['seconds']:.1f} s."
             )
         self.info_label.setText(text)

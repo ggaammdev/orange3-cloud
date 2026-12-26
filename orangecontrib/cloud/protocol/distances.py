@@ -5,12 +5,14 @@ machine: a page of them, or a picture of the whole matrix in which each cell is 
 of a block of distances. :class:`CellsRequest` asks for both, and :class:`MatrixCells`
 answers. Items (rows or columns of the table) are named by their positions from 0, in the
 order of the matrix, or in one that an ``order_distances`` job left on the machine, whose
-tree is drawn from a :class:`TreeTop`. A ``select_distances`` job makes a smaller matrix.
+tree is drawn from a :class:`TreeTop`. A ``select_distances`` job makes a smaller matrix, and a
+``transform_distances`` job one with each distance changed in the same way.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -25,9 +27,11 @@ __all__ = [
     "MatrixInfo",
     "OrderDistancesParams",
     "SelectDistancesParams",
+    "TransformDistancesParams",
     "TreeTop",
     "n_blocks",
     "ordered_leaves_message",
+    "second_matrix_too_large_message",
     "selection_too_large_message",
 ]
 
@@ -60,6 +64,16 @@ def selection_too_large_message(n_items: int, needed: int, free: int) -> str:
     )
 
 
+def second_matrix_too_large_message(n_items: int, axis: str, needed: int, free: int) -> str:
+    """Why the machine won't make a second matrix for ``n_items`` rows or columns (``axis``)."""
+    gb = 1024**3
+    return (
+        f"The transformed distances between {n_items:,} {axis} are a second matrix of "
+        f"{needed / gb:.1f} GB, but the cloud machine can give it {free / gb:.1f} GB. Use a "
+        f"machine with more memory (Cloud settings…) or fewer {axis}."
+    )
+
+
 def n_blocks(n_items: int, block: int) -> int:
     """The number of blocks of ``block`` items; the last one may have fewer."""
     return -(-n_items // block)
@@ -73,8 +87,11 @@ class MatrixInfo(BaseModel):
     #: Whether it is square and symmetric, within the tolerance of Orange's
     #: ``DistMatrix.is_symmetric``.
     symmetric: bool
+    #: The least and the largest distance, but for infinite ones.
     least: float
     largest: float
+    #: Whether some distances are infinite, or so large that their sum is.
+    infinite: bool = False
     #: Whether the distance of each item to itself is 0.
     zero_diagonal: bool
     #: The columns of the table that can label the rows, in Orange's order, or
@@ -161,6 +178,18 @@ class SelectDistancesParams(BaseModel):
         if ends[0] < 0 or any(a >= b for a, b in ranges) or ends != sorted(ends):
             raise ValueError("the ranges must have items and be one after another")
         return ranges
+
+
+class TransformDistancesParams(BaseModel):
+    """The ``params`` of a ``transform_distances`` job: the choices of Orange's Distance
+    Transformation. The distances are normalized first and then inverted."""
+
+    #: ``unit``: to the interval [0, 1]; ``symmetric``: to [-1, 1]; ``sigmoid``:
+    #: 1 / (1 + exp(-X)).
+    normalization: Literal["none", "unit", "symmetric", "sigmoid"] = "none"
+    #: ``negative``: -X; ``one_minus``: 1 - X; ``largest_minus``: max(X) - X;
+    #: ``reciprocal``: 1 / X.
+    inversion: Literal["none", "negative", "one_minus", "largest_minus", "reciprocal"] = "none"
 
 
 @dataclass(eq=False)

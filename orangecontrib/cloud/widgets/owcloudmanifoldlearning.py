@@ -39,8 +39,7 @@ from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.jobs import JobKind, ManifoldParams
 from orangecontrib.cloud.protocol.recipes.embedding import EmbeddingColumns
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.owclouddistances import free
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
 __all__ = ["OWCloudManifoldLearning"]
 

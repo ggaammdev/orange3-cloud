@@ -31,8 +31,8 @@ from orangecontrib.cloud.protocol.recipes.neighbors import NeighborRows
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.owclouddistances import EUCLIDEAN_NORMALIZED, METRICS, free
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.owclouddistances import EUCLIDEAN_NORMALIZED, METRICS
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
 __all__ = ["OWCloudNeighbors"]
 

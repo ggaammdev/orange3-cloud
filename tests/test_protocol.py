@@ -20,6 +20,7 @@ from orangecontrib.cloud.protocol.distances import (
     MatrixInfo,
     OrderDistancesParams,
     SelectDistancesParams,
+    TransformDistancesParams,
 )
 from orangecontrib.cloud.protocol.endpoints import ENDPOINTS
 from orangecontrib.cloud.protocol.errors import (
@@ -226,6 +227,7 @@ EXAMPLES: list[BaseModel] = [
     CellsRequest(rows=(0, 150), columns=(20, 40), block=20, order="o-2", labels="iris"),
     OrderDistancesParams(ordered_leaves=True, merges=50),
     SelectDistancesParams(ranges=[(0, 3), (10, 12)]),
+    TransformDistancesParams(normalization="unit", inversion="one_minus"),
     JobRequest(
         kind=JobKind.EVALUATE,
         inputs={"data": "t-1", "models": ["o-1", "o-2"]},

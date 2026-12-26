@@ -65,6 +65,7 @@ CHECK_BLOCK = 1024
 EMPTY_MATRIX = "Distance matrix is empty."
 NOT_FINITE = "Some distances are infinite"
 NOT_SYMMETRIC = "Distance matrix is not symmetric."
+NEGATIVE = "Some distances are negative, so the items can't be clustered."
 
 
 @dataclass
@@ -140,12 +141,16 @@ def check_matrix(matrix: np.ndarray, ctx: JobContext | None = None) -> None:
 
 def linkage_matrix(matrix: np.ndarray, method: str) -> np.ndarray:
     """SciPy's linkage of the matrix's upper triangle, as Orange's
-    ``dist_matrix_linkage`` computes it (without its index arrays)."""
+    ``dist_matrix_linkage`` computes it (without its index arrays). SciPy makes no tree of
+    clusters that merge at a negative distance."""
     from scipy.cluster.hierarchy import linkage
     from scipy.spatial.distance import squareform
 
     condensed = squareform(np.asarray(matrix), checks=False)
-    return linkage(condensed, method=method)
+    merges = linkage(condensed, method=method)
+    if (merges[:, 2] < 0).any():
+        raise OperationError(ErrorCode.BAD_REQUEST, NEGATIVE)
+    return merges
 
 
 def clusters_at_height(root: Any, height: float) -> list:

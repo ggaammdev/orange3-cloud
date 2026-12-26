@@ -71,6 +71,7 @@ _DISTANCE = "Orange.distance.distance"
 _DISTANCE_MATRIX = "Orange.widgets.unsupervised.owdistancematrix"
 _DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
 _DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
+_DISTANCE_TRANSFORMATION = "Orange.widgets.unsupervised.owdistancetransformation"
 _PCA = "Orange.widgets.unsupervised.owpca"
 _CORRELATIONS = "Orange.widgets.data.owcorrelations"
 _CORRESPONDENCE = "Orange.widgets.unsupervised.owcorrespondence"
@@ -576,6 +577,12 @@ COPIES: dict[str, dict[str, str]] = {
     "widgets/distance_matrix_view.py: CellsModel and MatrixView": {
         f"{_DISTANCE_MODEL}:DistMatrixModel": "9d630e4e3016b601",
         f"{_DISTANCE_MODEL}:DistMatrixView": "056cda97a32f7dee",
+    },
+    "server/ops/distance_transform.py: the formulas": {
+        "Orange.data.util:scale": "3fb40d1b2bc59ffd",
+    },
+    "widgets/owclouddistancetransformation.py: OWCloudDistanceTransformation": {
+        f"{_DISTANCE_TRANSFORMATION}:OWDistanceTransformation": "c85adb9f1a102c68",
     },
     "widgets/owclouddistancematrix.py: OWCloudDistanceMatrix": {
         f"{_DISTANCE_MATRIX}:OWDistanceMatrix.__init__": "954044cb84e8ddcc",

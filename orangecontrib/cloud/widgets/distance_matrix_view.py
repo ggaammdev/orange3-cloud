@@ -75,7 +75,8 @@ class CellsModel(QAbstractTableModel):
     def set_page(self, page: CellsPage) -> None:
         """Show the distances and labels of ``page``."""
         self.page = page
-        shares = page.cells.cells / (self.span or 1.0)
+        shares = np.clip(page.cells.cells / (self.span or 1.0), -1, 1)  # some may be infinite
+        shares = np.nan_to_num(shares)
         self._colors = self._zero + (shares * self._most).astype(int)
         last = self.info.n_items - 1
         self.dataChanged.emit(self.index(0, 0), self.index(last, last))

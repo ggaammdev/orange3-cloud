@@ -38,7 +38,7 @@ from orangecontrib.cloud.protocol.recipes.silhouette import (
 )
 from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS, SILHOUETTE_NAMES, SIMPLIFIED
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets import owclouddistances  # noqa: F401 - registers the summary
+from orangecontrib.cloud.widgets import distances_output  # noqa: F401 - registers the summary
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS, MAX_POINTS
 from orangecontrib.cloud.widgets.selection import (
     OWCloudSelectionViewer,

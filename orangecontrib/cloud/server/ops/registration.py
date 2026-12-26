@@ -14,6 +14,7 @@ OPERATION_MODULES = (
     "dbscan",
     "derive",
     "distance_items",
+    "distance_transform",
     "distances",
     "evaluate",
     "exports",

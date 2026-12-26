@@ -39,8 +39,7 @@ from orangecontrib.cloud.data.remote_table import RemoteTable, recorded
 from orangecontrib.cloud.protocol.jobs import JobKind, OutliersParams
 from orangecontrib.cloud.protocol.recipes.outliers import OutlierColumns, OutlierRows
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.owclouddistances import free
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
 __all__ = ["OWCloudOutliers"]
 

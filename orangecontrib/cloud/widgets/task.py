@@ -12,6 +12,7 @@ machine already takes nothing. The bar never goes back.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -36,7 +37,7 @@ from orangecontrib.cloud.data.remote_table import (
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobResult
 
-__all__ = ["CloudTask", "run_again_if_gone"]
+__all__ = ["CloudTask", "free", "run_again_if_gone"]
 
 log = logging.getLogger(__name__)
 
@@ -285,6 +286,13 @@ class CloudTask:
                 self.client.delete_object(object_id)
             except CloudError as exc:  # it is gone with the machine at the latest
                 log.info("An object is still on the machine: %s", exc)
+
+
+def free(client: CloudClient, object_ids: list[str]) -> None:
+    """Delete objects that nothing uses any more on the machine (best effort)."""
+    for object_id in object_ids:
+        with contextlib.suppress(CloudError):
+            client.delete_object(object_id)
 
 
 def run_again_if_gone(fn: Callable[[CloudTask], Any], task: CloudTask) -> Any:

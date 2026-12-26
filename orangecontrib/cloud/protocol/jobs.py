@@ -91,6 +91,7 @@ class JobKind(str, Enum):
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
+    TRANSFORM_DISTANCES = "transform_distances"  #: normalized or inverted distances
     SLEEP = "sleep"  #: test operation: sleeps, reports progress, can fail
     LOAD_TABLE = "load_table"
     LOAD_TABLE_FILE = "load_table_file"  #: a table from the add-on's computer

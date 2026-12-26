@@ -23,8 +23,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table, recorded
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
-from orangecontrib.cloud.widgets.owclouddistances import free
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
 __all__ = ["ClusteredTable", "Compared", "OWCloudClusteringWidget", "Request"]
 

@@ -534,12 +534,19 @@ class TestInfiniteDistances(DistancesTest):
         with self.local.unlocked(self.local.X):
             self.local.X[3, 0] = np.inf
         self.cloud = self.upload(self.local)
-        for cls, metric in ((OWCloudDistanceMatrix, EUCLIDEAN), (OWCloudDistanceMap, MANHATTAN)):
+        for metric in (EUCLIDEAN, MANHATTAN):  # the largest number there is, and infinity
             _, (distances,) = self.run_widget(OWCloudDistances, self.cloud, metric_id=metric)
-            (message,) = self.messages(self.show(cls, distances))
+            (message,) = self.messages(self.show(OWCloudDistanceMap, distances))
             assert message.startswith("Some distances are infinite")
+            w = self.show(OWCloudDistanceMatrix, distances)
+            assert not self.messages(w) and 0 < w.matrix_info.largest < 100
+            assert w.model.index(3, 0).data() > 1e300
+
+    def test_info(self):
         unknown = matrix_info(DistMatrix(np.full((2, 2), np.nan)))
         assert MatrixInfo.model_validate_json(unknown.model_dump_json()).symmetric is False
+        info = matrix_info(DistMatrix([[0, np.inf], [np.inf, -np.inf]]))
+        assert info.infinite and (info.least, info.largest) == (0, 0)
 
 
 def test_no_request_for_many_cells():

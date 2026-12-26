@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Distance Transformation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Distance Transformation</h1>
+<p class="summary">Normalizes and inverts the distances of a matrix that stays on the machine, as Orange's Distance Transformation: for example, to turn distances into similarities.</p>
+<p><img src="images/cloud-distance-transformation.png" alt="Cloud Distance Transformation, set to bring the distances to the interval from 0 to 1 and to subtract them from 1"></p>
+<h2>Inputs</h2>
+<ul><li><b>Distances</b>: a distance matrix on the machine, for example from <a href="cloud-distances.html">Cloud Distances</a></li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Distances</b>: the transformed distances, a second matrix on the machine</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<p>The distances (<i>X</i>) are normalized first, and then inverted.</p>
+<ul>
+<li><b>Normalization</b>: <b>To interval [0, 1]</b> or <b>[-1, 1]</b> puts the least distance of the whole matrix at the lower end and the largest at the upper one. <b>Sigmoid function</b> computes 1/(1+exp(-X)).</li>
+<li><b>Inversion</b>: <b>-X</b>, <b>1 - X</b>, <b>max(X) - X</b>, where max(X) is the largest of all distances, or <b>1/X</b>.</li>
+</ul>
+<p>With <b>No normalization</b> and <b>No inversion</b>, the distances go on as they are.</p>
+<h2>Which widgets can use the result</h2>
+<ul>
+<li><a href="cloud-distance-matrix.html">Cloud Distance Matrix</a> shows any result.</li>
+<li><b>1/X</b> of a distance of 0 is infinite, as in Orange, and each row has the distance 0 to itself. The widget says how many distances are infinite. Only Cloud Distance Matrix can use them.</li>
+<li>Negative distances, for example from <b>-X</b>, can be drawn, but not clustered: <a href="cloud-hierarchical-clustering.html">Cloud Hierarchical Clustering</a> and the sorting of <a href="cloud-distance-map.html">Cloud Distance Map</a> stop with a message.</li>
+</ul>
+<h2>Memory</h2>
+<p>The new matrix takes as much memory as the one that it is made from: 18.6 GB for 50,000 rows. If the machine hasn't enough, the widget says so and names a machine size that fits.</p>
+<h2>Differences from Orange's widget</h2>
+<p>If some distances are missing, <b>max(X) - X</b> uses the largest of the others. In Orange, all distances are missing then.</p>
+</body>
+</html>

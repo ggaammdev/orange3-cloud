@@ -3,7 +3,8 @@ Distance Map shows it.
 
 Up to :data:`MOST_DRAWN` rows, the image has a cell for each distance. Of more, the machine
 averages blocks of distances, so that every one counts, and the widget says how many each
-cell stands for. The colors belong to what is drawn: they go from 0 to the largest cell.
+cell stands for. The colors belong to what is drawn: they go from 0, or the least cell if that
+is negative, to the largest cell.
 
 The rows and columns are in the order of the matrix, or in that of a clustering, which the
 machine finds as Orange's widget does (an ``order_distances`` job). It needs memory next to
@@ -36,6 +37,7 @@ from orangecontrib.cloud.data.cloud_distances import (
     CloudDistances,
     DistancesTooLargeError,
     check_linkage_memory,
+    reading_matrix,
 )
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.distances import (
@@ -53,10 +55,8 @@ from orangecontrib.cloud.widgets.distances_viewer import (
     NO_LABELS,
     CellsPage,
     OWCloudDistancesViewer,
-    reading_matrix,
     with_columns,
 )
-from orangecontrib.cloud.widgets.owclouddistances import free
 from orangecontrib.cloud.widgets.selection import (
     Range,
     SelectionOutputs,
@@ -65,7 +65,7 @@ from orangecontrib.cloud.widgets.selection import (
     selected_rows,
     to_ranges,
 )
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
 __all__ = ["MOST_DRAWN", "OWCloudDistanceMap"]
 
@@ -247,7 +247,7 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
             task.set_status("Reading the distances")
             with reading_matrix():
                 info = task.client.distance_matrix(object_id)
-                if not info.symmetric:
+                if not self.can_show(info):
                     return _Map(info)
                 order = known
                 if order is None and sorting != self.NoOrdering:
@@ -291,11 +291,14 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
     def _say_averages(self) -> None:
         """Say how many distances a cell stands for, and what the colors belong to."""
         block, info = self._map.block, self._map.info
+        low, high = self._span
+        ends = f"0 to the largest average, {high:.4g}"
+        if low < 0:
+            ends = f"the least average, {low:.4g}, to the largest, {high:.4g}"
         self.Information.averages(
             f"Each cell of the map is the average of the {block * block:,} distances between "
             f"{block:,} {info.axis} and {block:,} {info.axis} (fewer at the end). The colors "
-            f"go from 0 to the largest average, {self._largest:.4g}. The largest distance is "
-            f"{info.largest:.4g}.",
+            f"go from {ends}. The largest distance is {info.largest:.4g}.",
             shown=block > 1,
         )
 
@@ -303,14 +306,18 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
     # Colors
 
     @property
-    def _largest(self) -> float:
-        """The largest distance or average that is drawn."""
-        return 1.0 if self._map is None else float(self._map.cells.cells.max())
+    def _span(self) -> tuple[float, float]:
+        """What the colors go from and to, of what is drawn: distances or averages. In Orange
+        they always start at 0, so all negative distances look the same."""
+        if self._map is None:
+            return 0.0, 1.0
+        cells = self._map.cells.cells
+        return min(0.0, float(cells.min())), max(0.0, float(cells.max()))
 
     def _color_map(self) -> GradientColorMap:
         palette = self.color_choice.currentData()
         thresholds = self.color_low, max(self.color_low, self.color_high)
-        return GradientColorMap(palette.lookup_table(), thresholds, span=(0.0, self._largest))
+        return GradientColorMap(palette.lookup_table(), thresholds, span=self._span)
 
     def _colors_changed(self) -> None:
         self.palette_name = self.color_choice.currentData().name

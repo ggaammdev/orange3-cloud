@@ -17,8 +17,6 @@ it has a ``MatrixInfo``, it calls :meth:`~OWCloudDistancesViewer.set_info`.
 
 from __future__ import annotations
 
-import contextlib
-from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,9 +30,8 @@ from Orange.widgets.utils.concurrent import ConcurrentMixin, TaskState
 from Orange.widgets.utils.itemmodels import VariableListModel
 from Orange.widgets.widget import Input, Msg
 
-from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import MachineHandle
-from orangecontrib.cloud.data.cloud_distances import CloudDistances, DistancesUnavailableError
+from orangecontrib.cloud.data.cloud_distances import CloudDistances, reading_matrix
 from orangecontrib.cloud.protocol.distances import (
     ATTRIBUTE_NAMES,
     CellsRequest,
@@ -43,7 +40,7 @@ from orangecontrib.cloud.protocol.distances import (
     MatrixInfo,
 )
 from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.widgets import owclouddistances  # noqa: F401 - summary of the input
+from orangecontrib.cloud.widgets import distances_output  # noqa: F401 - summary of the input
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, computed_with, machine_label
 from orangecontrib.cloud.widgets.selection import Range
 
@@ -54,21 +51,11 @@ __all__ = [
     "LabelsContextHandler",
     "OWCloudDistancesViewer",
     "PageLoader",
-    "reading_matrix",
     "with_columns",
 ]
 
 #: The indices of the first two choices of labels, as in Orange: none, and numbers from 1.
 NO_LABELS, ENUMERATION = 0, 1
-
-
-@contextlib.contextmanager
-def reading_matrix() -> Iterator[None]:
-    """In this block, an unknown ID means that the distances are no longer on the machine."""
-    try:
-        yield
-    except CloudNotFoundError as exc:
-        raise DistancesUnavailableError() from exc
 
 
 def with_columns(distances: CloudDistances, columns: list[str]) -> Table:
@@ -172,6 +159,11 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
     class Error(OWCloudBaseWidget.Error):
         empty_matrix = Msg("Distance matrix is empty.")
         not_symmetric = Msg("Distance matrix is not symmetric.")
+        infinite = Msg(
+            "Some distances are infinite, so there is no picture of them. They come from infinite "
+            "or very large values in a feature, or from 1/X of a distance of 0. Cloud Distance "
+            "Matrix shows them."
+        )
 
     settingsHandler = LabelsContextHandler()
     annotation_idx: int = ContextSetting(NO_LABELS)
@@ -180,6 +172,9 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
     LEAST_ITEMS = 1
     #: Whether to show Orange's Distance Matrix's first choice of labels for new data.
     CHOOSES_LABEL = False
+    #: Whether the widget shows any matrix. Else it needs a symmetric one without infinite
+    #: distances.
+    SHOWS_ANY = False
 
     def __init__(self):
         super().__init__()
@@ -245,7 +240,8 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
     @property
     def is_refused(self) -> bool:
         """Whether the widget can't show these distances at all."""
-        return self.Error.empty_matrix.is_shown() or self.Error.not_symmetric.is_shown()
+        errors = self.Error.empty_matrix, self.Error.not_symmetric, self.Error.infinite
+        return any(error.is_shown() for error in errors)
 
     @property
     def is_shown(self) -> bool:
@@ -261,8 +257,9 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
     def set_info(self, info: MatrixInfo) -> bool:
         """New distances have arrived: offer their labels. Whether they can be shown."""
         self.matrix_info = info
-        if not info.symmetric:
-            self.Error.not_symmetric()
+        if not self.can_show(info):
+            message = self.Error.infinite if info.symmetric else self.Error.not_symmetric
+            message()
             return False
         columns = self._label_columns(info)
         self._set_annotations(columns)
@@ -272,6 +269,10 @@ class OWCloudDistancesViewer(OWCloudBaseWidget, openclass=True):
             self.annotation_idx = 2 + names.index(info.label) if known else ENUMERATION
         self.openContext(names)
         return True
+
+    def can_show(self, info: MatrixInfo) -> bool:
+        """Whether the widget can show such distances."""
+        return self.SHOWS_ANY or (info.symmetric and not info.infinite)
 
     def _label_columns(self, info: MatrixInfo) -> list[Variable | str]:
         """The columns of the table that can label the items. Override to leave some out."""

@@ -10,13 +10,15 @@ brings the matrix to this computer, for small ones.
 
 :func:`check_memory` refuses, before the job runs, distances that don't fit
 in the machine's free memory, :func:`check_linkage_memory` a clustering of
-them, and :func:`check_embedding_memory` the methods of Cloud Manifold Learning, which
-compare all rows too; the machine checks again itself.
+them, :func:`check_transformation_memory` a second matrix, and :func:`check_embedding_memory`
+the methods of Cloud Manifold Learning, which compare all rows too; the machine checks again
+itself.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import contextlib
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +26,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.client.providers.base import MachineType
 from orangecontrib.cloud.client.providers.sizes import largest_memory_gb, smallest_machine_type
 from orangecontrib.cloud.data.remote_table import RemoteTable, RemoteTableError
+from orangecontrib.cloud.protocol.distances import second_matrix_too_large_message
 from orangecontrib.cloud.protocol.jobs import ManifoldParams
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.memory import (
@@ -51,6 +54,8 @@ __all__ = [
     "check_linkage_memory",
     "check_mds_memory",
     "check_memory",
+    "check_transformation_memory",
+    "reading_matrix",
 ]
 
 DISTANCES_UNAVAILABLE = (
@@ -78,6 +83,15 @@ class DistancesTooLargeError(RemoteTableError):
     def __init__(self, message: str, needed_bytes: int):
         super().__init__(message)
         self.needed_bytes = needed_bytes
+
+
+@contextlib.contextmanager
+def reading_matrix() -> Iterator[None]:
+    """In this block, an unknown ID means that the distances are no longer on the machine."""
+    try:
+        yield
+    except CloudNotFoundError as exc:
+        raise DistancesUnavailableError() from exc
 
 
 @dataclass(frozen=True)
@@ -115,10 +129,8 @@ class CloudDistances:
         """Download Orange's ``DistMatrix`` (``GET /v1/objects/{id}``); only
         for small matrices."""
         object_id = self.resolve(machine_id)
-        try:
+        with reading_matrix():
             return client.get_object(object_id)
-        except CloudNotFoundError as exc:
-            raise DistancesUnavailableError() from exc
 
 
 def check_memory(
@@ -170,6 +182,20 @@ def check_linkage_memory(
     if needed > free:
         message = linkage_too_large_message(n_items, linkage, distances.axis, needed, free)
         _too_large(message, needed + 8 * n_items**2, info, sizes)
+    return needed
+
+
+def check_transformation_memory(
+    distances: CloudDistances, info: InfoResponse, sizes: Sequence[MachineType] = ()
+) -> int:
+    """The memory of a second matrix as large as the ``distances``; raises
+    :class:`DistancesTooLargeError` as :func:`check_memory` does. The machine it names has
+    room for both."""
+    needed = 8 * distances.n_items**2
+    free = int(FREE_SHARE * info.memory_free_bytes)
+    if needed > free:
+        message = second_matrix_too_large_message(distances.n_items, distances.axis, needed, free)
+        _too_large(message, 2 * needed, info, sizes)
     return needed
 
 

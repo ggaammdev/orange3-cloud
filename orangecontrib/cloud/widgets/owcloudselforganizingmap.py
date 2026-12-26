@@ -41,7 +41,6 @@ from orangecontrib.cloud.protocol.self_organizing_map import (
 )
 from orangecontrib.cloud.widgets.finding import LONG_RUNTIME_TEXT, KeepsFound
 from orangecontrib.cloud.widgets.map_view import MISSING_NAME, ROWS_COLOR, MapView, counts_text
-from orangecontrib.cloud.widgets.owclouddistances import free
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS
 from orangecontrib.cloud.widgets.selection import (
     OWCloudSelectionViewer,
@@ -50,7 +49,7 @@ from orangecontrib.cloud.widgets.selection import (
     group_names,
 )
 from orangecontrib.cloud.widgets.step import RandomSeed
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask, free
 from orangecontrib.cloud.widgets.viewer import ViewerResult
 
 __all__ = ["OWCloudSelfOrganizingMap"]

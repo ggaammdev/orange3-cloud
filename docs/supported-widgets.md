@@ -116,7 +116,8 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Correspondence Analysis**: stops with the error above. Use Cloud Correspondence Analysis, which has its options and counts all rows. Its Coordinates output is that of Correspondence Analysis, a small local table.
 - **Distance Matrix**: can't take Cloud Distances' output, and Orange's Distances gives it only the 1 × 1 matrix of the empty row. Use Cloud Distance Matrix, which shows the matrix on the machine a page at a time, and sends the selected items on as a smaller matrix.
 - **Distance Map**: the same. Use Cloud Distance Map, which draws all distances (averages of blocks when there are more than 1,000 rows), sorted by clustering as in Orange, and gives Selected Data and Data as in Orange.
-- **Distance Transformation, Save Distance Matrix**: can't take Cloud Distances' output either, and have no Cloud version. The other widgets that take Cloud Distances' output are Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot.
+- **Distance Transformation**: the same. Use Cloud Distance Transformation, which has its options and makes a second matrix on the machine.
+- **Save Distance Matrix**: can't take Cloud Distances' output either, and has no Cloud version. The other widgets that take Cloud Distances' output are Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot.
 - **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.
 - **CN2 Rule Viewer**: has no cloud model to show, because CN2 Rule Induction can't train one on the machine.
 - **Pythagorean Forest**: stops with an error on a downloaded Random Forest, because it needs the training rows, which the model doesn't contain (nor one from Load Model).

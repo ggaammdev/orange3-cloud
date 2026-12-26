@@ -144,6 +144,7 @@ Start with **Cloud File** and connect its output the way you would connect Orang
 | Cloud Silhouette Plot | Shows how well each row fits into its cluster, as Orange's Silhouette Plot, computed from all rows. For large tables it draws the outline of the bars, and a range of silhouettes that you select goes on as its rows. |
 | Cloud Venn Diagram | Shows how many rows or columns up to five tables have in common, as Orange's Venn Diagram, from all rows. The selected regions go on as a cloud table. |
 | Cloud Distances, Cloud Hierarchical Clustering | Distance matrices kept on the machine, and their clustering. |
+| Cloud Distance Transformation | Normalizes and inverts the distances of such a matrix, as Orange's Distance Transformation. |
 | Cloud Distance Matrix, Cloud Distance Map | Show a distance matrix that stays on the machine, a page at a time or as an image sorted by clustering, as Orange's Distance Matrix and Distance Map. In the image of a large matrix, each cell is the average of a block of distances, so every one counts. The selected rows go on as a cloud table. |
 
 Each widget's help page (press F1 or click "?" in the widget) explains its options. [docs/supported-widgets.md](docs/supported-widgets.md) lists what each of Orange's own widgets does on cloud data, and what to use instead of the ones that don't work.

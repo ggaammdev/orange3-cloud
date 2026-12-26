@@ -125,6 +125,7 @@ CLOUD_VERSIONS = {
     "Venn Diagram": "Cloud Venn Diagram",
     "Distance Matrix": "Cloud Distance Matrix",
     "Distance Map": "Cloud Distance Map",
+    "Distance Transformation": "Cloud Distance Transformation",
 }
 
 
@@ -211,6 +212,7 @@ def test_doc_points_to_cloud_widgets():
         owclouddiscretize,
         owclouddistancemap,
         owclouddistancematrix,
+        owclouddistancetransformation,
         owclouddownload,
         owcloudfreeviz,
         owcloudgroupby,
@@ -293,6 +295,7 @@ def test_doc_points_to_cloud_widgets():
             owcloudvenndiagram,
             owclouddistancematrix,
             owclouddistancemap,
+            owclouddistancetransformation,
         )
         for name in module.__all__
         if name.startswith("OW")

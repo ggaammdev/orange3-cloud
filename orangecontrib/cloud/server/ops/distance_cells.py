@@ -3,8 +3,8 @@
 
 The first answers with what a widget has to know of all distances
 (:class:`~orangecontrib.cloud.protocol.distances.MatrixInfo`): the least and the largest
-one, and whether the matrix is symmetric. That reads the whole matrix once, in tiles that
-the worker's threads share, and the worker remembers it.
+one, whether some are infinite, and whether the matrix is symmetric. That reads the whole
+matrix once, in tiles that the worker's threads share, and the worker remembers it.
 
 The second answers with a part of the matrix: a page of distances, or averages of blocks
 of them, in the order of the matrix or in one that an ``order_distances`` job made. An
@@ -45,10 +45,6 @@ from orangecontrib.cloud.server.worker import OperationError, worker_store
 
 __all__ = ["label_column", "matrix_cells", "matrix_info", "router"]
 
-INFINITE_MESSAGE = (
-    "Some distances are infinite, so they can't be shown. A feature has infinite or very large "
-    "values: leave it out, or the rows with these values."
-)
 #: Side of the tiles that one thread goes through at a time.
 TILE = 1024
 #: What was found out about the last matrices, by their IDs.
@@ -62,13 +58,26 @@ def _in_threads(function: Callable, *arguments: Iterable) -> list:
         return list(pool.map(function, *arguments))
 
 
-def _tile(matrix: np.ndarray, i: int, j: int) -> tuple[float, float, bool]:
+def _extremes(part: np.ndarray, limit: float) -> tuple[float, float, bool]:
+    """The least and the largest distance of a part of the matrix (NaN: it has none), but for
+    those beyond ``limit``, and whether there are such ones."""
+    least, largest = np.fmin.reduce(part, axis=None), np.fmax.reduce(part, axis=None)
+    if not max(-least, largest) > limit:
+        return least, largest, False
+    part = part[np.abs(part) <= limit]
+    if not len(part):
+        return np.nan, np.nan, True
+    return part.min(), part.max(), True
+
+
+def _tile(matrix: np.ndarray, i: int, j: int, limit: float) -> tuple[float, float, bool, bool]:
     """The least and the largest distance of a tile above the diagonal and the one below
-    that mirrors it, and whether they are the same (as ``DistMatrix.is_symmetric``)."""
+    that mirrors it, whether some are beyond ``limit``, and whether the tiles are the same (as
+    ``DistMatrix.is_symmetric``)."""
     upper, lower = (matrix[a : a + TILE, b : b + TILE] for a, b in ((i, j), (j, i)))
-    least = min(np.fmin.reduce(part, axis=None) for part in (upper, lower))
-    largest = max(np.fmax.reduce(part, axis=None) for part in (upper, lower))
-    return float(least), float(largest), bool(np.allclose(upper, lower.T))
+    (*ends, beyond), (*others, also) = (_extremes(part, limit) for part in (upper, lower))
+    least, largest = np.fmin(ends[0], others[0]), np.fmax(ends[1], others[1])
+    return least, largest, beyond or also, bool(np.allclose(upper, lower.T))
 
 
 def _labels(matrix: Any) -> tuple[list[str], str | None]:
@@ -93,20 +102,21 @@ def matrix_info(matrix: Any) -> MatrixInfo:
     if not n or values.shape != (n, n):
         raise OperationError(ErrorCode.BAD_REQUEST, "The distances aren't a square matrix.")
     corners = [(i, j) for i in range(0, n, TILE) for j in range(i, n, TILE)]
-    least, largest, mirrored = zip(
-        *_in_threads(lambda corner: _tile(values, *corner), corners), strict=True
+    # The sum of larger ones can be infinite. Orange's Euclidean distances to an infinite value
+    # can be the largest number there is.
+    limit = np.finfo(float).max / n**2
+    least, largest, infinite, mirrored = zip(
+        *_in_threads(lambda corner: _tile(values, *corner, limit), corners), strict=True
     )
-    least, largest = min(least), max(largest)
-    # Orange's Euclidean distances to an infinite value can be the largest number there is.
-    if max(-least, largest) > np.finfo(float).max / n**2:  # then the averages are infinite
-        raise OperationError(ErrorCode.BAD_REQUEST, INFINITE_MESSAGE)
     names, first = _labels(matrix)
     return MatrixInfo(
         n_items=n,
         axis="columns" if getattr(matrix, "axis", 1) == 0 else "rows",
         symmetric=all(mirrored),
-        least=np.nan_to_num(least),  # without any known distance, as in one of NaN
-        largest=np.nan_to_num(largest),
+        # NaN: without any known distance.
+        least=np.nan_to_num(np.fmin.reduce(least)),
+        largest=np.nan_to_num(np.fmax.reduce(largest)),
+        infinite=any(infinite),
         zero_diagonal=bool(np.allclose(np.diagonal(values), 0)),
         label_columns=names,
         label=first,

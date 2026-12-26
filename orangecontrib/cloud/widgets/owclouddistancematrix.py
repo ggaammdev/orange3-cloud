@@ -23,7 +23,7 @@ from Orange.widgets.utils.itemselectionmodel import SymmetricSelectionModel, sel
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Output
 
-from orangecontrib.cloud.data.cloud_distances import CloudDistances
+from orangecontrib.cloud.data.cloud_distances import CloudDistances, reading_matrix
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt
@@ -32,17 +32,15 @@ from orangecontrib.cloud.widgets.distances_viewer import (
     NO_LABELS,
     CellsPage,
     OWCloudDistancesViewer,
-    reading_matrix,
     with_columns,
 )
-from orangecontrib.cloud.widgets.owclouddistances import free
 from orangecontrib.cloud.widgets.selection import (
     Range,
     SelectionOutputs,
     n_positions,
     selected_rows,
 )
-from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.task import CloudTask, free
 
 __all__ = ["OWCloudDistanceMatrix", "selected_distances"]
 
@@ -85,7 +83,7 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
     priority = 72
     keywords = "cloud distance matrix, view distances"
 
-    CHOOSES_LABEL = True
+    CHOOSES_LABEL = SHOWS_ANY = True
 
     class Outputs:
         distances = Output(
