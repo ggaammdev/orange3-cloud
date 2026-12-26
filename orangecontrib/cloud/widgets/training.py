@@ -1,5 +1,5 @@
-"""The base of the Cloud widgets that train Orange's learners on the machine: Cloud Learner
-and Cloud Test & Score.
+"""The base of the Cloud widgets that train Orange's learners on the machine: Cloud Learner,
+Cloud Test & Score and Cloud Parameter Fitter.
 
 * **Stop.** Training can take long with any learner, and nothing says how long beforehand. So
   these widgets always have a button that stops the run, and starts it again after that.
@@ -11,7 +11,7 @@ and Cloud Test & Score.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from AnyQt.QtWidgets import QWidget
@@ -106,13 +106,21 @@ class OWCloudTrainingWidget(OWCloudBaseWidget, openclass=True):
         job: Mapping[str, Any],
         verb: str,
         progress_range: tuple[float, float] = (0.0, 1.0),
+        on_values: Callable[[dict[str, Any]], None] | None = None,
     ) -> JobResult:
         """The result of the job, with the ``inputs``, ``params`` and ``objects`` of ``job``,
         after saying how long it takes if that is long: "``verb`` CN2 Rule Induction on 100,000
-        rows takes about 3 hours". Raises :class:`NotStarted` if it is very long."""
-        asks = {**job, "params": {**job.get("params", {}), "most_seconds": LONG_RUNTIME}}
-        first = task.client.submit_job(kind, **asks)
-        result = task.wait_for_job(first, progress_range=progress_range, of_whole_task=True)
+        rows takes about 3 hours". Raises :class:`NotStarted` if it is very long. ``on_values``
+        is as for :meth:`~.task.CloudTask.wait_for_job`."""
+
+        def run(params: Mapping[str, Any]) -> JobResult:
+            started = task.client.submit_job(kind, **{**job, "params": params})
+            return task.wait_for_job(
+                started, progress_range=progress_range, of_whole_task=True, on_values=on_values
+            )
+
+        params = job.get("params", {})
+        result = run({**params, "most_seconds": LONG_RUNTIME})
         values = result.values
         if result.objects or "expected_seconds" not in values:
             return result
@@ -121,7 +129,7 @@ class OWCloudTrainingWidget(OWCloudBaseWidget, openclass=True):
         if values["expected_seconds"] > VERY_LONG and not self._anyway:
             raise NotStarted(text, duration)
         task.send_partial((text, duration))
-        return task.run_job(kind, **job, progress_range=progress_range)
+        return run(params)
 
     # ------------------------------------------------------------------
 

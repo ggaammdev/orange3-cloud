@@ -38,6 +38,7 @@ OPERATION_MODULES = (
     "som",
     "table_files",
     "tsne",
+    "validate",
 )
 
 

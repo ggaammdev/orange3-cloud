@@ -21,6 +21,7 @@ Operations and what they get (:class:`~.worker.JobContext`) are in
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import os
@@ -96,6 +97,7 @@ class _Job:
     state: JobState = JobState.QUEUED
     progress: float = 0.0
     status: str = ""
+    values: dict[str, Any] = field(default_factory=dict)
     error: ErrorResponse | None = None
     created_at: datetime = field(default_factory=utc_now)
     started_at: datetime | None = None
@@ -110,6 +112,7 @@ class _Job:
             state=self.state,
             progress=self.progress,
             status=self.status,
+            values=self.values,
             error=self.error,
             created_at=self.created_at,
             started_at=self.started_at,
@@ -485,6 +488,8 @@ class JobManager:
                 job.progress = msg["progress"]
             if "status" in msg:
                 job.status = msg["status"]
+            if "values" in msg:
+                job.values = json.loads(msg["values"])
 
     def _on_worker_death(self, death) -> None:
         # Called by the nanny, on the cluster's event loop.

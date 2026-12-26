@@ -31,6 +31,7 @@ job, whose own runtime already counts that time.
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 import time
 import traceback
@@ -404,6 +405,11 @@ class JobContext:
         if status is not None:
             msg["status"] = status
         _emit(msg)
+
+    def found(self, values: dict[str, Any]) -> None:
+        """Report what is known of the job's values before its end: all that it has found so
+        far (JSON values)."""
+        _emit({"job": self.job_id, "values": json.dumps(values)})  # Dask would change lists
 
     @property
     def cancelled(self) -> bool:

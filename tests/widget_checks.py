@@ -480,6 +480,7 @@ CHECKS: dict[str, Check] = {
     "Feature as Predictor: probabilities": Check(
         "evaluate.owfeatureaspredictor.OWFeatureAsPredictor", outcome="crash"
     ),
+    # Cloud Parameter Fitter: test_cloud_parameter_fitter.py
     "Parameter Fitter": Check("evaluate.owparameterfitter.OWParameterFitter", extra=_learner),
     "Permutation Plot": Check("evaluate.owpermutationplot.OWPermutationPlot", extra=_learner),
     # Unsupervised

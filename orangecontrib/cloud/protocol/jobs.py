@@ -40,6 +40,8 @@ __all__ = [
     "ProjectResult",
     "SOMColorsParams",
     "SOMParams",
+    "ValidateParams",
+    "ValidateResult",
 ]
 
 
@@ -69,6 +71,7 @@ class JobKind(str, Enum):
 
     FIT = "fit"
     EVALUATE = "evaluate"
+    VALIDATE = "validate"  #: scores of learners on their training data and on other rows
     PREDICT = "predict"
     KMEANS = "kmeans"
     TSNE = "tsne"
@@ -168,6 +171,39 @@ class JobRequest(BaseModel):
     params: dict[str, JsonValue] = Field(default_factory=dict)
     #: Names of the pickle parts sent with the request, e.g. ``["learners"]``.
     parts: list[str] = Field(default_factory=list)
+
+
+class ValidateParams(BaseModel):
+    """The ``params`` of a ``validate`` job, whose part ``learners`` is a list of learners.
+    Its values are a :class:`ValidateResult`."""
+
+    #: The folds of the cross-validation.
+    folds: int = Field(default=7, ge=2)
+    #: What the job's status and errors call the learners; ``None``: their own names.
+    names: list[str] | None = None
+    #: As for ``evaluate``: if learners of CN2 Rule Induction take longer than this
+    #: (seconds), the job only says so.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class ValidateResult(BaseModel):
+    """The values of a ``validate`` job's result. While it runs, its :attr:`JobInfo.values`
+    has the ``scores`` so far."""
+
+    #: The rows with a target value: the others aren't used.
+    rows: int
+    rows_without_target: int = 0
+    #: Orange's scorer: ``AUC`` for a categorical target, ``R2`` for a numeric one.
+    scorer: str
+    #: For each learner, trained and scored on all rows, and cross-validated; ``None`` where
+    #: a score can't be computed. While the job runs, ``None`` for a learner that isn't done.
+    scores: list[tuple[float | None, float | None] | None]
+    #: How the parts ran, as for ``evaluate``.
+    parts: int
+    parallel: int
+    threads_per_part: int
+    part_memory_bytes: list[int]
+    parts_run_again: int
 
 
 class PlotScoresParams(BaseModel):
@@ -501,6 +537,9 @@ class JobInfo(BaseModel):
     #: Set when the job failed or was cancelled; its message says why, e.g.
     #: that the machine cancelled it because Orange had been silent too long.
     error: ErrorResponse | None = None
+    #: What a job that finds one thing after the other (``validate``) has found so far, as
+    #: in :attr:`JobResult.values`.
+    values: dict[str, JsonValue] = Field(default_factory=dict)
     created_at: datetime
     started_at: datetime | None = None
     finished_at: datetime | None = None

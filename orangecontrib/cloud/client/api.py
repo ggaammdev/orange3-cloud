@@ -108,6 +108,9 @@ STATS_TIMEOUT = httpx.Timeout(600.0, connect=10.0)
 #: when a widget closes or Orange quits: it doesn't wait long for the machine.
 CANCEL_TIMEOUT = httpx.Timeout(5.0, connect=3.0)
 
+#: :meth:`CloudClient.wait_for_job` asks for the job's state this often at first (seconds).
+POLL_INTERVAL = 0.2
+
 #: ``on_progress(fraction, text)`` for jobs, with fraction from 0 to 1.
 ProgressCallback = Callable[[float, str], None]
 
@@ -582,17 +585,18 @@ class CloudClient:
         job: str | JobInfo,
         on_progress: ProgressCallback | None = None,
         should_cancel: Callable[[], bool] | None = None,
-        poll_interval: float = 0.2,
+        on_values: Callable[[dict[str, Any]], None] | None = None,
         max_poll_interval: float = 1.0,
         timeout: float | None = None,
     ) -> JobResult:
         """Wait until a job finishes and return its result.
 
-        Polls ``GET /v1/jobs/{id}``, starting every ``poll_interval`` seconds
+        Polls ``GET /v1/jobs/{id}``, starting every :data:`POLL_INTERVAL` seconds
         and slowing down gently to ``max_poll_interval``.
 
         * ``on_progress(fraction, text)`` is called whenever the progress or
-          the status text changes.
+          the status text changes, and ``on_values(values)`` whenever the job has
+          found more of its values (:attr:`JobInfo.values`).
         * ``should_cancel()`` is checked often (also between polls); when it
           returns True, the job is cancelled on the machine (waiting at most
           :data:`CANCEL_TIMEOUT`) and :class:`CloudCancelled` is raised.
@@ -604,8 +608,9 @@ class CloudClient:
         """
         job_id = job.id if isinstance(job, JobInfo) else job
         deadline = None if timeout is None else time.monotonic() + timeout
-        interval = poll_interval
+        interval = POLL_INTERVAL
         last: tuple[float, str] | None = None
+        found: dict[str, Any] = {}
 
         def cancel_requested() -> bool:
             if should_cancel is not None and should_cancel():
@@ -619,6 +624,9 @@ class CloudClient:
             if on_progress is not None and (info.progress, info.status) != last:
                 last = (info.progress, info.status)
                 on_progress(info.progress, info.status)
+            if on_values is not None and info.values != found:
+                found = info.values
+                on_values(found)
             if info.state == JobState.DONE:
                 return self.job_result(job_id)
             if info.state.finished:

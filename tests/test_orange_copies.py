@@ -36,6 +36,7 @@ _GROUP_BY = "Orange.widgets.data.owgroupby"
 _PIVOT = "Orange.widgets.data.owpivot"
 _AGGREGATE = "Orange.widgets.data.owaggregatecolumns"
 _SPLIT = "Orange.widgets.data.owsplit"
+_PARAMETER_FITTER = "Orange.widgets.evaluate.owparameterfitter"
 _COLUMN_PREDICTOR = "Orange.widgets.evaluate.owfeatureaspredictor:OWFeatureAsPredictor"
 _IMPUTE = "Orange.widgets.data.owimpute"
 _IMPUTERS = "Orange.preprocess.impute"
@@ -231,6 +232,12 @@ COPIES: dict[str, dict[str, str]] = {
     "widgets/owcloudfeatureaspredictor.py: OWCloudFeatureAsPredictor": {
         _COLUMN_PREDICTOR: "338dd1a260e0ce88",
         "Orange.modelling.column:valid_prob_range": "84cfe092748ccb47",
+    },
+    "widgets/owcloudparameterfitter.py: OWCloudParameterFitter": {
+        f"{_PARAMETER_FITTER}:OWParameterFitter": "be63b58283cd63de",
+        f"{_PARAMETER_FITTER}:FitterPlot": "dd21bbad5dd488ba",
+        f"{_PARAMETER_FITTER}:_search": "4768bd6b4d928fc1",
+        "Orange.base:Learner.FittedParameter": "ca2ccfaad5e73f02",
     },
     "widgets/owcloudunique.py: OWCloudUnique": {
         _UNIQUE: "b7c406c1d575f36d",
@@ -882,6 +889,10 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_FOREST}.set_rf": "c121783962b845f3",
         f"{_FOREST}.commit": "31b576b9b7fa6fe6",
         "Orange.utils.tree.skltreeadapter:SklTreeAdapter.get_indices": "14b576bd03e8644d",
+    },
+    "server/ops/validate.py: Validation": {
+        f"{_PARAMETER_FITTER}:_search": "4768bd6b4d928fc1",
+        f"{_PARAMETER_FITTER}:_validate": "f0ef8396920839f7",
     },
     "server/ops/stacking.py: train_folds": {
         "Orange.ensembles.stack:StackedLearner": "d70abb5cde279276",

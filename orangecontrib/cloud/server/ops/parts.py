@@ -1,5 +1,5 @@
-"""The parts of an ``evaluate`` job, run side by side in the job worker, and those of a
-``fit`` job of Stacking (:mod:`.learn`).
+"""The parts of an ``evaluate`` or ``validate`` job, run side by side in the job worker, and
+those of a ``fit`` job of Stacking (:mod:`.learn`).
 
 A part is one learner on one fold (or on the test data), and every part is
 its own Dask task: the job's task secedes from the worker's thread pool
@@ -22,7 +22,8 @@ One part always runs.
 
 Each process's own memory (USS) is sampled while it runs. A learner's parts
 count with :data:`MIN_PART_MEMORY_FACTOR` × the tables until one of them uses
-more, then with the most that one used, plus :data:`MEMORY_MARGIN`. When the
+more, then with the most that one used, plus :data:`MEMORY_MARGIN` (learners that are
+:attr:`Run.alike` count with the most that any of them used). When the
 processes together use more than the budget, the part started last is stopped
 and runs again later, and from then on no more processes run at a time than
 were left. A part that the system's OOM killer stops runs again in the same
@@ -120,7 +121,8 @@ class Part:
 
 @dataclass
 class Run:
-    """What the parts of one job share in this process."""
+    """What the parts of one job share in this process. A subclass can give the parts other
+    tables (:meth:`tables`), and use up each part when it is done (:meth:`part_done`)."""
 
     data: Any
     test_data: Any
@@ -132,6 +134,24 @@ class Run:
     parts: dict[Key, Part] = field(default_factory=dict)
     #: The share of the job's progress that all parts take together.
     progress: float = 0.98
+    #: Whether the learners are so alike that a part of one needs about as much memory as a
+    #: part of another.
+    alike: bool = False
+
+    def tables(self, fold: int, learner_i: int) -> tuple[Any, Any]:
+        """The tables that a part trains on and predicts. Called where the part runs."""
+        if self.indices is None:
+            return self.data, self.test_data
+        train_i, test_i = self.indices[fold]
+        return self.data[train_i], self.data[test_i]
+
+    def fold_name(self, fold: int) -> str:
+        """What the job's status calls the fold."""
+        return f"fold {fold + 1}" if self.indices is not None else "test data"
+
+    def part_done(self, key: Key) -> None:
+        """Called in the job's thread when the part ``key`` is in :attr:`parts`. It may raise
+        an error, which ends the job."""
 
 
 #: The parts of running jobs by job ID (each part looks them up here).
@@ -241,11 +261,7 @@ _malloc_trim: Any = None
 
 
 def _fit_predict(run: Run, fold: int, learner_i: int, n_jobs: int) -> Part:
-    if run.indices is None:
-        train, test = run.data, run.test_data
-    else:
-        train_i, test_i = run.indices[fold]
-        train, test = run.data[train_i], run.data[test_i]
+    train, test = run.tables(fold, learner_i)
     part = Part(fold, learner_i, len(test))
     learner = loads(run.learners[learner_i])
     try:
@@ -350,11 +366,12 @@ class _PartRunner:
         """Progress after the part ``key`` (fold, learner) is done."""
         self.done += 1
         fold, learner_i = key
-        where = f"fold {fold + 1}" if self.run.indices is not None else "test data"
         self.ctx.progress(
             self.run.progress * self.done / self.total,
-            f"{self.done} of {self.total} done ({self.run.names[learner_i]}, {where})",
+            f"{self.done} of {self.total} done "
+            f"({self.run.names[learner_i]}, {self.run.fold_name(fold)})",
         )
+        self.run.part_done(key)
 
     def run_here(self) -> None:
         """Run the parts one after another in this thread (tests)."""
@@ -449,7 +466,8 @@ class _PartRunner:
         part_memory = self.schedule.part_memory
         used = {key: self.run.forked.memory(_part_name(key)) for key in running}
         for (_, learner_i), uss in used.items():
-            part_memory[learner_i] = max(part_memory[learner_i], int((1 + MEMORY_MARGIN) * uss))
+            for i in part_memory if self.run.alike else (learner_i,):
+                part_memory[i] = max(part_memory[i], int((1 + MEMORY_MARGIN) * uss))
         if len(running) > 1 and sum(used.values()) > budget:
             last = max(running, key=self.started.__getitem__)
             self.run.forked.stop(_part_name(last))

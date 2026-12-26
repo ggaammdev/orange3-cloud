@@ -401,7 +401,7 @@ def test_progress_with_recorded_steps():
         """Where the bar was during a job of 0, 50 and 100 % on ``data``."""
         shown, table = [], SimpleNamespace(id="t")
 
-        def wait_for_job(job, on_progress, should_cancel):
+        def wait_for_job(job, on_progress, should_cancel, **_):
             for fraction in (0.0, 0.5, 1.0):
                 on_progress(fraction, "")
             return SimpleNamespace(tables={"table": table})

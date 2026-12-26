@@ -139,10 +139,12 @@ class CloudTask:
         *,
         progress_range: tuple[float, float] = (0.0, 1.0),
         of_whole_task: bool = False,
+        on_values: Callable[[dict[str, Any]], None] | None = None,
     ) -> JobResult:
         """Wait for a job started otherwise (e.g. ``POST /v1/tables/{id}/export``), as
         :meth:`run_job` does, and return its result. ``of_whole_task``: the job does a part
-        of the task's work, but says how far all of it is."""
+        of the task's work, but says how far all of it is. ``on_values`` gets what the job
+        has found so far, whenever that is more (``JobInfo.values``)."""
         low, high = progress_range
 
         def show(fraction: float) -> None:
@@ -150,7 +152,7 @@ class CloudTask:
                 self.set_progress(low + (high - low) * fraction)
 
         try:
-            result = self._wait(job, show)
+            result = self._wait(job, show, on_values)
         except CloudConnectionError:
             self._lost_jobs.append(job.id)
             raise
@@ -158,13 +160,18 @@ class CloudTask:
             self.set_progress(high)
         return result
 
-    def _wait(self, job: JobInfo, on_progress: Callable[[float], None]) -> JobResult:
+    def _wait(
+        self,
+        job: JobInfo,
+        on_progress: Callable[[float], None],
+        on_values: Callable[[dict[str, Any]], None] | None = None,
+    ) -> JobResult:
         def report(fraction: float, text: str) -> None:
             on_progress(fraction)
             if text:
                 self.set_status(text)
 
-        result = self.client.wait_for_job(job, report, should_cancel=self.is_cancelled)
+        result = self.client.wait_for_job(job, report, self.is_cancelled, on_values=on_values)
         self.job_results.append(result)
         return result
 

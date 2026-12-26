@@ -7,12 +7,11 @@ or tests on the test data, the way Orange's Test & Score does (the same
 splits: ``CrossValidation(k, stratified, random_state=42)``), on all rows.
 
 **Parallelism.** Every learner × fold is a part, its own Dask task, in the
-worker that holds the table (:mod:`.parts`): scikit-learn learners in the
-worker's threads, and on Linux learners that hold Python's GIL (e.g.
-Orange's own tree) in processes forked from the worker, which share the
-table copy-on-write. Parts run side by side as far as the worker's threads
-and memory allow. The values ``parallel``, ``threads_per_part``,
-``part_memory_bytes``, ``processes`` and ``parts_run_again`` report how.
+worker that holds the table (:mod:`.parts`). On Linux the parts run in
+processes forked from the worker, which share the table copy-on-write. They
+run side by side as far as the worker's threads and memory allow. The values
+``parallel``, ``threads_per_part``, ``part_memory_bytes``, ``processes`` and
+``parts_run_again`` report how.
 
 **Result.** An Orange ``Results`` object is assembled on the machine and
 stored as object ``results`` (kind ``results``; its ``size_bytes`` is the
@@ -51,8 +50,10 @@ __all__ = [
     "CROSS_VALIDATION",
     "RANDOM_STATE",
     "TEST_ON_TEST_DATA",
+    "check_learners",
     "evaluate_operation",
     "results_one_vs_rest",
+    "score",
     "score_results",
     "usable_scorers",
 ]
@@ -121,7 +122,8 @@ def results_one_vs_rest(results: Any, pos_index: int) -> Any:
     return res
 
 
-def _score(scorer: type, results: Any, target: int | None) -> float | None:
+def score(scorer: type, results: Any, target: int | None = None) -> float | None:
+    """The score of the only learner in ``results``; ``None`` where it can't be computed."""
     import warnings
 
     from sklearn.exceptions import UndefinedMetricWarning
@@ -161,12 +163,12 @@ def score_results(
             if failed:
                 row = [None] * len(scorers)
             elif target is None:
-                row = [_score(s, single, None) for s in scorers]
+                row = [score(s, single, None) for s in scorers]
             elif not one_vs_rest:
-                row = [_score(s, single, target) for s in scorers]
+                row = [score(s, single, target) for s in scorers]
             else:
                 ovr = results_one_vs_rest(single, target)
-                row = [_score(s, ovr, 1) for s in scorers]
+                row = [score(s, ovr, 1) for s in scorers]
             scores[key].append(row)
     return scores
 
@@ -175,7 +177,8 @@ def score_results(
 # The operation
 
 
-def _check_learners(learners: Any) -> list[Any]:
+def check_learners(learners: Any) -> list[Any]:
+    """The job's part ``learners``, if it is a list of Orange's learners."""
     from Orange.base import Learner
 
     if not isinstance(learners, (list, tuple)) or not learners:
@@ -286,7 +289,7 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
     from Orange.evaluation import CrossValidation
 
     data = ctx.table("data")
-    learners = _check_learners(ctx.parts.get("learners"))
+    learners = check_learners(ctx.parts.get("learners"))
     method = ctx.params.get("method", CROSS_VALIDATION)
     if data.domain.class_var is None:
         raise OperationError(ErrorCode.BAD_REQUEST, "The data has no target variable.")
