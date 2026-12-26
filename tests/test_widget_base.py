@@ -399,7 +399,7 @@ def test_progress_with_recorded_steps():
 
     def bar(state, n_runs=1):
         """Where the bar was during a job of 0, 50 and 100 % on ``data``."""
-        shown, table = [], SimpleNamespace(id="t")
+        shown, table = [], SimpleNamespace(id="t", n_rows=5)
 
         def wait_for_job(job, on_progress, should_cancel, **_):
             for fraction in (0.0, 0.5, 1.0):

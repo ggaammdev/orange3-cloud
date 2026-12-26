@@ -99,6 +99,7 @@ from orangecontrib.cloud.client.providers.base import (
     ProviderError,
 )
 from orangecontrib.cloud.client.session import CloudSession, SessionState
+from orangecontrib.cloud.data.remote_table import CloudRef
 from orangecontrib.cloud.gui.machine_size import size_hints
 from orangecontrib.cloud.gui.quit_question import install_quit_question
 from orangecontrib.cloud.gui.relay import receiver
@@ -106,6 +107,7 @@ from orangecontrib.cloud.gui.settings_dialog import show_settings_dialog
 from orangecontrib.cloud.gui.stop_machine import can_stop, confirm_stop
 from orangecontrib.cloud.protocol.jobs import JobResult
 from orangecontrib.cloud.protocol.machine import InfoResponse
+from orangecontrib.cloud.widgets.summaries import show_counted_rows
 from orangecontrib.cloud.widgets.task import CloudTask, run_again_if_gone
 
 __all__ = ["OWCloudBaseWidget", "computed_with"]
@@ -210,6 +212,7 @@ class _Outcome:
     info: InfoResponse | None
     handle: MachineHandle | None
     job_results: list[JobResult] = field(default_factory=list)
+    counted: list[tuple[CloudRef, int]] = field(default_factory=list)
 
     @property
     def runtime_seconds(self) -> float | None:
@@ -466,7 +469,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
             with client.giving_up_when(task.is_cancelled):
                 task.cancel_lost_jobs()
                 value = run_again_if_gone(fn, task)
-            return _Outcome(value, callback, info, handle, task.job_results)
+            return _Outcome(value, callback, info, handle, task.job_results, task.counted)
 
         self.start(work)
         self.end_before_closing(self.task)
@@ -536,6 +539,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         self._set_cloud_status(
             self.cloud_status_text(outcome.info, outcome.handle, outcome.runtime_seconds)
         )
+        show_counted_rows(self, outcome.counted)
         outcome.callback(outcome.value)
 
     def on_partial_result(self, result: Any) -> None:

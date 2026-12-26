@@ -79,6 +79,8 @@ class CloudTask:
         self._begin = self._bar = 0.0
         #: Results of the jobs run so far (for the status line's runtime).
         self.job_results: list[JobResult] = []
+        #: Cloud tables whose rows the machine has counted (after a filter), and their number.
+        self.counted: list[tuple[CloudRef, int]] = []
 
     def is_cancelled(self) -> bool:
         """True once the user cancelled the task."""
@@ -233,8 +235,19 @@ class CloudTask:
         """The ID on the machine of the cloud table ``data``, with its steps
         replayed (:func:`~orangecontrib.cloud.data.remote_table.resolve`), which takes
         ``share`` of what is left of the progress bar."""
-        wait = self._replaying(data.ref, share) if is_cloud_table(data) else None
-        return resolve(data, self.client, self.machine_id, wait, used_as)
+        if not is_cloud_table(data):
+            return resolve(data, self.client)  # raises
+        replaying, last = self._replaying(data.ref, share), None
+
+        def wait(job: JobInfo) -> JobResult:
+            nonlocal last
+            last = replaying(job)
+            return last
+
+        table_id = resolve(data, self.client, self.machine_id, wait, used_as)
+        if last is not None:  # the last job made the table itself
+            self.counted.append((data.ref, last.tables["table"].n_rows))
+        return table_id
 
     def n_rows(self, data: RemoteTable) -> int:
         """The rows of the cloud table ``data``, from the machine if they aren't

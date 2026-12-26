@@ -14,6 +14,7 @@ from test_derive import CloudTableTest
 from test_remote_table import make_table
 
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table
+from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudunique import OWCloudUnique
 
 
@@ -45,6 +46,19 @@ class StatusBarTest(CloudTableTest):
         n_rows = self.get_output(unique.Outputs.data, widget=unique).ref.n_rows
         assert 1 < n_rows < 3000
         assert self.shown(unique) == ["?", str(n_rows)]
+
+        # A Cloud widget that computes on the table itself: the machine counts its rows.
+        statistics = self.create_widget(OWCloudFeatureStatistics)
+        self.send_signal(statistics.Inputs.data, filtered, widget=statistics)
+        assert self.shown(statistics)[0] == "?"
+        self.wait_until_finished(statistics, timeout=60000)
+        counted = int((self.full.get_column("x2") > 8).sum())
+        assert self.shown(statistics)[0] == str(counted)
+        (summary,) = statistics.input_summaries["Data"].values()
+        assert f"{counted:,} rows, in the cloud" in summary.details
+        assert filtered.ref.n_rows is None  # the table itself stays as it was
+        self.send_signal(statistics.Inputs.data, None, widget=statistics)
+        assert self.shown(statistics)[0] == "-"
 
         # A local table afterwards: Orange's own summary.
         self.send_signal(select.Inputs.data, self.full, widget=select)
