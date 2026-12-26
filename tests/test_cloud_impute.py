@@ -21,7 +21,7 @@ from step_widgets import StepWidgetTest, TransformTest, small_table
 
 from orangecontrib.cloud.protocol.errors import RecipeError
 from orangecontrib.cloud.protocol.pickles import dumps, dumps_light, is_light, loads, stable_digest
-from orangecontrib.cloud.protocol.recipes import impute
+from orangecontrib.cloud.protocol.recipes import impute, learned
 from orangecontrib.cloud.protocol.recipes.impute import ImputeColumns, Method
 from orangecontrib.cloud.server.ops import derive
 from orangecontrib.cloud.widgets.owclouddownload import OWCloudDownload
@@ -367,7 +367,7 @@ def test_learned_formulas():
     contents = [var.compute_value.model.__getstate__()[1] for var in fitted]
     assert stable_digest(contents[0]) != stable_digest(contents[1])
     for tree in trees:
-        impute._clear_unused(tree)
+        learned._clear_unused(tree)
     contents = [var.compute_value.model.__getstate__()[1] for var in fitted]
     assert stable_digest(contents[0]) == stable_digest(contents[1])
 

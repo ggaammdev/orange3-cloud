@@ -203,6 +203,9 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_MELT}:OWMelt._prepare_domain": "87a1df2fd4e4cc06",
         f"{_MELT}:OWMelt._notnan_mask": "b650d5ee7d1020ff",
     },
+    "server/ops/derive.py: _apply": {
+        "Orange.preprocess.preprocess:PreprocessorList": "3cae9ace80c844ff",
+    },
     "server/ops/stats/unique.py: unique_stats": {
         f"{_MELT}:OWMelt._is_unique": "4bfa378f7f1c099c",
     },

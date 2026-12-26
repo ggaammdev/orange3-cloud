@@ -32,7 +32,6 @@ from typing import Any, NamedTuple
 import numpy as np
 from Orange.base import Learner
 from Orange.classification import SimpleTreeLearner
-from Orange.classification.simple_tree import ContinuousNode, PredictorNode, SimpleTreeModel
 from Orange.data import Domain, Table, Variable
 from Orange.data.util import get_unique_names
 from Orange.preprocess import impute
@@ -42,7 +41,7 @@ from Orange.preprocess.transformation import Transformation
 from orangecontrib.cloud.protocol.errors import RecipeError
 from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.protocol.pickles import dumps, loads
-from orangecontrib.cloud.protocol.recipes.learned import LearnedFormula
+from orangecontrib.cloud.protocol.recipes.learned import LearnedFormula, model_formula
 from orangecontrib.cloud.protocol.recipes.workers import Threads, Workers, in_parallel
 
 __all__ = [
@@ -122,18 +121,6 @@ def make_method(state: State, learner: Learner | None = None) -> impute.BaseImpu
     if method == Method.FIXED and len(values) == 2:
         return impute.FixedValueByType(default_continuous=values[0], default_time=values[1])
     return _SIMPLE_METHODS[method](*values)
-
-
-def _clear_unused(node: Any) -> None:
-    """Set what the nodes of Orange's simple tree don't use to 0. Its C code leaves there
-    what was in the memory, so equal trees would have different pickles, and keys."""
-    contents = node.contents
-    if contents.type != ContinuousNode:
-        contents.split = 0
-    if contents.type == PredictorNode:
-        contents.split_attr = 0
-    for i in range(contents.children_size):
-        _clear_unused(contents.children[i])
 
 
 # --------------------------------------------------------------------------
@@ -355,14 +342,8 @@ class ImputeColumns(Preprocess):
     def _from_model(
         self, kept: Table, var: Variable, formula: impute.ReplaceUnknownsModel
     ) -> _Imputed:
-        model = formula.model
-        model.original_data = None
-        if var.is_continuous:  # all its different values, which only a class needs
-            model.used_vals = None
-        if isinstance(model, SimpleTreeModel):
-            _clear_unused(model.node)
         key = None if self.repeatable else uuid.uuid4().hex
-        new = var.copy(compute_value=LearnedFormula(var, formula, key))
+        new = var.copy(compute_value=model_formula(formula, key))
         # The model predicts from the features alone. Rows taken with their metas
         # count one more use of each text, and a process of its own that writes this
         # into the memory it shares with the worker gets its own copy of the text.

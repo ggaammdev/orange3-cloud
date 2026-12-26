@@ -10,8 +10,8 @@ object's ``size_bytes`` says how big the download is.
   worker (:func:`.parallel.in_processes`), with all cores and the worker's table. So a
   cancelled training ends at once, also inside of scikit-learn, other jobs don't wait for
   Python's lock, and a training that runs out of memory doesn't take the machine's tables
-  with it. The model comes back as a pickle, without the training rows that it shares with
-  the table.
+  with it. The model comes back as a pickle, without the training rows and the columns that
+  it shares with the table.
 * **Learners inside a learner** get all cores too (:func:`.learners.use_all_cores`), and
   Stacking's folds are trained side by side (:mod:`.stacking`).
 * **CN2 Rule Induction** can take hours. It says how far it is after each rule, and with the
@@ -88,7 +88,8 @@ def _train(ctx: JobContext, learner: Any, data: Any, status: str, start: float) 
         if found is not None and found.numbers[1]:
             ctx.progress(start + (TRAINED - start) * found.numbers[0], status + found.text())
 
-    [model] = in_processes(ctx, work, 1, report, shared=[data])
+    shared = [data, *data.domain.variables, *data.domain.metas]
+    [model] = in_processes(ctx, work, 1, report, shared=shared)
     if isinstance(model, _Failed):
         error = OperationError(ErrorCode.JOB_FAILED, model.message)
         raise error from RuntimeError(model.details)

@@ -229,6 +229,11 @@ def _restore_domain(domain: Any, state: Any) -> None:
         domain._eq_cache = new._eq_cache
 
 
+#: Orange's formula of a discretized column. Some methods give it an array of cut points,
+#: which can't be compared with ``==``.
+DISCRETIZER = "Orange.preprocess.discretize.Discretizer"
+
+
 def _enum_member(module: str, path: str, member: str) -> Any:
     """Unpickle a member of an Enum class kept as a class attribute."""
     owner: Any = importlib.import_module(module)
@@ -261,7 +266,8 @@ class Pickler(pickle.Pickler):
       that pickling it doesn't copy its values (``DistMatrix.__reduce__``
       makes a copy, gigabytes for a large matrix).
     * Variables travel without :data:`VARIABLE_CACHES`.
-    * Domains can be compared after unpickling (:func:`_restore_domain`).
+    * Domains can be compared after unpickling (:func:`_restore_domain`), and so can the
+      columns of :data:`DISCRETIZER`.
     * Classes of Orange's widget modules that this side can't import travel by name.
     """
 
@@ -281,6 +287,9 @@ class Pickler(pickle.Pickler):
         if name == DOMAIN:
             func, args, state = obj.__reduce_ex__(PICKLE_PROTOCOL)[:3]
             return func, args, state, None, None, _restore_domain
+        if name == DISCRETIZER and hasattr(obj.points, "tolist"):
+            func, args, state = obj.__reduce_ex__(PICKLE_PROTOCOL)[:3]
+            return func, args, {**state, "points": obj.points.tolist()}
         if name in BY_NAME_CLASSES:
             func, args, *rest = obj.__reduce_ex__(PICKLE_PROTOCOL)
             new = func is copyreg.__newobj__

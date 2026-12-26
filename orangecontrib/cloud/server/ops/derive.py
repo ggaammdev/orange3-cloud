@@ -90,6 +90,7 @@ from orangecontrib.cloud.protocol.formulas import FEATURE_FUNC, LOOKUP, PLAIN_FO
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind
 from orangecontrib.cloud.protocol.memory import array_bytes, transform_bytes
 from orangecontrib.cloud.protocol.pickles import qualified_class_name
+from orangecontrib.cloud.protocol.recipes.learned import matching_copies
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
 from orangecontrib.cloud.protocol.recipes.template import TemplateColumns
 from orangecontrib.cloud.protocol.tables import DeriveRequest
@@ -417,6 +418,23 @@ def check_fit_memory(table: Any, recipe: Any, budget: int, needed: int | None = 
     return needed
 
 
+def _apply(recipe: Any, table: Any, options: dict[str, Any]) -> Any:
+    """``recipe(table)``, whose new columns equal their copies: a model that comes from
+    another process, or from the user's computer, finds them again. So the steps of Orange's
+    list are applied here one by one, and each learns from such columns."""
+    from Orange.preprocess.preprocess import PreprocessorList
+
+    if type(recipe) is PreprocessorList:
+        for step in recipe.preprocessors:
+            table = _apply(step, table, options)
+        return table
+    result = recipe(table, **options)
+    domain = matching_copies(result.domain, table.domain)
+    if domain is not result.domain:
+        result.domain = domain
+    return result
+
+
 def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int]) -> Any:
     """``recipe`` fitted on all rows of ``table``, with Orange's own code.
     A recipe with a ``progress_text`` reports each column and can be cancelled
@@ -439,7 +457,7 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
             options["workers"] = functools.partial(RecipeParts, ctx, n_jobs)
     progress_text = getattr(recipe, "progress_text", None)
     if ctx is None or progress_text is None:
-        return recipe(table, **options)
+        return _apply(recipe, table, options)
     step, steps = done
 
     def progress(column: int, columns: int) -> None:
@@ -447,7 +465,7 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
         message = progress_text.format(column=column + 1, columns=columns)
         ctx.progress((step + column / columns) / steps, message)
 
-    return recipe(table, progress=progress, **options)
+    return _apply(recipe, table, {"progress": progress, **options})
 
 
 def replay(
