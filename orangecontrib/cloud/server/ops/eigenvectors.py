@@ -12,14 +12,13 @@ cancelled.
 
 from __future__ import annotations
 
-import mmap
 from collections.abc import Callable
 
 import numpy as np
 from scipy.linalg import cholesky, solve_triangular
 from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh
 
-from orangecontrib.cloud.server.ops.parallel import Report
+from orangecontrib.cloud.server.ops.parallel import Report, shared_array
 
 __all__ = ["NotFound", "Triangle", "largest", "shared_matrix", "signed", "smallest"]
 
@@ -44,8 +43,7 @@ class NotFound(ArithmeticError):
 def shared_matrix(n_rows: int, dtype: type) -> np.ndarray:
     """A new matrix of ``n_rows`` x ``n_rows`` numbers that forked processes can fill. Its
     memory is free again as soon as nothing uses it."""
-    size = n_rows * n_rows * np.dtype(dtype).itemsize
-    return np.frombuffer(mmap.mmap(-1, size), dtype=dtype).reshape(n_rows, n_rows)
+    return shared_array((n_rows, n_rows), dtype)
 
 
 class Triangle:

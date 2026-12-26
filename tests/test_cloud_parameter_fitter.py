@@ -17,6 +17,7 @@ from step_widgets import StepWidgetTest
 
 from orangecontrib.cloud.client.api import CloudClient
 from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.server import forked
 from orangecontrib.cloud.server.ops.parts import _PartRunner
 from orangecontrib.cloud.server.ops.validate import Validation, validate_operation
 from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
@@ -273,6 +274,13 @@ def test_memory_of_parts():
     runner._watch_processes(budget=2000)
     assert runner.schedule.part_memory == {0: 1100, 1: 1100}
     assert runner._startable(budget=3000) is None and runner._startable(budget=3300) == (0, 1)
+    # The processes of other jobs have their share of the memory, and these know of ours.
+    runner.free = 3300
+    runner._count_running()
+    with patch.object(forked, "others_memory", return_value=400) as others:
+        assert runner._budget() == 2900 and runner._startable(runner._budget()) is None
+    others.assert_called_with(run.forked)
+    assert run.forked.counted == 2200
 
 
 def test_cores_of_parts():

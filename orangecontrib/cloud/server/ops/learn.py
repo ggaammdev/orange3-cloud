@@ -11,7 +11,7 @@ object's ``size_bytes`` says how big the download is.
   cancelled training ends at once, also inside of scikit-learn, other jobs don't wait for
   Python's lock, and a training that runs out of memory doesn't take the machine's tables
   with it. The model comes back as a pickle, without the training rows and the columns that
-  it shares with the table.
+  it shares with the table. If there isn't enough memory to read it, the job says so.
 * **Learners inside a learner** get all cores too (:func:`.learners.use_all_cores`), and
   Stacking's folds are trained side by side (:mod:`.stacking`).
 * **CN2 Rule Induction** can take hours. It says how far it is after each rule, and with the
@@ -30,7 +30,9 @@ import numpy as np
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
 from orangecontrib.cloud.protocol.memory import table_memory
+from orangecontrib.cloud.server.forked import ResultTooLarge
 from orangecontrib.cloud.server.ops.learners import learner_name, resolved, train, use_all_cores
+from orangecontrib.cloud.server.ops.model_files import TOO_LARGE_MESSAGE
 from orangecontrib.cloud.server.ops.parallel import in_processes
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR
 from orangecontrib.cloud.server.ops.rule_time import is_rule_learner, only_says
@@ -89,7 +91,13 @@ def _train(ctx: JobContext, learner: Any, data: Any, status: str, start: float) 
             ctx.progress(start + (TRAINED - start) * found.numbers[0], status + found.text())
 
     shared = [data, *data.domain.variables, *data.domain.metas]
-    [model] = in_processes(ctx, work, 1, report, shared=shared)
+    part_bytes = MIN_PART_MEMORY_FACTOR * table_memory(data)
+    try:
+        [model] = in_processes(ctx, work, 1, report, part_bytes, shared=shared)
+    except ResultTooLarge as exc:
+        name, needed, free = learner_name(learner), exc.needed / 1e9, exc.free / 1e9
+        message = TOO_LARGE_MESSAGE.format(name=name, needed=needed, free=free)
+        raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message) from exc
     if isinstance(model, _Failed):
         error = OperationError(ErrorCode.JOB_FAILED, model.message)
         raise error from RuntimeError(model.details)

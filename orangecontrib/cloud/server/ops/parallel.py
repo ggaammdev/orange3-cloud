@@ -5,18 +5,22 @@ when the job is cancelled. The work says how far it is by calling a :data:`Repor
 
 from __future__ import annotations
 
+import math
+import mmap
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+import numpy as np
+
 from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.recipes.workers import Threads, in_parallel
-from orangecontrib.cloud.server.ops.parts import RecipeParts
+from orangecontrib.cloud.server.ops.parts import RecipeParts, free_memory, parallel_plan
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.worker import JobContext, OperationError
 
-__all__ = ["JobProgress", "Progress", "Report", "in_processes", "in_threads"]
+__all__ = ["JobProgress", "Progress", "Report", "in_processes", "in_threads", "shared_array"]
 
 #: Longer work is refused: two hours. And longer work than this says how long it takes, in
 #: the job's status.
@@ -73,25 +77,32 @@ def in_threads(
         pool.shutdown(cancel_futures=True)
 
 
+def shared_array(shape: tuple[int, ...], dtype: type) -> np.ndarray:
+    """A new array of zeros that the processes of :func:`in_processes` can fill. Its memory is
+    free again as soon as nothing uses it."""
+    size = math.prod(shape)
+    memory = mmap.mmap(-1, max(1, size * np.dtype(dtype).itemsize))
+    return np.frombuffer(memory, dtype=dtype, count=size).reshape(shape)
+
+
 def in_processes(
     ctx: JobContext,
     function: Callable[[int], Any],
     n: int,
     report: Report,
-    at_once: int | None = None,
+    part_bytes: int = 0,
     shared: Sequence[Any] = (),
 ) -> list[Any]:
     """The results of ``function(i)`` for ``i`` from 0 to ``n`` - 1, computed in as many
-    processes at a time as there are cores, or ``at_once`` if that is less. The processes
-    share the worker's memory, and their results are pickled, but for the objects ``shared``
-    of the worker, such as a table, which the results may refer to. They end at once when one
-    fails, or when ``report``, called twice a second, raises an error. Where that isn't
-    possible (:meth:`~.parts.RecipeParts.available`), threads do it, and those that run go
-    on to their end."""
-    threads = worker_threads()
-    at_once = max(1, min(n, threads, at_once or threads))
+    processes at a time as there are cores, and as there is memory for if each needs
+    ``part_bytes``. The processes share the worker's memory, and their results are pickled,
+    but for the objects ``shared`` of the worker, such as a table, which the results may refer
+    to. They end at once when one fails, or when ``report``, called twice a second, raises an
+    error. Where that isn't possible (:meth:`~.parts.RecipeParts.available`), threads do it,
+    and those that run go on to their end."""
+    at_once, cores = parallel_plan(n, worker_threads(), part_bytes, free_memory())
     if RecipeParts.available():
-        workers = RecipeParts(ctx, threads // at_once, function, shared)
+        workers = RecipeParts(ctx, cores, function, shared, part_bytes)
     else:
         workers = Threads(function)
     return in_parallel(workers.run, n, report, at_once, workers.close)

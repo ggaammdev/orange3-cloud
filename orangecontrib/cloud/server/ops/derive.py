@@ -96,7 +96,7 @@ from orangecontrib.cloud.protocol.recipes.template import TemplateColumns
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.expressions import RANDOM_NAMES
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
-from orangecontrib.cloud.server.ops.parts import RecipeParts, parallel_plan
+from orangecontrib.cloud.server.ops.parts import RecipeParts, free_memory, parallel_plan
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation, worker_store
@@ -451,10 +451,11 @@ def _fit(recipe: Any, table: Any, ctx: JobContext | None, done: tuple[int, int])
     options: dict[str, Any] = {}
     if hasattr(recipe, "parallel_parts"):
         parts, part_bytes = recipe.parallel_parts(table)
+        budget = min(budget, free_memory())  # other jobs' processes need theirs
         parallel, n_jobs = parallel_plan(parts, worker_threads(), part_bytes, budget)
         options["at_once"] = parallel
         if ctx is not None and RecipeParts.available():
-            options["workers"] = functools.partial(RecipeParts, ctx, n_jobs)
+            options["workers"] = functools.partial(RecipeParts, ctx, n_jobs, part_bytes=part_bytes)
     progress_text = getattr(recipe, "progress_text", None)
     if ctx is None or progress_text is None:
         return _apply(recipe, table, options)

@@ -41,7 +41,6 @@ from orangecontrib.cloud.server.ops.parallel import (
     in_processes,
     in_threads,
 )
-from orangecontrib.cloud.server.resources import memory_budget
 
 __all__ = ["METHODS", "Method", "MethodFailed", "Run"]
 
@@ -210,9 +209,9 @@ class Covariance(Method):
             return
         found = in_processes(run.ctx, search.part, search.n_parts, run.progress(0.05, 0.5))
         search.keep_best(found)
-        at_once = memory_budget() // (robust_covariance.COPIES_AT_ONCE * X.nbytes)
         n_kept, report = len(search.kept.determinants), run.progress(0.5, 0.7)
-        tried = in_processes(run.ctx, search.on_all_rows, n_kept, report, max(1, at_once))
+        part_bytes = int(robust_covariance.COPIES_AT_ONCE * X.nbytes)
+        tried = in_processes(run.ctx, search.on_all_rows, n_kept, report, part_bytes)
         try:
             self.estimator = search.envelope(tried, self.params.contamination)
         except ValueError as exc:

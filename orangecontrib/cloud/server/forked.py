@@ -34,7 +34,8 @@ child of a busy multi-threaded process may hang. Therefore:
   their own process group, which :meth:`ForkedParts.close` kills.
 
 How a child ended tells what happened: a result; ``MemoryError``; another
-exception (:class:`PartFailed`, with its traceback); stopped by
+exception, also when the result can't be pickled (:class:`PartFailed`, with its
+traceback); stopped by
 :meth:`ForkedParts.stop` (:class:`PartStopped`); killed with ``SIGKILL`` by
 someone else, i.e. the OOM killer (:class:`PartKilled`, a ``MemoryError``);
 or another signal, e.g. a segfault (:class:`PartCrashed`).
@@ -42,15 +43,24 @@ or another signal, e.g. a segfault (:class:`PartCrashed`).
 **Large results,** such as a random forest of gigabytes: the values of large arrays go to a
 second file, which the worker maps into its memory instead of reading it
 (:class:`_ArraysFile`). An object that copies them when it is unpickled, as scikit-learn's
-trees do, then needs its memory only once.
+trees do, then needs its memory only once. While it is read, the mapped file counts as the
+worker's memory too, and Dask stops a worker that uses too much, with all its tables. So a
+large result is read only if there is room for both (:class:`ResultTooLarge`), and one at a
+time.
+
+**Several jobs at once** share the machine's memory. A job that starts processes says how
+much it counts for them (:attr:`ForkedParts.counted`), and :func:`others_memory` tells the
+other jobs, because a process that has just started doesn't use it yet.
 
 Linux only (:func:`available`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import faulthandler
+import json
 import logging
 import mmap
 import os
@@ -62,6 +72,7 @@ import tempfile
 import threading
 import traceback
 import warnings
+import weakref
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -71,12 +82,16 @@ import numpy as np
 from orangecontrib.cloud.protocol.pickles import dump, dumps, load, loads
 
 __all__ = [
+    "READING_COPIES",
     "ForkedParts",
     "PartCrashed",
     "PartFailed",
     "PartKilled",
     "PartStopped",
+    "ResultTooLarge",
     "available",
+    "others_memory",
+    "used_memory",
 ]
 
 log = logging.getLogger(__name__)
@@ -88,6 +103,17 @@ _EXIT_OK, _EXIT_ERROR, _EXIT_MEMORY = 0, 1, 3
 _PR_SET_PDEATHSIG = 1
 #: Children are killed first when the machine runs out of memory.
 _OOM_SCORE_ADJ = "1000"
+
+#: A result with fewer bytes is read without looking at the free memory.
+SMALL_RESULT = 64 * 2**20
+#: The memory for reading a larger one, or the file of a model, in multiples of its bytes
+#: (measured for forests).
+READING_COPIES = 2.5
+#: Held while a large result is read, so that two of them don't count on the same memory.
+_READING = threading.Lock()
+
+#: Those that have a zygote now.
+_STARTED: weakref.WeakSet[ForkedParts] = weakref.WeakSet()
 
 
 class PartStopped(Exception):
@@ -103,12 +129,37 @@ class PartCrashed(RuntimeError):
 
 
 class PartFailed(RuntimeError):
-    """The work raised an exception in the child; the message has its traceback."""
+    """The work raised an exception in the child, or its result can't be pickled. The message
+    names the exception, and ``details`` is its traceback."""
+
+    def __init__(self, message: str, details: str = ""):
+        super().__init__(message)
+        self.details = details
+
+
+class ResultTooLarge(MemoryError):
+    """There isn't enough memory to read a child's result: it takes ``needed`` bytes, and
+    there are ``free``."""
+
+    def __init__(self, needed: int, free: int):
+        super().__init__(f"A result needs {needed:,} bytes of memory, and {free:,} are free.")
+        self.needed, self.free = needed, free
 
 
 def available() -> bool:
     """Whether work can run in forked processes here (Linux)."""
     return sys.platform.startswith("linux") and hasattr(os, "fork")
+
+
+def used_memory() -> int:
+    """The memory that the processes of all jobs in this worker use now."""
+    return sum(parts.memory() for parts in list(_STARTED))
+
+
+def others_memory(parts: ForkedParts | None) -> int:
+    """The memory of the processes of all jobs in this worker but ``parts``: what they use, or
+    what is counted for them if that is more."""
+    return sum(max(other.counted, other.memory()) for other in list(_STARTED) if other is not parts)
 
 
 def _die_with_parent(parent: int) -> None:
@@ -170,15 +221,25 @@ class _ArraysFile:
 class ForkedParts:
     """Runs ``work(args)`` in children of a zygote forked by :meth:`start`. A result
     may refer to the objects ``shared``, which the children have too: they aren't pickled.
+    ``make_room`` gets the bytes that reading a large result takes, and gives those that are
+    free then.
 
     :meth:`run` may be called from many threads at once; each call blocks
     until its child ends. Pieces of work are named (``name``, unique while
     running); the name is also the result file's name.
     """
 
-    def __init__(self, work: Callable[[Any], Any], shared: Sequence[Any] = ()):
+    def __init__(
+        self,
+        work: Callable[[Any], Any],
+        shared: Sequence[Any] = (),
+        make_room: Callable[[int], int] | None = None,
+    ):
         self.work = work
         self._refs = {"shared": shared} if shared else None
+        self._make_room = make_room
+        #: The memory that the job counts for the children that run now.
+        self.counted = 0
         self.zygote: int | None = None  #: the zygote's process ID
         self.folder = ""
         self._requests: Any = None  # worker -> zygote: (name, args)
@@ -200,6 +261,7 @@ class ForkedParts:
         """Fork the zygote (call it where the job's own threads are idle), from a
         thread of its own: see the module's documentation."""
         self._forker.submit(self._fork_zygote).result()
+        _STARTED.add(self)
 
     def _fork_zygote(self) -> None:
         from multiprocessing.connection import Pipe
@@ -234,7 +296,8 @@ class ForkedParts:
     def run(self, name: str, args: Any, should_stop: Callable[[], bool] = lambda: False) -> Any:
         """Run ``work(args)`` in a new child and return its result. Raises
         :class:`PartStopped` if it was stopped, ``MemoryError`` (or
-        :class:`PartKilled`), :class:`PartFailed` or :class:`PartCrashed`."""
+        :class:`PartKilled` or :class:`ResultTooLarge`), :class:`PartFailed` or
+        :class:`PartCrashed`."""
         with self._send_lock:
             if self._closed:
                 raise PartStopped(name)
@@ -275,6 +338,7 @@ class ForkedParts:
 
     def close(self) -> None:
         """Kill the zygote and the children, and delete their files."""
+        _STARTED.discard(self)
         if self.zygote is None:
             self._forker.shutdown()
             return
@@ -339,23 +403,48 @@ class ForkedParts:
     def _outcome(self, name: str, code: int, killed: bool) -> Any:
         errors = self._read_and_delete(name, "error")
         if code == _EXIT_OK:
-            arrays = _ArraysFile(self._path(name, "arrays"))
-            with open(self._path(name, "result"), "rb") as f:
-                result = load(f, self._refs, arrays.read())
-            os.unlink(self._path(name, "result"))
-            os.unlink(arrays.path)  # its pages stay while an array uses them
-            return result
+            return self._result(name)
+        for suffix in ("tmp", "arrays"):  # a result that it couldn't finish
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(self._path(name, suffix))
         if killed:
             raise PartStopped(name)
         if code == _EXIT_MEMORY:
             raise MemoryError()
         if code == _EXIT_ERROR:
-            raise PartFailed(errors)
+            raise PartFailed(*(json.loads(errors) if errors else [f"Part {name} failed."]))
         if code == -signal.SIGKILL:
             raise PartKilled(f"Part {name} was killed (out of memory).")
         what = f"killed by {_signal_name(code)}" if code < 0 else f"exit code {code}"
         message = f"A part of the computation crashed on the machine ({what})."
         raise PartCrashed(f"{message}\n\n{errors}" if errors.strip() else message)
+
+    def _result(self, name: str) -> Any:
+        """The child's result, if there is room for it. Its files go."""
+        paths = self._path(name, "result"), self._path(name, "arrays")
+        size = sum(os.path.getsize(path) for path in paths)
+        try:
+            if self._make_room is None or size < SMALL_RESULT:
+                return self._read(*paths)
+            with _READING:
+                needed = int(READING_COPIES * size)
+                if needed > (free := self._make_room(needed)):
+                    raise ResultTooLarge(needed, free)
+                return self._read(*paths)
+        finally:
+            for path in paths:
+                os.unlink(path)  # the arrays' pages stay while one uses them
+
+    def _read(self, result: str, arrays: str) -> Any:
+        with open(result, "rb") as f:
+            return load(f, self._refs, _ArraysFile(arrays).read())
+
+    def _write(self, name: str, result: Any) -> None:
+        """In the child: keep the result for :meth:`_read`."""
+        tmp = self._path(name, "tmp")
+        with open(tmp, "wb") as f, _ArraysFile(self._path(name, "arrays")) as arrays:
+            dump(result, f, self._refs, arrays.add)
+        os.replace(tmp, self._path(name, "result"))
 
     def _read_and_delete(self, name: str, suffix: str) -> str:
         """The text of the child's file (empty if there is none)."""
@@ -409,17 +498,14 @@ class ForkedParts:
             faulthandler.enable(file=errors, all_threads=False)
             np.random.seed()  # else each child would draw the same random numbers
             try:
-                result = self.work(args)
+                self._write(name, self.work(args))
             except MemoryError:
                 code = _EXIT_MEMORY
                 raise
-            except BaseException:
-                errors.write(traceback.format_exc())
+            except BaseException as exc:
+                message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+                errors.write(json.dumps([message, traceback.format_exc()]) + "\n")
                 raise
-            tmp = self._path(name, "tmp")
-            with open(tmp, "wb") as f, _ArraysFile(self._path(name, "arrays")) as arrays:
-                dump(result, f, self._refs, arrays.add)
-            os.replace(tmp, self._path(name, "result"))
             code = _EXIT_OK
         finally:
             os._exit(code)

@@ -16,9 +16,12 @@ the worker's threads, and those that run go on to their end.
 
 **Memory.** A part starts only while the memory counted for the running
 parts and the new one fits in the budget: 0.9 × the worker's memory limit,
-less what the worker and the forked processes use when the parts start
-(derived tables go first when the parts need their memory, :mod:`..room`).
-One part always runs.
+less what the worker uses when the parts start, and at most what the machine
+has available then (derived tables go first when the parts need their memory,
+:mod:`..room`). The processes of other jobs that run now have their share of it
+(:func:`..forked.others_memory`), so two jobs don't both plan with all of it, and
+so do the predictions that the parts give the worker (:attr:`Run.result_bytes`).
+One part of each job always runs.
 
 Each process's own memory (USS) is sampled while it runs. A learner's parts
 count with :data:`MIN_PART_MEMORY_FACTOR` × the tables until one of them uses
@@ -44,6 +47,7 @@ what :func:`.parallel.in_processes` does.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import threading
 import time
@@ -54,7 +58,13 @@ from typing import Any
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.pickles import loads
 from orangecontrib.cloud.server import forked
-from orangecontrib.cloud.server.forked import ForkedParts, PartCrashed, PartKilled, PartStopped
+from orangecontrib.cloud.server.forked import (
+    ForkedParts,
+    PartCrashed,
+    PartFailed,
+    PartKilled,
+    PartStopped,
+)
 from orangecontrib.cloud.server.ops.learners import limit_cores
 from orangecontrib.cloud.server.ops.learners import train as train_model
 from orangecontrib.cloud.server.resources import LIMIT_SHARE, memory_limit, rss, worker_threads
@@ -72,6 +82,7 @@ __all__ = [
     "RecipeParts",
     "Run",
     "Schedule",
+    "free_memory",
     "parallel_plan",
     "run_parts",
 ]
@@ -91,7 +102,28 @@ SAMPLE_SECONDS = 1.0
 #: to run again later; killed by the system's OOM killer.
 DONE, GONE, AGAIN, KILLED = "done", "gone", "again", "killed"
 
+RESULTS_TOO_LARGE = (
+    "The predictions need about {needed:.1f} GB of memory, but the machine has {free:.1f} GB free. "
+    "Use fewer learners or fewer rows, or choose a larger machine size in Cloud settings."
+)
+
 Key = tuple[int, int]  # (fold, learner)
+
+#: Held while a job starts parts, so that no other job counts on the same memory.
+_PLANNING = threading.Lock()
+
+
+def _all_processes_memory() -> int:
+    """What the worker leaves to the processes of all jobs, those that run too."""
+    from orangecontrib.cloud.server.app import machine_memory
+
+    room = LIMIT_SHARE * memory_limit() - rss()
+    return int(min(room, machine_memory()[1] + forked.used_memory()))
+
+
+def free_memory() -> int:
+    """The memory for the processes of a job that starts now."""
+    return max(0, _all_processes_memory() - forked.others_memory(None))
 
 
 def parallel_plan(n_parts: int, threads: int, part_bytes: int, free_bytes: int) -> tuple[int, int]:
@@ -139,6 +171,10 @@ class Run:
     #: Whether the learners are so alike that a part of one needs about as much memory as a
     #: part of another.
     alike: bool = False
+    #: What the worker needs for the parts' predictions while parts run, and besides them for
+    #: what it does when all are done.
+    result_bytes: int = 0
+    later_bytes: int = 0
 
     def tables(self, fold: int, learner_i: int) -> tuple[Any, Any]:
         """The tables that a part trains on and predicts. Called where the part runs."""
@@ -195,7 +231,8 @@ class RecipeParts:
     """Runs ``work(i)`` for the parts of a recipe in processes of their own, each with
     ``n_jobs`` cores, which end at once when the job is cancelled. Only on Linux and in
     a Dask worker: elsewhere :meth:`available` is false. What the results share with the
-    objects ``shared`` of this process isn't copied."""
+    objects ``shared`` of this process isn't copied. Other jobs count ``part_bytes`` of
+    memory for each part that runs, or what it uses if that is more."""
 
     def __init__(
         self,
@@ -203,11 +240,24 @@ class RecipeParts:
         n_jobs: int,
         work: Callable[[int], Any],
         shared: Sequence[Any] = (),
+        part_bytes: int = 0,
     ):
         self.ctx = ctx
+        self.part_bytes = part_bytes
+        #: Which Dask worker this is: the threads that call :meth:`run` don't know it.
+        self._context = contextvars.copy_context()
         _trim_memory()  # so that the zygote doesn't keep freed memory
-        self.forked = ForkedParts(functools.partial(_with_cores, work, n_jobs), shared)
+        self.forked = ForkedParts(
+            functools.partial(_with_cores, work, n_jobs), shared, self._make_room
+        )
         self.forked.start()
+
+    def _make_room(self, needed: int) -> int:
+        return self._context.copy().run(make_room, self.ctx, needed)
+
+    def _count(self, part_bytes: int) -> None:
+        with _PLANNING:
+            self.forked.counted += part_bytes
 
     @staticmethod
     def available() -> bool:
@@ -216,6 +266,7 @@ class RecipeParts:
 
     def run(self, i: int) -> Any:
         """``work(i)`` in a process. Called from several threads."""
+        self._count(self.part_bytes)
         try:
             return self.forked.run(str(i), i, lambda: self.ctx.cancelled)
         except PartStopped:
@@ -223,6 +274,11 @@ class RecipeParts:
             raise
         except PartCrashed as exc:
             raise OperationError(ErrorCode.WORKER_CRASHED, str(exc)) from exc
+        except PartFailed as exc:
+            error = OperationError(ErrorCode.JOB_FAILED, str(exc))
+            raise error from RuntimeError(exc.details)
+        finally:
+            self._count(-self.part_bytes)
 
     def close(self) -> None:
         """Stop the parts that still run."""
@@ -311,6 +367,10 @@ def run_parts(
     """Run the parts as Dask tasks in this worker, at most ``max_parallel``
     at a time, with progress after each (one after another in this thread
     when not in a Dask worker: tests). See the module's documentation."""
+    needed = run.result_bytes + run.later_bytes
+    if needed > (free := make_room(ctx, needed)):
+        message = RESULTS_TOO_LARGE.format(needed=needed / 1e9, free=free / 1e9)
+        raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
     runner = _PartRunner(ctx, run, keys, max_parallel)
     with RUNS_LOCK:
         RUNS[ctx.job_id] = run
@@ -363,6 +423,7 @@ class _PartRunner:
         self.started: dict[Key, float] = {}
         self.cores: dict[Key, int] = {}  #: of each part that was started
         self.sampled = 0.0
+        self.free = 0  #: for the processes of all jobs, when the parts start
         self.client: Any = None  #: the worker's Dask client
 
     def report(self, key: Key) -> None:
@@ -437,22 +498,38 @@ class _PartRunner:
         floor = int((1 + MEMORY_MARGIN) * min_part_bytes)
         schedule.part_memory = {learner_i: floor for _, learner_i in todo}
         possible = min(self.limit, len(todo))
-        make_room(self.ctx, floor * possible)
-        processes = self.run.forked.memory() if self.run.forked is not None else 0
-        budget = LIMIT_SHARE * memory_limit() - rss() - processes
+        make_room(self.ctx, floor * possible + self.run.result_bytes)
+        self.free = _all_processes_memory() - self.run.result_bytes
+        if self.run.forked is not None:
+            self.free -= self.run.forked.memory()  # the zygote's
         while self.todo or self.running:
-            while (key := self._startable(budget)) is not None:
-                self.submit(key, self._cores_for(key, budget))
+            with _PLANNING:
+                budget = self._budget()
+                while (key := self._startable(budget)) is not None:
+                    self.submit(key, self._cores_for(key, budget))
+                self._count_running()
             schedule.parallel = max(schedule.parallel, len(self.running))
             self.collect(0.5)
-            self._watch_processes(budget)
+            self._watch_processes(self._budget())
+
+    def _budget(self) -> int:
+        """The memory for this job's parts: other jobs' processes have theirs."""
+        return self.free - forked.others_memory(self.run.forked)
+
+    def _counted(self) -> int:
+        """The memory counted for the parts that run."""
+        return sum(self.schedule.part_memory[learner_i] for _, learner_i in self.running.values())
+
+    def _count_running(self) -> None:
+        """Say to other jobs how much memory is counted."""
+        if self.run.forked is not None:
+            self.run.forked.counted = self._counted()
 
     def _startable(self, budget: float) -> Key | None:
         """The next part that may start now, if any."""
         if not self.todo or len(self.running) >= self.limit:
             return None
-        part_memory = self.schedule.part_memory
-        committed = sum(part_memory[k[1]] for k in self.running.values())
+        part_memory, committed = self.schedule.part_memory, self._counted()
         for key in self.todo:
             if not self.running or committed + part_memory[key[1]] <= budget:
                 return key

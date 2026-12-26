@@ -1,5 +1,5 @@
 """Work in forked processes (Linux only): results, errors, out of memory,
-crashes and stopping a child."""
+crashes, stopping a child, and several jobs' children at once."""
 
 import os
 import signal
@@ -16,12 +16,23 @@ from orangecontrib.cloud.server.forked import (
     PartFailed,
     PartKilled,
     PartStopped,
+    ResultTooLarge,
 )
 
 pytestmark = pytest.mark.skipif(not forked.available(), reason="forked processes: Linux only")
 
 #: Shared with the children copy-on-write (set before the zygote forks).
 TABLE = np.arange(1_000_000, dtype=float)
+
+
+class Unpicklable:
+    """A result whose pickling raises ``error``."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def __reduce__(self):
+        raise self.error
 
 
 def work(args):
@@ -33,6 +44,8 @@ def work(args):
         raise ValueError(value)
     if what == "memory":
         raise MemoryError()
+    if what == "unpicklable":
+        return Unpicklable(value)
     if what == "signal":
         os.kill(os.getpid(), value)
     if what == "sleep":
@@ -61,10 +74,15 @@ def parts():
 def test_results_and_errors(parts):
     total, pid = parts.run("a", ("sum", 10))
     assert total == 45.0 and pid not in (os.getpid(), parts.zygote)
-    with pytest.raises(PartFailed, match="ValueError: bad"):
+    with pytest.raises(PartFailed, match="^ValueError: bad$") as failed:
         parts.run("b", ("fail", "bad"))
+    assert "in work" in failed.value.details
+    with pytest.raises(PartFailed, match="^TypeError: can't$"):
+        parts.run("b2", ("unpicklable", TypeError("can't")))
     with pytest.raises(MemoryError):
         parts.run("c", ("memory", None))
+    with pytest.raises(MemoryError):
+        parts.run("c2", ("unpicklable", MemoryError()))
     with pytest.raises(PartKilled):  # SIGKILL from outside: the OOM killer
         parts.run("d", ("signal", signal.SIGKILL))
     with pytest.raises(PartCrashed, match=r"SIGSEGV(.|\n)*Segmentation fault"):
@@ -104,6 +122,24 @@ def test_large_results(parts):
     assert len(numbers) == 3
 
 
+def test_large_result_needs_room(monkeypatch):
+    """Dask stops a worker that uses too much memory, with all its tables. So a large result
+    isn't read without room for it, and its files go."""
+    monkeypatch.setattr(forked, "SMALL_RESULT", 1000)
+    asked, free = [], 10**9
+    parts = ForkedParts(work, make_room=lambda needed: asked.append(needed) or free)
+    parts.start()
+    try:
+        assert len(parts.run("a", ("arrays", None))["table"]) == len(TABLE)
+        free = 10**6
+        with pytest.raises(ResultTooLarge) as refused:
+            parts.run("b", ("arrays", None))
+        assert not os.listdir(parts.folder)
+    finally:
+        parts.close()
+    assert asked[0] == asked[1] == refused.value.needed > 2 * TABLE.nbytes
+
+
 def test_random_numbers_that_another_thread_uses():
     """A child starts with random numbers of its own. It must not wait for a thread of the
     worker that used NumPy's at the moment of the fork: the child doesn't have that thread."""
@@ -126,6 +162,20 @@ def test_random_numbers_that_another_thread_uses():
     finally:
         parts.close()
         thread.join()
+
+
+def test_memory_of_other_jobs(parts):
+    """What a job counts for its processes, or what they use if that is more."""
+    other = ForkedParts(work)
+    assert forked.others_memory(parts) == 0 < forked.others_memory(None)
+    other.start()
+    try:
+        assert 0 < forked.others_memory(parts) < 10**9
+        other.counted = 10**12
+        assert forked.others_memory(parts) == 10**12 and forked.others_memory(other) < 10**9
+    finally:
+        other.close()
+    assert forked.others_memory(parts) == 0
 
 
 def _in_thread(parts, name, errors):
