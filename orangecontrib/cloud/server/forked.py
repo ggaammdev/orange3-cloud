@@ -23,6 +23,8 @@ child of a busy multi-threaded process may hang. Therefore:
   (a learner with its own number of threads does). The thread lives until
   :meth:`ForkedParts.close`, because the kernel ends the zygote with the
   thread that forked it.
+- NumPy's global random numbers have a lock too, and every child needs it, because
+  it starts with random numbers of its own. So the thread holds it while it forks.
 - So a child can use several threads: OpenMP starts new ones there, and BLAS
   restarts its own. It writes its result to a file and ends with ``os._exit``:
   no ``atexit`` handlers and nothing of Dask's.
@@ -210,7 +212,8 @@ class ForkedParts:
             # Python 3.12+ warns about forking a multi-threaded process; the
             # module's documentation says why this fork is safe.
             warnings.filterwarnings("ignore", "This process", DeprecationWarning)
-            pid = os.fork()
+            with np.random.mtrand._rand._bit_generator.lock:
+                pid = os.fork()
         if pid == 0:
             code = _EXIT_ERROR
             try:

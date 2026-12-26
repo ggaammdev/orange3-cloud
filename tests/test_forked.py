@@ -104,6 +104,30 @@ def test_large_results(parts):
     assert len(numbers) == 3
 
 
+def test_random_numbers_that_another_thread_uses():
+    """A child starts with random numbers of its own. It must not wait for a thread of the
+    worker that used NumPy's at the moment of the fork: the child doesn't have that thread."""
+    lock = np.random.mtrand._rand._bit_generator.lock
+    held = threading.Event()
+
+    def use():
+        with lock:
+            held.set()
+            time.sleep(1)
+
+    thread = threading.Thread(target=use)
+    thread.start()
+    held.wait()
+    parts = ForkedParts(work)
+    parts.start()
+    give_up = time.monotonic() + 20
+    try:
+        assert 0 <= parts.run("a", ("random", None), lambda: time.monotonic() > give_up) < 1
+    finally:
+        parts.close()
+        thread.join()
+
+
 def _in_thread(parts, name, errors):
     def wait():
         try:
