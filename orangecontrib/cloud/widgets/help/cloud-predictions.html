@@ -17,8 +17,8 @@
 <p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
 <h2>How to use it</h2>
 <p>When the data has the target that the models predict, the table shows their scores on all rows with a known target. <b>Target class</b> chooses the class the scores are for. View the predictions with Cloud Data Table.</p>
-<p>Models that predict another target get no scores and a warning. Predicting again deletes the previous predictions on the machine.</p>
-<p>If the data hasn't a column that a model was trained on, the column counts as missing, as in Orange, and a warning names it. Such predictions can be poor.</p>
+<p>Models that predict another target get no scores and a warning. Predicting again deletes the previous predictions on the machine. If many models, or a target with many classes, need more memory than the machine has, the widget says how much: use fewer models at a time, or a larger machine.</p>
+<p>If the data hasn't a column that a model was trained on, the column counts as missing, as in Orange, and a warning names it. Such predictions can be poor. A model fails if the data has no values for any of its columns.</p>
 <h2>Models on your computer</h2>
 <p>A model that Orange trained or loaded on your computer is sent to the machine, without the rows that it was trained on. The box <b>Models on this computer</b> shows its size. Models up to 100 MB are sent at once; for a larger one, press <b>Upload</b>. A model that is on the machine already isn't sent again.</p>
 <p>The machine runs the versions of Orange and scikit-learn that you have. A model that another version saved may open but fail to predict: train it again with this one. A model from an add-on that you installed after the machine started needs a new machine: stop it and start it again.</p>

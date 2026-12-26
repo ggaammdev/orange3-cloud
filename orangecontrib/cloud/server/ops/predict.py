@@ -3,8 +3,20 @@
 ``predict`` gets a table (input ``data``) and models stored on the machine
 (input ``models``, a list of object IDs, e.g. from ``fit``). Every model
 predicts every row, the way Orange's Predictions widget calls it (on the
-data without its target), in blocks of rows so that memory stays bounded
-and progress and cancelling work on big tables.
+data without its target), in blocks of rows so that memory stays bounded.
+
+**Processes.** Every model × block is a part. On Linux the parts run in processes forked
+from the worker (:func:`.parallel.in_processes`), as many at a time as there are cores and
+memory for, and write their predictions into memory that the worker shares with them. So a
+cancelled job ends at once, also inside of scikit-learn, and a model that needs too much
+memory doesn't take the machine's tables with it.
+
+**Memory.** The predictions of a model with many classes can be much larger than the data. The
+job refuses if they, their scores and the new table don't fit.
+
+**Missing columns.** A model may need columns that the data hasn't, and that can't be computed
+from it (:mod:`.model_columns`). As in Orange, their values count as missing, and the job names
+them. A model that gets no value at all fails.
 
 **Result.** A new table, output ``table``: the data with, for each model
 that didn't fail, a prediction column and, for a categorical target, a
@@ -19,7 +31,6 @@ computes them.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -27,23 +38,31 @@ import numpy as np
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.memory import array_bytes
-from orangecontrib.cloud.server.ops.evaluate import score_results, usable_scorers
+from orangecontrib.cloud.server.ops.evaluate import score_results, scoring_bytes, usable_scorers
 from orangecontrib.cloud.server.ops.learners import learner_name
-from orangecontrib.cloud.server.room import make_room
-from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
+from orangecontrib.cloud.server.ops.model_columns import missing_columns
+from orangecontrib.cloud.server.ops.parallel import in_processes, shared_array
+from orangecontrib.cloud.server.ops.prepared_rows import check_free
+from orangecontrib.cloud.server.resources import worker_threads
+from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
 __all__ = ["BLOCK_BYTES", "predict_operation"]
 
-#: Rows are predicted in blocks of about this many bytes of input data.
-BLOCK_BYTES = 256 * 1024**2
+#: Rows are predicted in blocks of at most about this many bytes of input data, and in one for
+#: each core if they have more rows than :data:`BLOCK_ROWS`.
+BLOCK_BYTES, BLOCK_ROWS = 256 * 1024**2, 10_000
+#: What a model needs to predict a block, in copies of its rows (measured), with its own columns.
+PART_COPIES = 4
+#: A number in a table's metas next to text is a Python object, with a place in the array.
+OBJECT_BYTES = 40
 
 MULTIPLE_TARGETS = "Multiple targets are not supported."
 NO_VALUES = "the data has no values in the columns that the model was trained on."
-
-
-def _block_rows(data: Any) -> int:
-    width = max(1, len(data.domain.attributes) + len(data.domain.metas))
-    return max(1000, BLOCK_BYTES // (8 * width))
+TOO_LARGE_MESSAGE = (
+    "Predicting {rows:,} rows with {models} needs about {needed:.1f} GB of memory, but the "
+    "machine has {free:.1f} GB free. Use fewer models at a time, or choose a larger machine size "
+    "in Cloud settings."
+)
 
 
 class _Prediction:
@@ -59,20 +78,14 @@ class _Prediction:
         self.missing_columns: list[str] = []
         target = model.domain.class_var
         self.discrete = target is not None and target.is_discrete
+        #: The numbers for each row: the prediction, and a probability for each class.
+        self.cells = 1 + (len(target.values) if self.discrete else 0)
 
-
-def _known(var: Any, domain: Any) -> bool:
-    """Whether a table with ``domain`` has the column, or one that it is computed from."""
-    from Orange.data import Variable
-
-    while var not in domain:
-        if var.compute_value is None:
-            return False
-        source = getattr(var.compute_value, "variable", None)
-        if not isinstance(source, Variable):
-            return True  # computed from several columns, or in a way of its own
-        var = source
-    return True
+    def make_arrays(self, rows: int) -> None:
+        """Room for the predictions, which the processes fill."""
+        self.values = shared_array((rows,), float)
+        if self.discrete:
+            self.probabilities = shared_array((rows, self.cells - 1), float)
 
 
 def _missing_columns(model: Any, domain: Any) -> list[str]:
@@ -84,34 +97,47 @@ def _missing_columns(model: Any, domain: Any) -> list[str]:
     trained_on = getattr(model, "original_domain", model.domain)
     if isinstance(model, ColumnModel):
         trained_on = model.domain
-    return [var.name for var in trained_on.attributes if not _known(var, domain)]
+    return missing_columns(trained_on.attributes, domain)
+
+
+def _row_bytes(data: Any, models: list[Any]) -> int:
+    """The memory of a row of ``data``, or of the columns of the ``models`` if they are more:
+    many have one for each value of a categorical one. A sparse table stays sparse."""
+    row_bytes = array_bytes(data) // max(1, len(data))
+    if not hasattr(data.X, "indices"):
+        row_bytes = max(row_bytes, *(8 * len(model.domain.attributes) for model in models))
+    return max(1, row_bytes)
 
 
 class _Blocks:
     """The data without its target, some rows at a time."""
 
-    def __init__(self, data: Any):
+    def __init__(self, data: Any, row_bytes: int):
         from Orange.data import Domain
 
         self.data = data
-        self.step = _block_rows(data)
+        most = max(1000, BLOCK_BYTES // row_bytes)
+        self.step = min(most, max(BLOCK_ROWS, -(-len(data) // worker_threads())))
         self.starts = list(range(0, len(data), self.step)) or [0]
         self.classless = Domain(data.domain.attributes, None, data.domain.metas)
 
     def __len__(self) -> int:
         return len(self.starts)
 
-    def __iter__(self) -> Iterator[Any]:
+    def rows(self, i: int) -> slice:
+        """The rows of the block ``i``."""
+        return slice(self.starts[i], self.starts[i] + self.step)
+
+    def __getitem__(self, i: int) -> Any:
         # A slice of a table shares its arrays; transform() copies only the
         # block's class-less view.
-        for start in self.starts:
-            yield self.data[start : start + self.step].transform(self.classless)
+        return self.data[self.rows(i)].transform(self.classless)
 
     def row_with_values(self, model: Any) -> Any:
         """The first row with values that the model predicts from, as a table, if there is one."""
-        for block in self:
-            if (rows := np.flatnonzero(_with_values(model, block))).size:
-                return block[rows[:1]]
+        for i in range(len(self)):
+            if (rows := np.flatnonzero(_with_values(model, self[i]))).size:
+                return self[i][rows[:1]]
         return None
 
 
@@ -159,34 +185,80 @@ def _predict_block(
     return values.reshape(-1), probs
 
 
-def _predict(ctx: JobContext, data: Any, preds: list[_Prediction]) -> None:
-    """Fill in each model's predictions, block by block of rows."""
-    blocks = _Blocks(data)
-    total = len(preds) * len(blocks)
-    for i, pred in enumerate(preds):
-        pred.missing_columns = _missing_columns(pred.model, data.domain)
-        values, probs = [], []
-        for done, block in enumerate(blocks, start=i * len(blocks) + 1):
-            ctx.check_cancelled()
-            started = time.perf_counter()
-            try:
-                v, p = _predict_block(pred, block, blocks)
-                values.append(v)
-                if p is not None:
-                    probs.append(p)
-            except MemoryError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - job runner: reported as the model's error
-                pred.failed = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-                break
-            finally:
-                pred.seconds += time.perf_counter() - started
-            status = f"Predicting with {pred.name}: {done} of {total} blocks"
-            ctx.progress(0.9 * done / total, status)
-        else:
-            pred.values = np.concatenate(values)
+def _from_nothing(model: Any, block: Any) -> bool:
+    """Whether a model whose columns seem to be missing really gets none of the values of
+    ``block``: then it gets the same for all rows. (A formula may hide what it reads.)"""
+    x = block[:BLOCK_ROWS].transform(getattr(model, "original_domain", model.domain)).X
+    x = x.toarray() if hasattr(x, "toarray") else np.asarray(x, dtype=float)
+    return bool(len(x)) and np.array_equal(x, np.broadcast_to(x[:1], x.shape), equal_nan=True)
+
+
+def _check_columns(pred: _Prediction, blocks: _Blocks) -> None:
+    """Name the columns that the model misses. It fails if that is all of them."""
+    trained_on = getattr(pred.model, "original_domain", pred.model.domain).attributes
+    try:
+        pred.missing_columns = _missing_columns(pred.model, blocks.data.domain)
+        all_missing = {var.name for var in trained_on} <= set(pred.missing_columns)
+        if pred.missing_columns and all_missing and _from_nothing(pred.model, blocks[0]):
+            raise ValueError(NO_VALUES)
+    except MemoryError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - job runner: reported as the model's error
+        pred.failed = _said(exc)
+
+
+def _said(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+
+
+def _predict(ctx: JobContext, blocks: _Blocks, preds: list[_Prediction], status: str) -> None:
+    """Fill in each model's predictions, block by block of rows, side by side."""
+    preds = [pred for pred in preds if pred.failed is None]
+    if not preds:
+        return
+    #: Set when a model failed: its other blocks aren't predicted.
+    failed = shared_array((len(preds),), np.uint8)
+
+    def predict(part: int) -> tuple[float, str | None]:
+        number, i = divmod(part, len(blocks))
+        pred, started = preds[number], time.perf_counter()
+        if failed[number]:
+            return 0.0, None
+        try:
+            values, probs = _predict_block(pred, blocks[i], blocks)
+            pred.values[blocks.rows(i)] = values
             if pred.discrete:
-                pred.probabilities = np.vstack(probs)
+                pred.probabilities[blocks.rows(i)] = probs
+        except MemoryError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - job runner: reported as the model's error
+            failed[number] = 1
+            return 0.0, _said(exc)
+        return time.perf_counter() - started, None
+
+    def report(done: int, parts: int) -> None:
+        ctx.check_cancelled()
+        ctx.progress(0.9 * done / parts, status)
+
+    row_bytes = _row_bytes(blocks.data, [pred.model for pred in preds])
+    cells = max(pred.cells for pred in preds)
+    part_bytes = min(blocks.step, len(blocks.data)) * (PART_COPIES * row_bytes + 16 * cells)
+    found = in_processes(ctx, predict, len(preds) * len(blocks), report, part_bytes)
+    for number, pred in enumerate(preds):
+        own = found[number * len(blocks) : (number + 1) * len(blocks)]
+        pred.seconds = sum(seconds for seconds, _ in own)
+        pred.failed = next((message for _, message in own if message), None)
+
+
+def _needed_bytes(data: Any, preds: list[_Prediction]) -> int:
+    """The memory for the predictions, and besides them for the scores of a model or for the
+    new table."""
+    rows, cells = len(data), sum(pred.cells for pred in preds)
+    metas = data.domain.metas
+    text = not all(var.is_primitive() for var in metas)
+    table = 8 * len(metas) + cells * (OBJECT_BYTES if text else 8)
+    scores = scoring_bytes(rows, max(pred.cells for pred in preds))
+    return 8 * rows * cells + max(rows * table, scores)
 
 
 def _output_table(data: Any, preds: list[_Prediction]) -> Any:
@@ -195,7 +267,7 @@ def _output_table(data: Any, preds: list[_Prediction]) -> Any:
     from Orange.data import ContinuousVariable, DiscreteVariable, Domain
     from Orange.data.util import get_unique_names
 
-    new_vars, columns = [], []
+    new_vars, columns = [], []  # the columns share the predictions' memory
     for pred in preds:
         if pred.failed is not None:
             continue
@@ -219,10 +291,9 @@ def _output_table(data: Any, preds: list[_Prediction]) -> Any:
         names.append(name)
     out_domain = Domain(domain.attributes, domain.class_vars, domain.metas + tuple(unique))
     table = data.transform(out_domain)  # shares X; the new metas are empty
-    if columns:
-        block = np.column_stack(columns)
-        with table.unlocked(table.metas):
-            table.metas[:, -block.shape[1] :] = block
+    with table.unlocked(table.metas):
+        for place, column in enumerate(columns, start=len(domain.metas)):
+            table.metas[:, place] = column
     return table
 
 
@@ -242,12 +313,10 @@ def _scorable(pred: _Prediction, data: Any) -> tuple[np.ndarray, np.ndarray | No
     return np.asarray(values, dtype=float).reshape(-1), probs
 
 
-def _scores(data: Any, preds: list[_Prediction]) -> dict[str, Any]:
+def _scores(ctx: JobContext, data: Any, preds: list[_Prediction]) -> dict[str, Any]:
     """Scores of the models that predict the data's target, on all rows
     with a known target (keys of :func:`score_results`; ``None`` rows for
     models without scores)."""
-    from Orange.evaluation import Results
-
     class_var = data.domain.class_var
     scorers = usable_scorers(data.domain)
     empty = {"scorers": [], "scores": {}, "scored_rows": 0, "missing_targets": 0}
@@ -255,41 +324,48 @@ def _scores(data: Any, preds: list[_Prediction]) -> dict[str, Any]:
         return empty
     actual = np.asarray(data.Y, dtype=float).reshape(-1)
     known = ~np.isnan(actual)
-    mapped = [_scorable(pred, data) for pred in preds]
-    scored = [i for i, m in enumerate(mapped) if m is not None]
+    scored = [_scorable(pred, data) is not None for pred in preds]
     result = {
         "scorers": [{"id": s.__name__, "name": s.name, "long_name": s.long_name} for s in scorers],
         "scores": {},
         "scored_rows": int(known.sum()),
         "missing_targets": int((~known).sum()),
-        "scored": [m is not None for m in mapped],
+        "scored": scored,
     }
-    if not scored or not known.any():
+    if not any(scored) or not known.any():
         return result
-    m = int(known.sum())
+    by_model = []
+    for pred, has_scores in zip(preds, scored, strict=True):  # each needs a copy: one at a time
+        ctx.check_cancelled()
+        by_model.append(_model_scores(pred, data, actual, known, scorers) if has_scores else {})
+    keys = next(scores for scores in by_model if scores)
+    result["scores"] = {key: [scores.get(key) for scores in by_model] for key in keys}
+    return result
+
+
+def _model_scores(
+    pred: _Prediction, data: Any, actual: np.ndarray, known: np.ndarray, scorers: list[type]
+) -> dict[str, list]:
+    """The scores of a model on the rows whose target is ``known``, for each target class."""
+    from Orange.evaluation import Results
+
+    rows = slice(None) if known.all() else known
+    values, probabilities = _scorable(pred, data)
     results = Results(
         domain=data.domain,
-        nrows=m,
-        nmethods=len(scored),
-        learners=[preds[i].name for i in scored],
-        train_time=np.zeros(len(scored)),
-        test_time=np.zeros(len(scored)),
-        row_indices=np.arange(m),
+        nmethods=1,
+        learners=[pred.name],
+        train_time=np.zeros(1),
+        test_time=np.zeros(1),
+        row_indices=np.arange(known.sum()),
         folds=[Ellipsis],
-        actual=actual[known],
-        predicted=np.vstack([mapped[i][0][known] for i in scored]),
-        probabilities=(
-            np.array([mapped[i][1][known] for i in scored]) if class_var.is_discrete else None
-        ),
+        actual=actual[rows],
+        predicted=values[rows][None],
+        probabilities=probabilities[rows][None] if data.domain.class_var.is_discrete else None,
     )
     # Orange's Predictions scores a target class directly, not one against the rest.
-    by_scored = score_results(results, scorers, one_vs_rest=False)
-    for key, rows in by_scored.items():
-        full: list[Any] = [None] * len(preds)
-        for row, i in zip(rows, scored, strict=True):
-            full[i] = row
-        result["scores"][key] = full
-    return result
+    scores = score_results(results, scorers, one_vs_rest=False)
+    return {key: rows[0] for key, rows in scores.items()}
 
 
 @operation(JobKind.PREDICT)
@@ -324,14 +400,19 @@ def predict_operation(ctx: JobContext) -> dict[str, Any]:
         for i, model in enumerate(models)
     ]
     rows = len(data)
-    ctx.progress(0.0, f"Predicting {rows:,} rows with {len(preds)} models")
-    make_room(ctx, array_bytes(data))
+    with_models = preds[0].name if len(preds) == 1 else f"{len(preds)} models"
+    status = f"Predicting {rows:,} rows with {with_models}"
+    ctx.progress(0.0, status)
+    needed = _needed_bytes(data, preds)
+    check_free(ctx, needed, TOO_LARGE_MESSAGE, rows=rows, models=with_models)
     started = time.monotonic()
-    _predict(ctx, data, preds)
-    if ctx.cancelled:
-        raise JobCancelled()
+    blocks = _Blocks(data, _row_bytes(data, models))
+    for pred in preds:
+        _check_columns(pred, blocks)
+        pred.make_arrays(rows)
+    _predict(ctx, blocks, preds, status)
     ctx.progress(0.9, "Computing the scores")
-    scores = _scores(data, preds)
+    scores = _scores(ctx, data, preds)
     ctx.check_cancelled()
     if any(pred.failed is None for pred in preds):
         ctx.progress(0.95, "Storing the predictions")

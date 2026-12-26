@@ -12,6 +12,7 @@ import copy
 import pickle
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -23,6 +24,7 @@ from Orange.classification import LogisticRegressionLearner, TreeLearner
 from Orange.classification.rules import CN2Learner
 from Orange.data import ContinuousVariable, DiscreteVariable, Domain, Table
 from Orange.modelling.column import ColumnLearner
+from Orange.preprocess import ProjectPCA
 from Orange.regression import LinearRegressionLearner
 from Orange.widgets.evaluate.owpredictions import OWPredictions
 from Orange.widgets.evaluate.utils import SelectableColumnsHeader
@@ -37,11 +39,18 @@ from orangecontrib.cloud.data import local_model
 from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.remote_table import RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.protocol.pickles import dumps, load
+from orangecontrib.cloud.protocol.pickles import dumps, load, loads
 from orangecontrib.cloud.protocol.tables import ColumnSpec
+from orangecontrib.cloud.server import forked
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
 from orangecontrib.cloud.server.ops import model_files, predict
-from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
+from orangecontrib.cloud.server.ops.parts import RecipeParts
+from orangecontrib.cloud.server.worker import (
+    JobCancelled,
+    JobContext,
+    OperationError,
+    WorkerStore,
+)
 from orangecontrib.cloud.widgets import local_models
 from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
@@ -132,6 +141,70 @@ def test_model_without_values_in_a_block(monkeypatch):
     model = ColumnLearner(target, column)(data)
     assert predicted_by(model, alone)[0]["missing_columns"] == []
     assert predicted_by(model, data[:, ["x", "y"]])[0]["missing_columns"] == ["p"]
+
+
+@pytest.fixture(scope="module")
+def heart():
+    """Rows with missing values, and a target that isn't easy to predict."""
+    return Table("heart_disease")
+
+
+def test_columns_that_formulas_read(heart):
+    """A column that can't be computed counts as missing, also if its formula takes missing
+    values as something else, as that of principal components does. The model fails if the data
+    has nothing for it, and else the columns are named."""
+    table = ProjectPCA(n_components=2)(heart)
+    model = LogisticRegressionLearner()(table)
+    # Copies of these columns: Orange predicts the same for all rows.
+    found, predicted = predicted_by(loads(dumps(model)), table)
+    assert predict.NO_VALUES in found["failed"] and predicted is None
+    assert found["missing_columns"] == ["PC1", "PC2"]
+    assert predicted_by(model, table[:, ["PC2", "diameter narrowing"]])[0]["missing_columns"] == [
+        "PC1"
+    ]
+    fewer = heart.transform(Domain(heart.domain.attributes[2:], heart.domain.class_var))
+    found, _ = predicted_by(model, fewer)
+    assert found["failed"] is None and found["missing_columns"] == ["age", "gender"]
+    assert predicted_by(model, heart)[0]["missing_columns"] == []
+
+
+def test_predictions_need_room(heart, monkeypatch):
+    """The predictions of many models with many classes can be larger than the data."""
+    model = LogisticRegressionLearner()(heart)
+    store = WorkerStore()
+    store.tables["t-1"], store.objects["o-1"] = heart, model
+    inputs = {"data": "t-1", "models": ["o-1"] * 3}
+    needed = predict._needed_bytes(heart, [predict._Prediction(model, "m")] * 3)
+    assert needed > 3 * 3 * 8 * len(heart)
+    monkeypatch.setattr("orangecontrib.cloud.server.room.memory_budget", lambda: needed - 1)
+    with pytest.raises(OperationError, match="303 rows with 3 models needs .* Use fewer models"):
+        predict.predict_operation(JobContext("j-1", "predict", inputs, {}, {}, store))
+    assert not store.objects.keys() - {"o-1"} and list(store.tables) == ["t-1"]
+
+
+class SlowModel(Model):
+    """A model that takes no notice of a cancelled job, like scikit-learn's."""
+
+    def predict(self, X):
+        self.started.touch()
+        time.sleep(120)
+        return np.zeros(len(X))
+
+
+@pytest.mark.skipif(not forked.available(), reason="threads can't be stopped")
+def test_stop_ends_predicting(tmp_path, monkeypatch):
+    monkeypatch.setattr(RecipeParts, "available", staticmethod(forked.available))
+    data = Table("housing")
+    model = SlowModel(data.domain)
+    model.started, model.name = tmp_path / "started", "slow"
+    store = WorkerStore()
+    store.tables["t-1"], store.objects["o-1"] = data, model
+    ctx = JobContext("j-1", "predict", {"data": "t-1", "models": ["o-1"]}, {}, {}, store)
+    ctx.progress = lambda *_: model.started.exists() and store.cancelled.add("j-1")
+    started = time.monotonic()
+    with pytest.raises(JobCancelled):
+        predict.predict_operation(ctx)
+    assert time.monotonic() - started < 60
 
 
 def test_local_model_goes_without_training_data():

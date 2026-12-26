@@ -49,6 +49,8 @@ Some results differ from Orange's on purpose, where Orange's widget gives a wron
 - On Azure, Start no longer fails now and then with "The machine stopped while starting (stopped)."
 - New input for a Cloud widget, or closing it, also stops the machine's work on the steps before it.
 - Cloud Distributions, Cloud Box Plot and Cloud Scatter Plot choose columns again for a table that follows one without suitable columns. Cloud Scatter Plot draws cells gray when none of their rows has a value in the color column.
+- Cloud Predictions and Cloud Test & Score with many models, or with a target with many classes, no longer use up the machine's memory, which took all tables on the machine with it. If there isn't enough for the predictions, the widget says how much they need and what you can do.
+- When you change something in Cloud Predictions, the machine stops predicting at once. Before, a slow model such as a support vector machine went on for a minute or more.
 - The colors that you give columns with Orange's Color stay when a Cloud widget changes the table.
 - The progress bar no longer goes back when the machine first repeats the steps of a workflow, and the options at the left are no longer cut off when the text in the Cloud box gets longer.
 - Sorting Cloud Data Table by a text column no longer takes the memory of the longest text for every row.
