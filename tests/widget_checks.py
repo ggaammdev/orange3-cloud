@@ -455,6 +455,7 @@ CHECKS: dict[str, Check] = {
     "DBSCAN": Check("unsupervised.owdbscan.OWDBSCAN"),
     # Cloud Manifold Learning: test_cloud_manifold_learning.py
     "Manifold Learning": Check("unsupervised.owmanifoldlearning.OWManifoldLearning"),
+    # Cloud Correspondence Analysis: test_cloud_correspondence_analysis.py
     "Correspondence Analysis": Check("unsupervised.owcorrespondence.OWCorrespondenceAnalysis"),
     # Cloud Self-Organizing Map: test_cloud_self_organizing_map.py
     "Self-Organizing Map": Check("unsupervised.owsom.OWSOM"),

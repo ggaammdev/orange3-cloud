@@ -23,6 +23,7 @@ KIND_MODULES = (
     "distribution",
     "histogram2d",
     "missing",
+    "pair_counts",
     "quantiles",
     "regions",
     "shared_values",

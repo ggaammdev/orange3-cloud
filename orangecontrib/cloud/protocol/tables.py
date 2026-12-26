@@ -21,6 +21,7 @@ __all__ = [
     "MAX_CONTINGENCY_COLUMNS",
     "MAX_FILES",
     "MAX_PAGE_ROWS",
+    "MAX_PAIR_VALUES",
     "STATS_FITS",
     "STATS_KERNELS",
     "ColumnRole",
@@ -318,6 +319,9 @@ class StatsKind(str, Enum):
     #: The rows with each combination of the values of several columns (Orange's
     #: Mosaic Display and Sieve Diagram).
     CONTINGENCY = "contingency"
+    #: The rows with each pair of values of two categorical columns, for all pairs of
+    #: several columns (Orange's Correspondence Analysis).
+    PAIR_COUNTS = "pair_counts"
     #: Per column, its values and how many rows have each (Cloud Categories,
     #: Cloud Create Class).
     VALUES = "values"
@@ -343,6 +347,9 @@ MAX_CONTINGENCY_COLUMNS = 5
 #: Most counts in the answer to ``contingency`` (8 MB), those of rows with missing
 #: values included.
 MAX_CONTINGENCY_CELLS = 1_000_000
+#: Most values that the columns of ``pair_counts`` have together. The answer has a count for
+#: each two of them (up to 16 MB), and the analysis of 2,000 values takes about 2 seconds.
+MAX_PAIR_VALUES = 2_000
 
 
 #: Curves that ``distribution`` can fit: those of Orange's Distributions
@@ -410,7 +417,8 @@ class StatsRequest(BaseModel):
     #: ``regions``: applied in order.
     regions: list[Region] = Field(default_factory=list)
     #: ``shared_values``: the other table's ID and its columns. ``anova``: the
-    #: categorical columns of this table.
+    #: categorical columns of this table. ``pair_counts``: the columns of this table whose
+    #: values are paired with those of ``columns``; empty: ``columns`` themselves.
     other_table: str | None = None
     other_columns: list[int] = Field(default_factory=list)
 

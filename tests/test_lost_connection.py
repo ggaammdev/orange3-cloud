@@ -16,6 +16,9 @@ from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.widgets.owcloudboxplot import OWCloudBoxPlot
 from orangecontrib.cloud.widgets.owcloudcategories import OWCloudCategories
 from orangecontrib.cloud.widgets.owcloudcorrelations import OWCloudCorrelations
+from orangecontrib.cloud.widgets.owcloudcorrespondenceanalysis import (
+    OWCloudCorrespondenceAnalysis,
+)
 from orangecontrib.cloud.widgets.owcloudcreateclass import OWCloudCreateClass
 from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
 from orangecontrib.cloud.widgets.owclouddbscan import OWCloudDBSCAN
@@ -96,6 +99,12 @@ def other_metric(w):
     w._metric_changed()
 
 
+def other_columns(w):
+    w.counts = None  # else it needs no machine
+    model = w.varview.selectionModel()
+    model.select(w.varlist.index(0), model.SelectionFlag.Toggle)
+
+
 def other_resolution(w):
     w.controls.resolution.setValue(0.2 if w.resolution > 0.5 else 1.0)
     w.commit.now()
@@ -105,6 +114,7 @@ def other_resolution(w):
 CHANGES = {
     OWCloudCategories: merge,
     OWCloudCorrelations: lambda w: w.controls.impute_missing.click(),
+    OWCloudCorrespondenceAnalysis: other_columns,
     OWCloudCreateClass: rename_class,
     OWCloudDBSCAN: lambda w: w.controls.normalize.click(),
     OWCloudDiscretize: discretize,

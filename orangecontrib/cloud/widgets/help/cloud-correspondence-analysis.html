@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Correspondence Analysis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Correspondence Analysis</h1>
+<p class="summary">A map of the values of categorical columns, as Orange's Correspondence Analysis. The machine counts on all rows how often each two values occur together, never on a sample.</p>
+<p><img src="images/cloud-correspondence-analysis.png" alt="Cloud Correspondence Analysis with the four columns of the Titanic's passengers: crew, male and no are near each other, as are first and yes"></p>
+<h2>Inputs</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Outputs</h2>
+<ul><li><b>Coordinates</b>: a table on your computer with a row for each value: its place on each axis, the name of its column (<i>Variable</i>) and the value (<i>Value</i>)</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>How to use it</h2>
+<ul>
+<li><b>Variables</b>: the categorical columns to compare, at first the first two. Click a column to add it or to take it away. Metas aren't listed. To use a numeric column, put <a href="cloud-discretize.html">Cloud Discretize</a> before this widget.</li>
+<li><b>Axes</b>: which two axes the map shows. The first ones explain the most.</li>
+<li><b>Contribution to Inertia</b>: the percentage of the inertia, which is how far the columns are from being independent, that each of the two axes explains. The map's axes show it too.</li>
+<li><b>Send Automatically</b>: sends the coordinates after each change of the columns. Without it, they wait for <b>Send</b>.</li>
+</ul>
+<p>Each value is a point, in the color of its column. Values of different columns are near each other if they often occur in the same rows, and values of the same column if their rows have similar values in the other columns. Values near the middle are like the average of all rows. In the picture, those who survived (<i>yes</i>) are near the women and the first class.</p>
+<p>With two columns, the analysis compares each value of one column with each value of the other. With more, it compares all pairs of values of all columns (the "Burt table"). With a single column, there is nothing to compare it with, and the map only shows its values apart from each other.</p>
+<h2>Missing values</h2>
+<p>As in Orange, a row without a value in one column still counts for the pairs of the other columns.</p>
+<h2>Compared with Orange's Correspondence Analysis</h2>
+<ul>
+<li>The coordinates are the same.</li>
+<li>A value that no row has, for example after Select Rows, has no place on the map, and its coordinates are missing in the output. The widget names such values. Orange puts them in the middle, as if they were average, and far out on the last axes. The other values are at the same places, but there are fewer axes.</li>
+<li>Axes that explain nothing are exactly 0. In Orange they show what is left of rounding. If a column has a single value, Orange may give that value the place 1 and say that the axis explains 100%.</li>
+</ul>
+<h2>Large tables</h2>
+<p>Ten columns with a million rows take less than half a second. Another axis or fewer columns need no new counting, and for another column the machine counts only its pairs.</p>
+<p>The chosen columns can have at most 2,000 values together. If they have more, choose other columns, or merge rare values with <a href="cloud-categories.html">Cloud Categories</a>. More than some 100 values are hard to read on the map: use the output then, for example in Orange's Data Table.</p>
+</body>
+</html>

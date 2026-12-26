@@ -188,6 +188,7 @@ EXAMPLES: list[BaseModel] = [
         kind=StatsKind.DENSITY, columns=[2], group_by=4, kernel="linear", values_up_to=20_000
     ),
     StatsRequest(kind=StatsKind.CONTINGENCY, columns=[0, 3, -1]),
+    StatsRequest(kind=StatsKind.PAIR_COUNTS, columns=[4], other_columns=[4, 0, 2]),
     PlotScoresParams(plot="mosaic", columns=[0, 1, -1], first=40, least=2, color=3, sort=True),
     HeatMapParams(columns=[0, 1, 4], merge=True, column_groups=[[4], [0, 1]], text=-1, color=3),
     OverlapsParams(by="column", column="name"),

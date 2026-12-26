@@ -73,6 +73,7 @@ _DISTANCE_MODEL = "Orange.widgets.utils.distmatrixmodel"
 _DISTANCE_MAP = "Orange.widgets.unsupervised.owdistancemap"
 _PCA = "Orange.widgets.unsupervised.owpca"
 _CORRELATIONS = "Orange.widgets.data.owcorrelations"
+_CORRESPONDENCE = "Orange.widgets.unsupervised.owcorrespondence"
 _OUTLIERS = "Orange.widgets.data.owoutliers"
 _DETECTION = "Orange.classification.outlier_detection"
 _NEIGHBORS = "Orange.widgets.data.owneighbors:OWNeighbors"
@@ -640,6 +641,23 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_CORRELATIONS}:OWCorrelations.commit": "f039fa3c850f0088",
         f"{_CORRELATIONS}:OWCorrelations.send_report": "2e1555ffb652e4f7",
         "Orange.widgets.visualize.utils:VizRankDialogAttrPair": "7f4f4ff1cd18eb49",
+    },
+    "server/ops/stats/pair_counts.py: the counts": {
+        f"{_CORRESPONDENCE}:burt_table": "8b78dcedc0f7fe7d",
+        "Orange.data.table:Table._compute_contingency": "05d75c94a359105d",
+    },
+    "widgets/owcloudcorrespondenceanalysis.py: analyze, OWCloudCorrespondenceAnalysis": {
+        f"{_CORRESPONDENCE}:correspondence": "fcbc197d72c98195",
+        f"{_CORRESPONDENCE}:CA": "aa3a0842dd7bf314",
+        f"{_CORRESPONDENCE}:ScatterPlotItem": "d35cf3c1010fbafc",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis.__init__": "9a857365d7548b2e",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis.set_data": "9ac5bc7dfdc40422",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis._var_changed": "4f8d97ff0ecb2935",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis.update_XY": "17c34eaf0d07a0b8",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis._setup_plot": "f04a20c3a25054df",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis._update_info": "441344e39b995980",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis.commit": "1e96700ab0bf2d6e",
+        f"{_CORRESPONDENCE}:OWCorrespondenceAnalysis.send_report": "6708d9202fd4b8be",
     },
     "server/ops/outliers.py, protocol/recipes/outliers.py: the rows, the columns": {
         f"{_OUTLIERS}:run": "eaae002486ae56b3",
