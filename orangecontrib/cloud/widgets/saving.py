@@ -140,7 +140,7 @@ class OWCloudSavingWidget(OWCloudUploadingWidget, openclass=True):
         box.layout().addWidget(self.info_label)
         gui.checkBox(
             box, self, "auto_save", "Autosave when receiving new data",
-            callback=self.Information.auto_save_off.clear,
+            callback=self._auto_save_changed,
         )  # fmt: skip
         row = gui.hBox(box)
         self.save_button = gui.button(
@@ -194,6 +194,15 @@ class OWCloudSavingWidget(OWCloudUploadingWidget, openclass=True):
         if self.data is not None and self.auto_save:
             self._auto_save_waits = not self._start(clicked=False)
         self.show_state()
+
+    def _auto_save_changed(self) -> None:
+        """Without "Autosave", a save that waits for the machine doesn't start any more."""
+        self.Information.auto_save_off.clear()
+        if not self.auto_save and (self._auto_save_waits or self.waits_for_machine):
+            self._auto_save_waits = self.waits_for_machine = False
+            self._clear_messages()
+            self.Information.not_saved()
+            self.show_state()
 
     def on_cloud_connected(self) -> None:
         if (self._auto_save_waits or self.waits_for_machine) and self.data is not None:

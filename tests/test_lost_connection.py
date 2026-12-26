@@ -248,6 +248,13 @@ class TestLostConnection(StepWidgetTest):
         self.reconnect(w)
         assert w.model is None and not w.Error.active
 
+        w, (sent,) = self.run_widget(OWCloudDBSCAN, self.cloud, auto_commit=False)
+        self.disconnect()
+        w.controls.normalize.click()  # the machine compares the rows, for the plot
+        assert w.compared is None and w.waits_for_machine
+        self.reconnect(w)
+        assert w.compared is not None and self.outputs(w) == [sent]
+
         numbers = Domain([self.cloud.domain["z"], self.cloud.domain["x"]])
         w, _ = self.run_widget(OWCloudTSNE, self.cloud.transform(numbers))
         w.run()

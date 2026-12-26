@@ -159,6 +159,11 @@ class OWCloudDBSCAN(OWCloudClusteringWidget):
     # ------------------------------------------------------------------
     # The run
 
+    def toggle_run(self) -> None:
+        """Also don't start the run for a distance that was chosen just before."""
+        self._wait.stop()
+        super().toggle_run()
+
     def compare_params(self) -> KDistancesParams:
         metric = list(METRICS.values())[self.metric_idx]
         return KDistancesParams(

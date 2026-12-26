@@ -119,7 +119,11 @@ class TestCloudPermutationPlot(StepWidgetTest):
         assert "of 1,000 permutations are done" in w.info_label.text() and w.task is not None
         assert "The permutations take about" in str(w.Warning.long_runtime)
         assert len(self.drawn(w)[0]) == len(first)
-        w.run_button.click()
+        w.controls.n_permutations.setValue(999)
+        w.run_button.click()  # before the run for the new number
+        assert not w._wait.isActive()
+        w.controls.n_permutations.setValue(1000)
+        w._wait.stop()
         assert w.Information.stopped.is_shown() and not w.Warning.long_runtime.is_shown()
         assert w.task is None and w.points() == first
         w.run_button.click()

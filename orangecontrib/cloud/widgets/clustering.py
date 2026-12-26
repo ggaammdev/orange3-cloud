@@ -80,6 +80,8 @@ class OWCloudClusteringWidget(OWCloudFindingWidget, openclass=True):
     def __init__(self):
         super().__init__()
         self.compared: Compared | None = None
+        #: Whether the last run was only to compare the rows (:meth:`compare_only`).
+        self._only_compares = False
 
     # ------------------------------------------------------------------
     # What a widget says about its jobs
@@ -117,6 +119,7 @@ class OWCloudClusteringWidget(OWCloudFindingWidget, openclass=True):
 
     def recipe(self) -> Request:
         """What to ask the machine for."""
+        self._only_compares = False
         params = self.compare_params()
         if self.compared is not None and self.compared[1:3] != (self.machine_id, params):
             self.compared = None
@@ -163,13 +166,29 @@ class OWCloudClusteringWidget(OWCloudFindingWidget, openclass=True):
         return compared
 
     def compare_only(self) -> None:
-        """Compare the rows with the present settings, and wait for Apply with the clusters."""
+        """Compare the rows with the present settings, and wait for Apply with the clusters.
+        The output stays as it is, also if this fails."""
         if not self.can_compute() or not self.check():
             return
         data, recipe = self.data, self.recipe()
+        self._only_compares = True
         self.run_cloud(
             lambda task: self._compare(task, data, recipe), on_done=lambda compared: None
         )
+
+    def run_again(self) -> None:
+        if self._only_compares:
+            self.compare_only()
+        else:
+            super().run_again()
+
+    def drop_results(self) -> None:
+        if not self._only_compares:
+            super().drop_results()
+
+    def sends_found(self) -> bool:
+        """A plot isn't worth the clusters that are sent."""
+        return not self._only_compares and super().sends_found()
 
     def can_compute(self) -> bool:
         """Whether there is a cloud table to compute with."""

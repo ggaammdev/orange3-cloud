@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 import test_aws_storage
+from conftest import SPEC
 from Orange.data import Table
 from orangecanvas.scheme.readwrite import literal_dumps
 
@@ -161,6 +162,21 @@ class TestCloudSaveData(test_aws_storage.AwsWidgetTest):
         self.finish(again)
         assert again.asked == [] and again.Warning.not_replaced.is_shown()
         assert self.objects["uploads/saved/auto.tab"] == b"another's"
+
+    def test_autosave_turned_off_without_a_machine(self):
+        """What waits for the machine isn't saved any more."""
+        w = self.saver(file_name="auto")
+        w.controls.auto_save.click()
+        self.session.disconnect(forget=False, wait=True)
+        self.process_events()
+        self.send_signal(w.Inputs.data, self.cloud, widget=w)
+        assert w.Error.not_connected.is_shown()
+        w.controls.auto_save.click()
+        assert w.Information.not_saved.is_shown() and not w.Error.active
+        self.session.start_machine(spec=SPEC, wait=True)
+        self.process_events()
+        self.finish(w)
+        assert not self.objects and w.saved is None
 
     def test_large_files_come_here_after_a_question(self):
         path = Path(self.state) / "large.csv"

@@ -150,6 +150,15 @@ class TestCloudDBSCAN(StepWidgetTest):
         orange.commit.now()
         self.assert_same_clusters(changed, self.outputs(orange)[0])
 
+        w.commit.now()
+        w.controls.eps.setValue(0.6)
+        assert w.task is not None and w._wait.isActive()
+        w.toggle_run()  # the Stop button, before the run for the new distance
+        assert w.Information.stopped.is_shown() and w.task is None and not w._wait.isActive()
+        w.controls.eps.setValue(0.7)
+        self.finish(w)
+        (changed,) = self.outputs(w)
+
         w.controls.auto_commit.click()
         w.controls.min_samples.setValue(9)
         assert w.compared is None and w.plot.x is not None and w.plot.sequences is None

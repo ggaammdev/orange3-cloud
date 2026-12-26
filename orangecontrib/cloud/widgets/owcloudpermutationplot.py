@@ -181,6 +181,11 @@ class OWCloudPermutationPlot(OWCloudTrainingWidget):
             return False
         return True
 
+    def toggle_run(self) -> None:
+        """Also don't start the run for a number that was chosen just before."""
+        self._wait.stop()
+        super().toggle_run()
+
     def start_run(self) -> None:
         """Score the permutations that aren't known yet."""
         self._wait.stop()
