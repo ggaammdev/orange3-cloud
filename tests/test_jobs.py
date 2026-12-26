@@ -112,6 +112,22 @@ def test_sleep_can_be_cancelled(client):
     assert client.get("/v1/info", headers=AUTH).json()["jobs_running"] == 0
 
 
+def test_file_of_a_cancelled_upload_goes(client, tmp_path, monkeypatch):
+    """A model's file goes when its job ends, also if that never ran."""
+    monkeypatch.setattr(client.app.state.config, "data_dir", tmp_path)
+    busy = [start_job(client, "sleep", {"seconds": 30}) for _ in range(2)]  # all threads
+    upload = client.post("/v1/uploads", params={"filename": "m"}, content=b"x", headers=AUTH)
+    request = {"upload_id": upload.json()["id"], "name": "m", "content_key": "k"}
+    job = client.post("/v1/models", json=request, headers=AUTH).json()
+    assert job["state"] == "queued" and list(tmp_path.glob("uploads/*/m"))
+    for job_id in (job["id"], *(b.id for b in busy)):
+        client.delete(f"/v1/jobs/{job_id}", headers=AUTH)
+    deadline = time.monotonic() + 30
+    while list(tmp_path.glob("uploads/*")) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not list(tmp_path.glob("uploads/*"))
+
+
 def test_failing_operation_returns_traceback(client):
     info = wait(client, start_job(client, "sleep", {"seconds": 0, "fail": True}).id)
     assert info.state == JobState.FAILED

@@ -463,8 +463,8 @@ Frees the object. Returns `DeleteResponse`.
 Keeps an Orange model from the user's computer on the machine, for Cloud Predictions. Runs as a job of kind `load_model`.
 
 - Body: `LoadModelRequest`: `upload_id` (from `POST /v1/uploads`; the file is the model's pickle, made with `dumps`), `name` (for messages) and `content_key` (names the model by its contents).
-- The job gives the object `model` with the `content_key`, for `predict` like the models of `fit`, and deletes the uploaded file, also when it fails. Values: `model_type`.
-- `bad_request` if the file isn't an Orange model, or needs a package or a class that the machine hasn't: the message names it. `payload_too_large` if the machine hasn't the memory.
+- The job gives the object `model` with the `content_key`, for `predict` like the models of `fit`, and the uploaded file is deleted when the job ends, also when it fails or is cancelled before it runs. Values: `model_type`.
+- `bad_request` if the file isn't an Orange model, or needs a package or a class that the machine hasn't: the message names it. `payload_too_large` if the machine hasn't the memory: about 2.5 times the file's size while it reads the model.
 
 ### Distances
 

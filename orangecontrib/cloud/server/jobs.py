@@ -287,8 +287,10 @@ class JobManager:
         parts: dict[str, bytes] | None = None,
         *,
         public_only: bool = False,
+        at_end: Callable[[], None] | None = None,
     ) -> JobInfo:
-        """Start a job; ``parts`` are pickles, unpickled in the worker."""
+        """Start a job; ``parts`` are pickles, unpickled in the worker. ``at_end`` is called
+        when it has ended in any way, also if it was cancelled before it ran."""
         if self.client is None:
             raise ApiError(ErrorCode.SHUTTING_DOWN, "The job system isn't running.")
         op = self.operation(kind, public_only=public_only)
@@ -312,6 +314,8 @@ class JobManager:
         with self._lock:
             job.future = future
         future.add_done_callback(lambda f, job_id=job.id: self._on_done(job_id, f))
+        if at_end is not None:
+            future.add_done_callback(lambda _: at_end())
         return job.info()
 
     def _hold_inputs(self, job_id: str, inputs: dict[str, str | list[str]]) -> None:

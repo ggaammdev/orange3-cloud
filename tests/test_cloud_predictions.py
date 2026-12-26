@@ -226,21 +226,29 @@ def test_local_model_goes_without_training_data():
 
 
 def test_machine_refuses_what_it_cannot_read(tmp_path):
-    """The message says why, and the uploaded file goes."""
+    """The message says why."""
     cases = {
         b"cno_such_package\nModel\n.": "hasn't something that the model needs: No module named",
         b"not a pickle": "can't read the model 'm'",
         dumps([1]): "isn't an Orange model",
     }
     for content, message in cases.items():
-        path = tmp_path / "u-1" / "model.pickle"
-        path.parent.mkdir()
+        path = tmp_path / "model.pickle"
         path.write_bytes(content)
         params = {"path": str(path), "name": "m", "content_key": "k"}
         with pytest.raises(OperationError, match=message):
             ctx = JobContext("j-1", "load_model", {}, params, {}, WorkerStore())
             model_files.load_model_operation(ctx)
-        assert not path.parent.exists()
+
+
+def test_no_room_for_a_model(tmp_path, monkeypatch):
+    """A model takes more memory while it is read than its file."""
+    path = tmp_path / "model.pickle"
+    path.write_bytes(b"x" * 1000)
+    monkeypatch.setattr(model_files, "make_room", lambda ctx, needed: 2000)
+    ctx = JobContext("j-1", "load_model", {}, {"path": str(path), "name": "m"}, {}, WorkerStore())
+    with pytest.raises(OperationError, match="'m' needs about .* Choose a larger machine size"):
+        model_files.load_model_operation(ctx)
 
 
 def test_link_from_cloud_learner():

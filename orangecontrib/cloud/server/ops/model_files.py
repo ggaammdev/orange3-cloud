@@ -2,12 +2,14 @@
 
 Cloud Predictions sends a model that is on the user's computer, such as one from Orange's Load
 Model, as a file with its pickle, straight to the machine. (It never goes to the user's cloud
-storage: reading a pickle runs code.) The job reads the file, keeps the model as an object
-like those of ``fit``, with the request's ``content_key``, and deletes the file.
+storage: reading a pickle runs code.) The job reads the file and keeps the model as an object
+like those of ``fit``, with the request's ``content_key``. The file goes when the job ends, also
+if it was cancelled before it ran.
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import shutil
 from typing import Any
@@ -17,12 +19,13 @@ from fastapi import APIRouter, Request
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind, LoadModelRequest, ObjectKind
 from orangecontrib.cloud.protocol.pickles import Unavailable, load
+from orangecontrib.cloud.server.forked import READING_COPIES
 from orangecontrib.cloud.server.jobs import get_jobs
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.tables import upload_path
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
-__all__ = ["load_model_operation", "router"]
+__all__ = ["TOO_LARGE_MESSAGE", "load_model_operation", "router"]
 
 TOO_LARGE_MESSAGE = (
     "The model '{name}' needs about {needed:.1f} GB of memory, but the machine has {free:.1f} GB "
@@ -65,20 +68,18 @@ def _unpickled(path: str, name: str) -> Any:
 
 @operation(JobKind.LOAD_MODEL, public=False)
 def load_model_operation(ctx: JobContext) -> dict[str, Any]:
-    """Keep the model in the file ``params["path"]`` as the object ``model``, and delete the
-    file. Params: ``path``, ``name``, ``content_key``."""
+    """Keep the model in the file ``params["path"]`` as the object ``model``. Params: ``path``,
+    ``name``, ``content_key``."""
     path, name = ctx.params["path"], ctx.params["name"]
-    try:
-        size = os.path.getsize(path)
-        budget = make_room(ctx, size)
-        if size > budget:
-            message = TOO_LARGE_MESSAGE.format(name=name, needed=size / 1e9, free=budget / 1e9)
-            raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
-        ctx.progress(0.1, f"Reading the model '{name}'")
-        ctx.check_cancelled()
-        model = _unpickled(path, name)
-    finally:
-        shutil.rmtree(os.path.dirname(path), ignore_errors=True)  # the upload's own folder
+    size = os.path.getsize(path)
+    needed = int(READING_COPIES * size)
+    budget = make_room(ctx, needed)
+    if needed > budget:
+        message = TOO_LARGE_MESSAGE.format(name=name, needed=needed / 1e9, free=budget / 1e9)
+        raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
+    ctx.progress(0.1, f"Reading the model '{name}'")
+    ctx.check_cancelled()
+    model = _unpickled(path, name)
     description = f"{name}, from the add-on's computer"
     info = ctx.add_object("model", model, ObjectKind.MODEL, description, size)
     info.content_key = ctx.params["content_key"]
@@ -94,4 +95,6 @@ def load_model(body: LoadModelRequest, request: Request) -> JobInfo:
     manager = get_jobs(request)
     path = str(upload_path(request, body.upload_id))
     params = {"path": path, "name": body.name, "content_key": body.content_key}
-    return manager.submit(JobKind.LOAD_MODEL.value, params=params)
+    folder = os.path.dirname(path)  # the upload's own
+    delete = functools.partial(shutil.rmtree, folder, ignore_errors=True)
+    return manager.submit(JobKind.LOAD_MODEL.value, params=params, at_end=delete)
