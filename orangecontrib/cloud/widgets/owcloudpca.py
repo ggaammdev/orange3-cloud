@@ -39,6 +39,7 @@ from orangecontrib.cloud.protocol.principal_components import (
     numeric_features,
 )
 from orangecontrib.cloud.protocol.recipes.components import ComponentColumns, component_names
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import OWCloudViewer, ViewerResult
 
@@ -60,7 +61,8 @@ class OWCloudPCA(OWCloudViewer):
         "with a scree diagram."
     )
     icon = "icons/CloudPCA.svg"
-    priority = 70
+    category = sections.UNSUPERVISED
+    priority = 3050
     keywords = "cloud, pca, principal component analysis, linear transformation, scree"
 
     class Outputs:

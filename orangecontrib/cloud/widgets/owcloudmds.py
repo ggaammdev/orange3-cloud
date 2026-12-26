@@ -46,6 +46,7 @@ from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cl
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -154,7 +155,8 @@ class OWCloudMDS(OWCloudBaseWidget):
         "machine. View the result with Cloud Scatter Plot."
     )
     icon = "icons/CloudMDS.svg"
-    priority = 74
+    category = sections.UNSUPERVISED
+    priority = 3140
     keywords = "cloud mds, multidimensional scaling, projection"
     resizing_enabled = False
 

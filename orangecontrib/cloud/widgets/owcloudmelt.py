@@ -28,6 +28,7 @@ from orangewidget.report import bool_str
 from orangecontrib.cloud.data.remote_table import RemoteTable, keep_attributes
 from orangecontrib.cloud.protocol.recipes.reshape import Melt
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -62,7 +63,8 @@ class OWCloudMelt(OWCloudStepWidget):
         "Orange's Melt does, all rows on the machine."
     )
     icon = "icons/CloudMelt.svg"
-    priority = 24
+    category = sections.TRANSFORM
+    priority = 2230
     keywords = "cloud melt, shopping list, wide, narrow, long, unpivot, reshape"
     working_text = "Melting all rows"
 

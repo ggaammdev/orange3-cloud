@@ -40,6 +40,7 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.recipes.create_class import CreateClass, class_labels
 from orangecontrib.cloud.protocol.recipes.value_counts import ValueCounts
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.owcloudcategories import fetch_values
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -56,7 +57,8 @@ class OWCloudCreateClass(OWCloudBaseWidget):
         "table by substrings, as Orange's Create Class does, applied on all rows."
     )
     icon = "icons/CloudCreateClass.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 2300
     keywords = "cloud create class, class, substring, rules, target"
     want_main_area = False
 

@@ -30,6 +30,7 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import Mark
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import (
     MAX_GROUPS,
     MAX_POINTS,
@@ -134,7 +135,8 @@ class OWCloudViolinPlot(OWCloudSelectionViewer):
     name = "Cloud Violin Plot"
     description = "Violin plots of a numeric column of a cloud table, computed on all rows."
     icon = "icons/CloudViolinPlot.svg"
-    priority = 62
+    category = sections.VISUALIZE
+    priority = 110
     keywords = "cloud violin plot, violin, kernel, density"
 
     class Error(OWCloudSelectionViewer.Error):

@@ -19,6 +19,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from orangewidget.utils.listview import ListViewFilter
 
 from orangecontrib.cloud.protocol.recipes.unique import Keep, UniqueRows
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget, RandomSeed
 
 __all__ = ["OWCloudUnique"]
@@ -33,7 +34,8 @@ class OWCloudUnique(RandomSeed, OWCloudStepWidget):
         "columns of a cloud table, as Orange's Unique does, on the machine."
     )
     icon = "icons/CloudUnique.svg"
-    priority = 23
+    category = sections.TRANSFORM
+    priority = 1120
     keywords = "cloud unique, distinct, remove, duplicates, filter"
     resizing_enabled = True
     working_text = "Finding the rows with the same values"

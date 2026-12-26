@@ -31,6 +31,7 @@ from Orange.widgets.visualize.utils import CanvasRectangle, CanvasText
 from Orange.widgets.visualize.utils.plotutils import wrap_legend_items
 from Orange.widgets.visualize.utils.vizrank import RunState, VizRankDialog, VizRankMixin
 
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.cells import (
     MAX_CELLS,
     OWCloudCellViewer,
@@ -91,7 +92,8 @@ class OWCloudMosaicDisplay(OWCloudCellViewer, VizRankMixin(CloudMosaicRank)):
         "with the size of their number of rows, counted on all rows."
     )
     icon = "icons/CloudMosaicDisplay.svg"
-    priority = 66
+    category = sections.VISUALIZE
+    priority = 220
     keywords = "cloud, mosaic display, contingency, residuals"
 
     variable1 = ContextSetting(None)

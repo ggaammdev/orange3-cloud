@@ -26,6 +26,7 @@ from orangecontrib.cloud.protocol.recipes.data_index import (
     ByDataIndex,
     Rows,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -50,7 +51,8 @@ class OWCloudSelectByDataIndex(OWCloudStepWidget):
         "as Orange's Select by Data Index does, on the machine."
     )
     icon = "icons/CloudSelectByDataIndex.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 1112
     keywords = "cloud select by data index, match, subset, instances, rows"
     working_text = "Matching all rows"
 

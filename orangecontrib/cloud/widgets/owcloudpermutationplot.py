@@ -33,6 +33,7 @@ from orangewidget.utils.visual_settings_dlg import KeyType, ValueType, VisualSet
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind, PermuteParams, PermuteResult
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.finding import LONG_RUNTIME
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
@@ -90,7 +91,8 @@ class OWCloudPermutationPlot(OWCloudTrainingWidget):
         "machine, computed on all rows."
     )
     icon = "icons/CloudPermutationPlot.svg"
-    priority = 53
+    category = sections.EVALUATE
+    priority = 1100
     keywords = "cloud permutation plot, permutation test, overfitting, shuffled target, chance"
     want_main_area = True
     graph_name = "graph.plotItem"

@@ -33,6 +33,7 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import Crossing, Mark, Stroke, row_groups
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import (
     MAX_GROUPS,
     MAX_POINTS,
@@ -112,7 +113,8 @@ class OWCloudLinePlot(OWCloudSelectionViewer):
         "per group, computed on all rows."
     )
     icon = "icons/CloudLinePlot.svg"
-    priority = 64
+    category = sections.VISUALIZE
+    priority = 180
     keywords = "cloud line plot, profiles, time series, parallel coordinates"
 
     buttons_area_orientation = Qt.Orientation.Vertical

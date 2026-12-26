@@ -57,6 +57,7 @@ from orangecontrib.cloud.protocol.tables import (
     TableCreateRequest,
     TableInfo,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.file_columns import (
     ColumnsModel,
     column_specs,
@@ -123,6 +124,7 @@ class OWCloudFile(OWCloudReadingWidget):
     name = "Cloud File"
     description = "Load a CSV or Parquet file into the memory of the cloud machine."
     icon = "icons/CloudFile.svg"
+    category = sections.DATA
     priority = 10
     keywords = "cloud file, load, read, open, csv, parquet, gs, s3, az, storage, url"
 

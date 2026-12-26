@@ -19,6 +19,7 @@ from Orange.widgets.settings import Setting
 from Orange.widgets.utils.widgetpreview import WidgetPreview
 
 from orangecontrib.cloud.protocol.recipes.sampling import SHUFFLING_SEED, ShuffledValues
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget, RandomSeed
 
 __all__ = ["OWCloudRandomize"]
@@ -33,7 +34,8 @@ class OWCloudRandomize(RandomSeed, OWCloudStepWidget):
         "as Orange's Randomize does, on the machine."
     )
     icon = "icons/CloudRandomize.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 2200
     keywords = "cloud randomize, random, shuffle, permute"
     working_text = "Shuffling values"
 

@@ -28,6 +28,7 @@ from Orange.widgets.widget import Output
 
 from orangecontrib.cloud.protocol.recipes.selection import Mark, MarkColumn
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import (
     MousePlot,
     add_to_legend,
@@ -141,7 +142,8 @@ class OWCloudDistributions(OWCloudSelectionViewer):
     name = "Cloud Distributions"
     description = "Distribution of a column of a cloud table, computed on all rows."
     icon = "icons/CloudDistributions.svg"
-    priority = 61
+    category = sections.VISUALIZE
+    priority = 120
     keywords = "cloud, distributions, histogram"
 
     class Outputs(OWCloudSelectionViewer.Outputs):

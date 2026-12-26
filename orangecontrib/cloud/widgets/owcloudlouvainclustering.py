@@ -24,6 +24,7 @@ from orangewidget.report import bool_str
 
 from orangecontrib.cloud.protocol.jobs import JobKind, LouvainParams, NeighborGraphParams
 from orangecontrib.cloud.protocol.recipes.clusters import CommunityColumn
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.clustering import Compared, OWCloudClusteringWidget
 
 __all__ = ["OWCloudLouvainClustering"]
@@ -50,7 +51,8 @@ class OWCloudLouvainClustering(OWCloudClusteringWidget):
         "on the cloud machine."
     )
     icon = "icons/CloudLouvainClustering.svg"
-    priority = 70
+    category = sections.UNSUPERVISED
+    priority = 2110
     keywords = "cloud louvain clustering, community, clusters, graph, network"
     working_text = "Finding the clusters"
 

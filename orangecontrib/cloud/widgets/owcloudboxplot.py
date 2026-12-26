@@ -30,6 +30,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from scipy.stats import chi2_contingency
 
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import (
     MISSING_COLOR,
     MousePlot,
@@ -143,7 +144,8 @@ class OWCloudBoxPlot(OWCloudSelectionViewer):
     name = "Cloud Box Plot"
     description = "Box plots of a column of a cloud table, computed on all rows."
     icon = "icons/CloudBoxPlot.svg"
-    priority = 62
+    category = sections.VISUALIZE
+    priority = 100
     keywords = "cloud, box plot, whisker"
 
     attribute = ContextSetting(None)

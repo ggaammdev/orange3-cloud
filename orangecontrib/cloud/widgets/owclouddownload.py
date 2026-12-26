@@ -44,6 +44,7 @@ from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.pickles import is_light, stable_digest
 from orangecontrib.cloud.protocol.table_file import read_table
 from orangecontrib.cloud.protocol.tables import TableInfo
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -85,7 +86,8 @@ class OWCloudDownload(OWCloudBaseWidget):
     name = "Cloud Download"
     description = "Bring all rows of a cloud table to this computer, for any other widget."
     icon = "icons/CloudDownload.svg"
-    priority = 21
+    category = sections.DATA
+    priority = 30
     keywords = "cloud download, receive, local, all rows, python script"
     want_main_area = False
     resizing_enabled = False

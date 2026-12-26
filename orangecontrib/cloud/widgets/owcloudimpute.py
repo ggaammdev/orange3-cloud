@@ -57,6 +57,7 @@ from orangecontrib.cloud.protocol.recipes.impute import (
     make_method,
     variable_key,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget, RandomSeed
 
@@ -98,7 +99,8 @@ class OWCloudImpute(RandomSeed, OWCloudStepWidget):
         "Orange's Impute does, learned from all rows on the machine."
     )
     icon = "icons/CloudImpute.svg"
-    priority = 25
+    category = sections.TRANSFORM
+    priority = 2110
     keywords = "cloud impute, substitute, missing, unknown, fill, average, most frequent"
     working_text = "Imputing missing values"
 

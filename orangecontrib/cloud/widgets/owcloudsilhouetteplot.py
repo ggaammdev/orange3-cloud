@@ -38,7 +38,10 @@ from orangecontrib.cloud.protocol.recipes.silhouette import (
 )
 from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS, SILHOUETTE_NAMES, SIMPLIFIED
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets import distances_output  # noqa: F401 - registers the summary
+from orangecontrib.cloud.widgets import (
+    distances_output,  # noqa: F401 - registers the summary
+    sections,
+)
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS, MAX_POINTS
 from orangecontrib.cloud.widgets.selection import (
     OWCloudSelectionViewer,
@@ -152,7 +155,8 @@ class OWCloudSilhouettePlot(OWCloudSelectionViewer):
         "the cloud machine."
     )
     icon = "icons/CloudSilhouettePlot.svg"
-    priority = 71
+    category = sections.VISUALIZE
+    priority = 300
     keywords = "cloud silhouette plot, clustering, clusters"
 
     buttons_area_orientation = Qt.Orientation.Vertical

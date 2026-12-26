@@ -44,6 +44,7 @@ from orangecontrib.cloud.protocol.recipes.categories import (
 )
 from orangecontrib.cloud.protocol.recipes.value_counts import ValueCounts
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -96,7 +97,8 @@ class OWCloudCategories(OWCloudBaseWidget):
         "counts of all rows."
     )
     icon = "icons/CloudCategories.svg"
-    priority = 29
+    category = sections.DATA
+    priority = 3125
     keywords = "cloud categories, edit domain, merge, infrequent, group, categorical, counts"
 
     class Inputs:

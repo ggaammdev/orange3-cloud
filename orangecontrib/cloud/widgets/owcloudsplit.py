@@ -21,6 +21,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.recipes.split import OutputType, SplitColumn
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 
@@ -43,7 +44,8 @@ class OWCloudSplit(OWCloudStepWidget):
         "columns, as Orange's Split does, with the values of all rows."
     )
     icon = "icons/CloudSplit.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 700
     keywords = (
         "cloud split, text, columns, word, encoding, questionnaire, survey, term, counts, indicator"
     )

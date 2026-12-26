@@ -47,6 +47,7 @@ from orangecontrib.cloud.data.remote_table import (
 )
 from orangecontrib.cloud.protocol.recipes.instance import CREATED, CreatedInstance, WithInstance
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -230,7 +231,8 @@ class OWCloudCreateInstance(OWCloudBaseWidget):
     name = "Cloud Create Instance"
     description = "Interactively create a data instance from a cloud table's columns."
     icon = "icons/CloudCreateInstance.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 2310
     keywords = "cloud create instance, simulator, row, what if"
     want_main_area = False
 

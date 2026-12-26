@@ -37,6 +37,7 @@ from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
 from orangecontrib.cloud.data.cloud_distances import CloudDistances
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -138,7 +139,8 @@ class OWCloudHierarchicalClustering(OWCloudBaseWidget):
         "Distances), cut by the number of clusters or by height."
     )
     icon = "icons/CloudHierarchicalClustering.svg"
-    priority = 73
+    category = sections.UNSUPERVISED
+    priority = 2100
     keywords = "cloud hierarchical clustering, dendrogram, linkage"
 
     class Inputs:

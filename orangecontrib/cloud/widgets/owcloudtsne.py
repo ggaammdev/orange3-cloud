@@ -33,6 +33,7 @@ from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -105,7 +106,8 @@ class OWCloudTSNE(OWCloudBaseWidget):
         "result with Cloud Scatter Plot."
     )
     icon = "icons/CloudTSNE.svg"
-    priority = 71
+    category = sections.UNSUPERVISED
+    priority = 920
     keywords = "cloud t-sne, tsne, embedding, projection"
     resizing_enabled = False
 

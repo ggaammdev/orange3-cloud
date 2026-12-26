@@ -22,6 +22,7 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.recipes.reshape import MAX_TRANSPOSED_ROWS, Transpose
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 
@@ -41,7 +42,8 @@ class OWCloudTranspose(OWCloudStepWidget):
         "Orange's Transpose does, on the machine."
     )
     icon = "icons/CloudTranspose.svg"
-    priority = 24
+    category = sections.TRANSFORM
+    priority = 110
     keywords = "cloud transpose, rows, columns, turn, flip"
     working_text = "Transposing all rows"
 

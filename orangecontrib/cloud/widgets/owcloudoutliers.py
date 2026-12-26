@@ -38,6 +38,7 @@ from Orange.widgets.widget import Msg, Output
 from orangecontrib.cloud.data.remote_table import RemoteTable, recorded
 from orangecontrib.cloud.protocol.jobs import JobKind, OutliersParams
 from orangecontrib.cloud.protocol.recipes.outliers import OutlierColumns, OutlierRows
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
 from orangecontrib.cloud.widgets.task import CloudTask, free
 
@@ -75,7 +76,8 @@ class OWCloudOutliers(OWCloudFindingWidget):
     name = "Cloud Outliers"
     description = "Detect the outliers among all rows of a cloud table, on the cloud machine."
     icon = "icons/CloudOutliers.svg"
-    priority = 70
+    category = sections.UNSUPERVISED
+    priority = 3000
     keywords = "cloud outliers, inlier, anomaly, novelty, isolation forest, svm"
     working_text = "Finding the outliers"
 

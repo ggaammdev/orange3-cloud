@@ -28,6 +28,7 @@ from orangecontrib.cloud.protocol.recipes.aggregate import (
     AggregatedColumn,
     new_variable,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 
@@ -52,7 +53,8 @@ class OWCloudAggregateColumns(OWCloudStepWidget):
         "as Orange's Aggregate Columns does, for all rows on the machine."
     )
     icon = "icons/CloudAggregateColumns.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 1200
     keywords = "cloud aggregate columns, aggregate, sum, product, max, min, mean, median, variance"
     resizing_enabled = True
     working_text = "Computing the new column for all rows"

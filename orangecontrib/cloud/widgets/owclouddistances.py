@@ -32,6 +32,7 @@ from orangecontrib.cloud.client.providers.sizes import MachineType
 from orangecontrib.cloud.data.cloud_distances import CloudDistances, check_memory
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
 from orangecontrib.cloud.widgets.task import CloudTask, free
@@ -157,7 +158,8 @@ class OWCloudDistances(OWCloudDistancesOutput):
         "Distances between the rows or columns of a cloud table, computed and kept on the machine."
     )
     icon = "icons/CloudDistances.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 3120
     keywords = "cloud distances, distance matrix"
     want_main_area = False
     resizing_enabled = False

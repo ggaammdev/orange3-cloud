@@ -27,6 +27,7 @@ from orangecontrib.cloud.protocol.recipes.group_by import (
     GroupBy,
     default_aggregations,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 
 __all__ = ["OWCloudGroupBy"]
@@ -52,7 +53,8 @@ class OWCloudGroupBy(OWCloudStepWidget):
         "cloud table, as Orange's Group by does, on the machine."
     )
     icon = "icons/CloudGroupBy.svg"
-    priority = 24
+    category = sections.TRANSFORM
+    priority = 1210
     keywords = "cloud group by, aggregate, mean, median, sum, count, mode, concatenate"
     want_main_area = True
     resizing_enabled = True

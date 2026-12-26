@@ -30,6 +30,7 @@ from orangecontrib.cloud.data.remote_table import (
     RemoteTable,
     is_cloud_table,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -62,7 +63,8 @@ class OWCloudPurgeDomain(OWCloudBaseWidget):
         "values, as Orange's Purge Domain does, decided on all rows on the machine."
     )
     icon = "icons/CloudPurgeDomain.svg"
-    priority = 28
+    category = sections.TRANSFORM
+    priority = 2210
     keywords = "cloud purge domain, remove, delete, unused, constant, sort"
     want_main_area = False
     resizing_enabled = False

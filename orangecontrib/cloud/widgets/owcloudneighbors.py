@@ -29,6 +29,7 @@ from orangecontrib.cloud.data.remote_table import RemoteTable, other_table, reco
 from orangecontrib.cloud.protocol.jobs import JobKind, NeighborsParams
 from orangecontrib.cloud.protocol.recipes.neighbors import NeighborRows
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
 from orangecontrib.cloud.widgets.owclouddistances import EUCLIDEAN_NORMALIZED, METRICS
@@ -88,7 +89,8 @@ class OWCloudNeighbors(OWCloudFindingWidget):
         "cloud machine."
     )
     icon = "icons/CloudNeighbors.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 3100
     keywords = "cloud neighbors, knn, nearest neighbors, distance, similarity"
     working_text = "Comparing the rows"
 

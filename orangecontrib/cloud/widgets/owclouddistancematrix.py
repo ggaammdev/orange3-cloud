@@ -27,6 +27,7 @@ from orangecontrib.cloud.data.cloud_distances import CloudDistances, reading_mat
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.distance_matrix_view import CellsModel, MatrixView
 from orangecontrib.cloud.widgets.distances_viewer import (
     NO_LABELS,
@@ -80,7 +81,8 @@ class OWCloudDistanceMatrix(SelectionOutputs, OWCloudDistancesViewer):
     name = "Cloud Distance Matrix"
     description = "Show the distances of a matrix on the cloud machine, a page at a time."
     icon = "icons/CloudDistanceMatrix.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 200
     keywords = "cloud distance matrix, view distances"
 
     CHOOSES_LABEL = SHOWS_ANY = True

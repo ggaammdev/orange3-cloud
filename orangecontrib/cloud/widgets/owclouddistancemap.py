@@ -49,6 +49,7 @@ from orangecontrib.cloud.protocol.distances import (
 )
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.recipes.selection import Mark, RowsAt, RowsAtOrder
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.distance_map import DistanceMapView, MapImage
 from orangecontrib.cloud.widgets.distances_viewer import (
     ENUMERATION,
@@ -127,7 +128,8 @@ class OWCloudDistanceMap(SelectionOutputs, OWCloudDistancesViewer):
     name = "Cloud Distance Map"
     description = "Show the distances of a matrix on the cloud machine as an image."
     icon = "icons/CloudDistanceMap.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 1200
     keywords = "cloud distance map, visualize distances"
 
     LEAST_ITEMS = 2

@@ -41,6 +41,7 @@ from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.tables import TableFileRequest, TableInfo
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import machine_label
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.uploads import FileTarget, NeedsStorage, OWCloudUploadingWidget
@@ -155,7 +156,8 @@ class OWCloudUpload(OWCloudUploadingWidget):
     name = "Cloud Upload"
     description = "Send a table from this computer to the cloud machine, as a cloud table."
     icon = "icons/CloudUpload.svg"
-    priority = 11
+    category = sections.DATA
+    priority = 20
     keywords = "cloud upload, send, local, datasets, paint data, sql table"
     want_main_area = False
     resizing_enabled = False

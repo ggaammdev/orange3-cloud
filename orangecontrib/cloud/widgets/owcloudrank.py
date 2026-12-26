@@ -42,6 +42,7 @@ from Orange.widgets.widget import AttributeList, Input, Msg, MultiInput, Output
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -101,7 +102,8 @@ class OWCloudRank(OWCloudBaseWidget):
     name = "Cloud Rank"
     description = "Rank the features of a cloud table by scores computed on all rows."
     icon = "icons/CloudRank.svg"
-    priority = 26
+    category = sections.DATA
+    priority = 1102
     keywords = "cloud rank, feature scoring, feature selection, filter"
     buttons_area_orientation = Qt.Orientation.Vertical
 

@@ -19,6 +19,7 @@ from Orange.widgets.widget import Input, Msg
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.exports import ExportFormat, ExportRequest
 from orangecontrib.cloud.protocol.jobs import JobInfo
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.saving import OWCloudSavingWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -38,7 +39,8 @@ class OWCloudSaveData(OWCloudSavingWidget):
     name = "Cloud Save Data"
     description = "Save all rows of a cloud table as a file, in cloud storage or on this computer."
     icon = "icons/CloudSaveData.svg"
-    priority = 21
+    category = sections.DATA
+    priority = 3300
     keywords = "cloud save data, export, write, csv, tab, parquet, gzip"
 
     class Inputs:

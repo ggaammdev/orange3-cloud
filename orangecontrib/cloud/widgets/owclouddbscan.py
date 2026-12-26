@@ -28,6 +28,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 
 from orangecontrib.cloud.protocol.jobs import DBSCANParams, JobKind, KDistancesParams
 from orangecontrib.cloud.protocol.recipes.clusters import DensityColumns
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.clustering import Compared, OWCloudClusteringWidget
 
 __all__ = ["OWCloudDBSCAN"]
@@ -52,7 +53,8 @@ class OWCloudDBSCAN(OWCloudClusteringWidget):
     name = "Cloud DBSCAN"
     description = "Density-based clustering of all rows of a cloud table, on the cloud machine."
     icon = "icons/CloudDBSCAN.svg"
-    priority = 70
+    category = sections.UNSUPERVISED
+    priority = 2150
     keywords = "cloud dbscan, density based clustering, clusters, noise"
     working_text = "Finding the clusters"
 

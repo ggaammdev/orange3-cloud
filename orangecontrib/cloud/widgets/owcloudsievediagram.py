@@ -28,6 +28,7 @@ from Orange.widgets.visualize.utils.vizrank import VizRankMixin
 from Orange.widgets.widget import AttributeList, Input, Msg
 
 from orangecontrib.cloud.protocol.contingency import ChiSquare
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.cells import (
     MAX_CELLS,
     OWCloudCellViewer,
@@ -97,7 +98,8 @@ class OWCloudSieveDiagram(TwoInputFeatures, OWCloudCellViewer, VizRankMixin(Clou
         "of two columns, counted on all rows."
     )
     icon = "icons/CloudSieveDiagram.svg"
-    priority = 67
+    category = sections.VISUALIZE
+    priority = 200
     keywords = "cloud, sieve diagram, contingency, chi square, independence"
 
     class Inputs(OWCloudCellViewer.Inputs):

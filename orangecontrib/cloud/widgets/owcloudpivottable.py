@@ -42,6 +42,7 @@ from orangecontrib.cloud.protocol.recipes.pivot import (
     WithoutTotals,
     possible,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.selection import OWCloudSelectionViewer
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import ViewerResult, all_rows
@@ -131,7 +132,8 @@ class OWCloudPivotTable(OWCloudSelectionViewer):
         "Table does, on the machine."
     )
     icon = "icons/CloudPivotTable.svg"
-    priority = 24
+    category = sections.TRANSFORM
+    priority = 1220
     keywords = "cloud pivot table, pivot, group, aggregate, cross tabulation, crosstab"
 
     class Outputs:

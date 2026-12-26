@@ -59,6 +59,7 @@ from orangecontrib.cloud.protocol.recipes.venn import (
     VennRows,
     column_regions,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.selection import SelectionOutputs
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -167,7 +168,8 @@ class OWCloudVennDiagram(SelectionOutputs, OWCloudBaseWidget):
         "Venn Diagram does, from all rows on the machine."
     )
     icon = "icons/CloudVennDiagram.svg"
-    priority = 69
+    category = sections.VISUALIZE
+    priority = 280
     keywords = "cloud venn diagram, overlap, intersection, compare, sets"
     graph_name = "scene"  # QGraphicsScene
 

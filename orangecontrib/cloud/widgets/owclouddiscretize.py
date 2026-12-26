@@ -63,6 +63,7 @@ from orangecontrib.cloud.data.remote_table import (
     is_cloud_table,
 )
 from orangecontrib.cloud.protocol.recipes.discretize import DiscretizeColumns, known_outcome
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -134,7 +135,8 @@ class OWCloudDiscretize(OWCloudBaseWidget):
         "does, with cut points found on all rows on the machine."
     )
     icon = "icons/CloudDiscretize.svg"
-    priority = 27
+    category = sections.TRANSFORM
+    priority = 2130
     keywords = "cloud discretize, bin, categorical, nominal, ordinal"
     want_main_area = False
 

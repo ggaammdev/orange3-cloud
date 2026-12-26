@@ -30,7 +30,10 @@ from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind, JobResult
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
-from orangecontrib.cloud.widgets import owcloudlearner  # noqa: F401 (CloudModel summaries)
+from orangecontrib.cloud.widgets import (
+    owcloudlearner,  # noqa: F401 (CloudModel summaries)
+    sections,
+)
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask, free
 
@@ -103,7 +106,8 @@ class OWCloudFeatureAsPredictor(OWCloudBaseWidget):
         "and Cloud Test & Score."
     )
     icon = "icons/CloudFeatureAsPredictor.svg"
-    priority = 51
+    category = sections.EVALUATE
+    priority = 1000
     keywords = "cloud feature as predictor, column predictor, probabilities, score"
     want_main_area = False
     resizing_enabled = False

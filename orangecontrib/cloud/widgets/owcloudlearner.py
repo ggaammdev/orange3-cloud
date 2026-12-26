@@ -28,6 +28,7 @@ from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
 
@@ -49,7 +50,8 @@ class OWCloudLearner(OWCloudTrainingWidget):
         "stays in the cloud; it can be downloaded."
     )
     icon = "icons/CloudLearner.svg"
-    priority = 30
+    category = sections.MODEL
+    priority = 10
     keywords = "cloud learner, train, fit, model, download model"
     want_main_area = False
     resizing_enabled = False

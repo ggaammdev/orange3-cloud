@@ -32,6 +32,7 @@ from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.silhouettes import EXACT_ROWS
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -110,7 +111,8 @@ class OWCloudKMeans(OWCloudBaseWidget):
         "silhouette scores computed on all rows."
     )
     icon = "icons/CloudKMeans.svg"
-    priority = 70
+    category = sections.UNSUPERVISED
+    priority = 2100
     keywords = "cloud k-means, kmeans, clustering, silhouette"
     resizing_enabled = False
 

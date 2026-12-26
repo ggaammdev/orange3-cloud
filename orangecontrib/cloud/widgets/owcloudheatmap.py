@@ -33,6 +33,7 @@ from orangecontrib.cloud.protocol.jobs import HeatMapParams, JobKind
 from orangecontrib.cloud.protocol.pickles import stable_digest
 from orangecontrib.cloud.protocol.recipes.row_clusters import InClusters
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt, RowsFilter, RowsInOrder
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.heat_map import MISSING_NAME, HeatMapView, grid_parts
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS, MAX_POINTS
 from orangecontrib.cloud.widgets.selection import (
@@ -82,7 +83,8 @@ class OWCloudHeatMap(OWCloudSelectionViewer):
         "cluster of rows of a large table, found by k-means from all rows."
     )
     icon = "icons/CloudHeatMap.svg"
-    priority = 68
+    category = sections.VISUALIZE
+    priority = 260
     keywords = "cloud, heat map, clustering, k-means, dendrogram"
 
     class Error(OWCloudSelectionViewer.Error):

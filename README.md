@@ -24,7 +24,7 @@ You build workflows in Orange on your own computer as usual. Data that is too la
 2. Click **Add more…**, type `orange3-cloud` and click **Add**.
 3. Make sure **Cloud** is checked, click **OK**, and restart Orange when it asks.
 
-The toolbox now has a **Cloud** section.
+The toolbox now has six **Cloud** sections, named after Orange's own: **Cloud: Data**, **Cloud: Transform**, **Cloud: Visualize**, **Cloud: Model**, **Cloud: Evaluate** and **Cloud: Unsupervised**. Each Cloud widget is where Orange has its own version of it: Cloud Box Plot is in **Cloud: Visualize**, as Box Plot is in **Visualize**.
 
 ## Choose a cloud
 

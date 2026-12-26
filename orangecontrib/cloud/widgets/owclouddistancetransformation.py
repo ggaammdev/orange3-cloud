@@ -27,6 +27,7 @@ from orangecontrib.cloud.data.cloud_distances import (
 )
 from orangecontrib.cloud.protocol.distances import TransformDistancesParams
 from orangecontrib.cloud.protocol.jobs import JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
 from orangecontrib.cloud.widgets.task import CloudTask, free
@@ -91,7 +92,8 @@ class OWCloudDistanceTransformation(OWCloudDistancesOutput):
     name = "Cloud Distance Transformation"
     description = "Normalize and invert the distances of a matrix on the cloud machine."
     icon = "icons/CloudDistanceTransformation.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 3130
     keywords = "cloud distance transformation, normalize distances, similarity"
     want_main_area = False
     resizing_enabled = False

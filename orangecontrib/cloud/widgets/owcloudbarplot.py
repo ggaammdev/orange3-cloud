@@ -37,6 +37,7 @@ from Orange.widgets.visualize.utils.plotutils import HelpEventDelegate
 from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import CHANGES, Mark, RowsAt
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import (
     MAX_GROUPS,
     MAX_POINTS,
@@ -80,7 +81,8 @@ class OWCloudBarPlot(OWCloudSelectionViewer):
         "such as the groups of Cloud Group By."
     )
     icon = "icons/CloudBarPlot.svg"
-    priority = 65
+    category = sections.VISUALIZE
+    priority = 190
     keywords = "cloud bar plot, bar chart, chart"
 
     buttons_area_orientation = Qt.Orientation.Vertical

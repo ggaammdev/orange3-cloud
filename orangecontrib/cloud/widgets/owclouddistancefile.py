@@ -39,6 +39,7 @@ from orangecontrib.cloud.protocol.distance_files import (
     LoadDistancesRequest,
     parse_header,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.distances_output import OWCloudDistancesOutput, matrix_size
 from orangecontrib.cloud.widgets.file_sources import address_problem, file_source, upload_progress
 from orangecontrib.cloud.widgets.reading import OWCloudReadingWidget
@@ -157,7 +158,8 @@ class OWCloudDistanceFile(OWCloudDistancesOutput, OWCloudReadingWidget):
     name = "Cloud Distance File"
     description = "Load a distance matrix from a file into the memory of the cloud machine."
     icon = "icons/CloudDistanceFile.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 10
     keywords = "cloud distance file, load, read, open, dst, excel, xlsx"
     want_main_area = False
 

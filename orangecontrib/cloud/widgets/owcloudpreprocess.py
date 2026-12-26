@@ -26,6 +26,7 @@ from orangecontrib.cloud.data.remote_table import (
     RemoteTable,
     is_cloud_table,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -57,7 +58,8 @@ class OWCloudPreprocess(OWCloudBaseWidget):
         "discretize, PCA, ...) on all rows of a cloud table, on the machine."
     )
     icon = "icons/CloudPreprocess.svg"
-    priority = 25
+    category = sections.TRANSFORM
+    priority = 2100
     keywords = "cloud preprocess, normalize, impute, discretize, pca, feature selection"
     want_main_area = False
     resizing_enabled = False

@@ -44,6 +44,7 @@ from orangecontrib.cloud.protocol.tables import (
     StatsRequest,
     TableInfo,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import OWCloudViewer, ViewerResult
 
@@ -156,7 +157,8 @@ class OWCloudCorrespondenceAnalysis(OWCloudViewer):
         "Correspondence analysis of a cloud table's categorical columns, counted on all its rows."
     )
     icon = "icons/CloudCorrespondenceAnalysis.svg"
-    priority = 71
+    category = sections.UNSUPERVISED
+    priority = 3110
     keywords = "cloud, correspondence analysis, categorical, burt table, inertia"
 
     class Outputs:

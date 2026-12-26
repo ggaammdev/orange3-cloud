@@ -4,6 +4,7 @@ The changes in each release of orange3-cloud.
 
 ## Unreleased
 
+- The toolbox has six Cloud sections instead of one, named after Orange's own: **Cloud: Data**, **Cloud: Transform**, **Cloud: Visualize**, **Cloud: Model**, **Cloud: Evaluate** and **Cloud: Unsupervised**. Each Cloud widget is where Orange has its own version of it, in the same order. Workflows open as before.
 - What you select in Cloud Data Table, Cloud Distributions, Cloud Box Plot and Cloud Scatter Plot goes on as a cloud table, as in Orange: "Selected Data" has the selected rows, and "Data" all rows with a "Selected" column. The machine picks the rows, so a selection of millions works like one of ten. It is saved with the workflow. In Cloud Scatter Plot, dragging now selects: choose Pan or Zoom below the options to move the plot, or zoom with the mouse wheel.
 - New widget **Cloud Concatenate**: puts the rows of two or more cloud tables into one on the machine, with the options of Orange's Concatenate (a primary table, all or only the common columns, a column that says which table a row is from).
 - New widget **Cloud Data Sampler**: draws a random sample of a cloud table's rows on the machine, with the options of Orange's Data Sampler (a proportion, a number of rows, cross validation, bootstrap, stratified), and gives the remaining rows too. With "Replicable" on, it draws the rows that Orange's widget draws.

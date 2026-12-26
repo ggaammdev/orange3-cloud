@@ -27,6 +27,7 @@ from Orange.widgets.widget import AttributeList, Msg, Output
 
 from orangecontrib.cloud.protocol.correlations import Correlations, numeric_columns
 from orangecontrib.cloud.protocol.jobs import CorrelationsParams, JobKind
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.viewer import OWCloudViewer, ViewerResult
 
@@ -139,7 +140,8 @@ class OWCloudCorrelations(OWCloudViewer):
     name = "Cloud Correlations"
     description = "Pairwise correlations of a cloud table's numeric columns, on all its rows."
     icon = "icons/CloudCorrelations.svg"
-    priority = 70
+    category = sections.UNSUPERVISED
+    priority = 1106
     keywords = "cloud, correlations, pearson, spearman"
 
     class Outputs:

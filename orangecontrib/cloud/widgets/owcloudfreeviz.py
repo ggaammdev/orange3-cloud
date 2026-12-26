@@ -31,6 +31,7 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.jobs import ProjectParams, ProjectResult
 from orangecontrib.cloud.protocol.projections import Extent, Projection
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.projection_graph import FreeVizGraph
 from orangecontrib.cloud.widgets.projections import (
     Finder,
@@ -69,7 +70,8 @@ class OWCloudFreeViz(OWCloudProjectionWidget):
         "classes: every point, or the density of all rows."
     )
     icon = "icons/CloudFreeViz.svg"
-    priority = 69
+    category = sections.VISUALIZE
+    priority = 240
     keywords = "cloud, freeviz, viz, projection"
 
     class Error(OWCloudProjectionWidget.Error):

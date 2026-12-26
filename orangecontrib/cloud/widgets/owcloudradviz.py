@@ -23,6 +23,7 @@ from Orange.widgets.widget import Msg
 
 from orangecontrib.cloud.protocol.jobs import ProjectParams
 from orangecontrib.cloud.protocol.projections import Projection
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.projection_graph import RadvizGraph
 from orangecontrib.cloud.widgets.projections import (
     ChosenColumns,
@@ -55,7 +56,8 @@ class OWCloudRadviz(ChosenColumns, OWCloudProjectionWidget, VizRankMixin(CloudRa
         "row: every point, or the density of all rows."
     )
     icon = "icons/CloudRadviz.svg"
-    priority = 69
+    category = sections.VISUALIZE
+    priority = 241
     keywords = "cloud, radviz, viz, projection"
 
     class Warning(OWCloudProjectionWidget.Warning):

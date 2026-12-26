@@ -39,6 +39,7 @@ from orangecontrib.cloud.protocol.self_organizing_map import (
     CellColors,
     MapGrid,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.finding import LONG_RUNTIME_TEXT, KeepsFound
 from orangecontrib.cloud.widgets.map_view import MISSING_NAME, ROWS_COLOR, MapView, counts_text
 from orangecontrib.cloud.widgets.plots import MAX_GROUPS
@@ -99,7 +100,8 @@ class OWCloudSelfOrganizingMap(RandomSeed, KeepsFound, OWCloudSelectionViewer):
         "are in the same cell or in cells next to each other."
     )
     icon = "icons/CloudSelfOrganizingMap.svg"
-    priority = 71
+    category = sections.UNSUPERVISED
+    priority = 3160
     keywords = "cloud self-organizing map, som, kohonen"
 
     class Error(OWCloudSelectionViewer.Error):

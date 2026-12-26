@@ -38,6 +38,7 @@ from orangecontrib.cloud.data.remote_table import RemoteTable, recorded
 from orangecontrib.cloud.gui.machine_size import SizeNeed, size_hints
 from orangecontrib.cloud.protocol.jobs import JobKind, ManifoldParams
 from orangecontrib.cloud.protocol.recipes.embedding import EmbeddingColumns
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.finding import OWCloudFindingWidget
 from orangecontrib.cloud.widgets.task import CloudTask, free
 
@@ -79,7 +80,8 @@ class OWCloudManifoldLearning(OWCloudFindingWidget):
         "machine."
     )
     icon = "icons/CloudManifoldLearning.svg"
-    priority = 71
+    category = sections.UNSUPERVISED
+    priority = 2200
     keywords = "cloud manifold learning, isomap, lle, spectral embedding, tsne, mds, embedding"
     working_text = "Embedding all rows"
 

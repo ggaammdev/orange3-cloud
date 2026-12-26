@@ -38,7 +38,10 @@ from orangecontrib.cloud.data.local_model import LocalModel, model_name
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, RemoteTable, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind
 from orangecontrib.cloud.protocol.tables import TableInfo
-from orangecontrib.cloud.widgets import owcloudlearner  # noqa: F401 (CloudModel summaries)
+from orangecontrib.cloud.widgets import (
+    owcloudlearner,  # noqa: F401 (CloudModel summaries)
+    sections,
+)
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.local_models import (
     ModelsRequest,
@@ -94,7 +97,8 @@ class OWCloudPredictions(OWCloudBaseWidget):
         "machine. The predictions stay in the cloud; scores are computed on all rows."
     )
     icon = "icons/CloudPredictions.svg"
-    priority = 50
+    category = sections.EVALUATE
+    priority = 200
     keywords = "cloud predictions, predict, apply model, score"
     want_main_area = True
 

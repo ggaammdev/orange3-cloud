@@ -33,6 +33,7 @@ from orangecontrib.cloud.data.remote_table import (
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.protocol.recipes.selection import RowsAt
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest, TableInfo
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
 from orangecontrib.cloud.widgets.rows_view import RowsModel, RowsView
 from orangecontrib.cloud.widgets.selection import (
@@ -109,7 +110,8 @@ class OWCloudDataTable(SelectionOutputs, OWCloudBaseWidget):
     name = "Cloud Data Table"
     description = "Show the rows of a cloud table, a page at a time, fetched from the machine."
     icon = "icons/CloudDataTable.svg"
-    priority = 20
+    category = sections.DATA
+    priority = 50
     keywords = "cloud data table, view, rows, spreadsheet"
 
     buttons_area_orientation = Qt.Orientation.Vertical

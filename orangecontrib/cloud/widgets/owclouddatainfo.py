@@ -24,6 +24,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from orangecontrib.cloud.client.providers.uploads import UPLOAD_FOLDER
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest, TableInfo
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.viewer import OWCloudViewer
 
 __all__ = [
@@ -191,7 +192,8 @@ class OWCloudDataInfo(OWCloudViewer):
     name = "Cloud Data Info"
     description = "Display basic information about a cloud table, from all its rows."
     icon = "icons/CloudDataInfo.svg"
-    priority = 20
+    category = sections.DATA
+    priority = 80
     keywords = "cloud data info, information, inspect, memory, source, steps, missing"
     want_main_area = False
     resizing_enabled = False

@@ -34,6 +34,7 @@ from orangecontrib.cloud.protocol.recipes.sampling import (
     Sampling,
     SamplingType,
 )
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget, RandomSeed
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -76,7 +77,8 @@ class OWCloudDataSampler(RandomSeed, OWCloudStepWidget):
         "Sampler does, from all rows on the machine."
     )
     icon = "icons/CloudDataSampler.svg"
-    priority = 22
+    category = sections.TRANSFORM
+    priority = 100
     keywords = "cloud data sampler, random, sample, bootstrap, cross validation"
     working_text = "Sampling all rows"
 

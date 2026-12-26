@@ -8,17 +8,10 @@ from pathlib import Path
 import orangecontrib.cloud
 
 
-def test_import():
-    import orangecontrib.cloud  # noqa: F401
-    from orangecontrib.cloud import widgets
-
-    assert widgets.NAME == "Cloud"
-
-
 def test_init_files_hold_only_a_docstring():
     """A package's ``__init__.py`` holds only its docstring; the code lives in
-    modules. The exception is ``widgets/__init__.py``, which holds the
-    category metadata that Orange reads and registers the summary of cloud tables."""
+    modules. The exception is ``widgets/__init__.py``, where Orange looks for the
+    toolbox's sections and the help pages, and which registers the summary of cloud tables."""
     package = Path(orangecontrib.cloud.__file__).parent
     allowed = {package / "widgets" / "__init__.py"}
     more = []
@@ -40,14 +33,6 @@ def test_entry_points():
     widgets = {ep.name: ep.value for ep in entry_points(group="orange.widgets")}
     assert addon.get("cloud") == "orangecontrib.cloud"
     assert widgets.get("Cloud") == "orangecontrib.cloud.widgets"
-
-
-def test_category_icon_is_packaged():
-    from importlib.resources import files
-
-    from orangecontrib.cloud import widgets
-
-    assert files(widgets).joinpath(widgets.ICON).is_file()
 
 
 def test_every_cloud_widget_has_a_help_page():

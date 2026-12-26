@@ -34,6 +34,7 @@ from orangecontrib.cloud.client.errors import CloudUnsupportedStepError
 from orangecontrib.cloud.data.remote_table import RemoteTable, keep_attributes, other_table
 from orangecontrib.cloud.protocol.recipes.merge import PROBLEMS, MergeData, RowKey
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.step import OWCloudStepWidget
 from orangecontrib.cloud.widgets.task import CloudTask
@@ -92,7 +93,8 @@ class OWCloudMergeData(OWCloudStepWidget):
         "Data does, all rows on the machine."
     )
     icon = "icons/CloudMergeData.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 1110
     keywords = "cloud merge data, join, match, append, columns, lookup"
     working_text = "Matching all rows"
 

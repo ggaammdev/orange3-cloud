@@ -30,6 +30,7 @@ from Orange.widgets.widget import AttributeList, Input, Msg
 
 from orangecontrib.cloud.protocol.recipes.selection import within
 from orangecontrib.cloud.protocol.tables import Region, StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import (
     MAX_GROUPS,
     MAX_POINTS,
@@ -51,7 +52,8 @@ class OWCloudScatterPlot(TwoInputFeatures, OWCloudPointsViewer):
     name = "Cloud Scatter Plot"
     description = "Scatter plot of a cloud table: the density of all rows, or every point."
     icon = "icons/CloudScatterPlot.svg"
-    priority = 63
+    category = sections.VISUALIZE
+    priority = 140
     keywords = "cloud, scatter plot, density, histogram"
 
     buttons_area_orientation = Qt.Orientation.Vertical

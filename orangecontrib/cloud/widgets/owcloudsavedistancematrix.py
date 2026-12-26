@@ -25,7 +25,10 @@ from orangecontrib.cloud.protocol.distance_files import (
     n_excel_items,
 )
 from orangecontrib.cloud.protocol.jobs import JobInfo
-from orangecontrib.cloud.widgets import distances_output  # noqa: F401 - summary of the input
+from orangecontrib.cloud.widgets import (
+    distances_output,  # noqa: F401 - summary of the input
+    sections,
+)
 from orangecontrib.cloud.widgets.saving import OWCloudSavingWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -51,7 +54,8 @@ class OWCloudSaveDistanceMatrix(OWCloudSavingWidget):
     name = "Cloud Save Distance Matrix"
     description = "Save a distance matrix as a file, in cloud storage or on this computer."
     icon = "icons/CloudSaveDistanceMatrix.svg"
-    priority = 72
+    category = sections.UNSUPERVISED
+    priority = 3150
     keywords = "cloud save distance matrix, export, write, dst, excel, xlsx"
     THING = "Distances"
 

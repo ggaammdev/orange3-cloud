@@ -40,6 +40,7 @@ from orangewidget.utils.visual_settings_dlg import KeyType, ValueType, VisualSet
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.protocol.jobs import JobKind, ValidateParams, ValidateResult
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
 
@@ -108,7 +109,8 @@ class OWCloudParameterFitter(OWCloudTrainingWidget):
         "with scores computed on all rows."
     )
     icon = "icons/CloudParameterFitter.svg"
-    priority = 52
+    category = sections.EVALUATE
+    priority = 1110
     keywords = "cloud parameter fitter, tuning, hyperparameter, number of trees, components"
     want_main_area = True
     graph_name = "graph.plotItem"

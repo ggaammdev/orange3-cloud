@@ -35,6 +35,7 @@ from orangecontrib.cloud.protocol.recipes.concatenate import (
     without_formulas,
 )
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.base import OWCloudBaseWidget
 from orangecontrib.cloud.widgets.task import CloudTask
 
@@ -50,7 +51,8 @@ class OWCloudConcatenate(OWCloudBaseWidget):
         "does, all rows on the machine."
     )
     icon = "icons/CloudConcatenate.svg"
-    priority = 29
+    category = sections.TRANSFORM
+    priority = 1111
     keywords = "cloud concatenate, append, join, extend"
     want_main_area = False
     resizing_enabled = False

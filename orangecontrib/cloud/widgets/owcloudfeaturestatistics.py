@@ -27,6 +27,7 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Output
 
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.plots import value_colors
 from orangecontrib.cloud.widgets.viewer import OWCloudViewer, ViewerResult, column_index
 
@@ -144,7 +145,8 @@ class OWCloudFeatureStatistics(OWCloudViewer):
     name = "Cloud Feature Statistics"
     description = "Basic statistics of the columns of a cloud table, computed on all rows."
     icon = "icons/CloudFeatureStatistics.svg"
-    priority = 60
+    category = sections.DATA
+    priority = 3200
     keywords = "cloud, feature, column, statistics"
 
     class Outputs:

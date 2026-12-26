@@ -25,6 +25,7 @@ from Orange.widgets.widget import Msg
 from orangecontrib.cloud.protocol.jobs import ProjectParams
 from orangecontrib.cloud.protocol.projections import Extent, Projection, circular_anchors
 from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.projection_graph import LinearProjectionGraph
 from orangecontrib.cloud.widgets.projections import (
     ChosenColumns,
@@ -87,7 +88,8 @@ class OWCloudLinearProjection(
         "PCA of all rows: every point, or the density of all rows."
     )
     icon = "icons/CloudLinearProjection.svg"
-    priority = 69
+    category = sections.VISUALIZE
+    priority = 240
     keywords = "cloud, linear projection, pca, lda, dimensionality reduction"
 
     Projection_name = {

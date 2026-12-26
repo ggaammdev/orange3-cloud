@@ -40,6 +40,7 @@ from orangecontrib.cloud.data.remote_table import (
 )
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo
+from orangecontrib.cloud.widgets import sections
 from orangecontrib.cloud.widgets.task import CloudTask
 from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
 
@@ -86,7 +87,8 @@ class OWCloudTestAndScore(OWCloudTrainingWidget):
         "cloud machine, with scores computed on all rows."
     )
     icon = "icons/CloudTestAndScore.svg"
-    priority = 40
+    category = sections.EVALUATE
+    priority = 100
     keywords = "cloud test and score, cross validation, cv, evaluate, scores"
     want_main_area = True
 
