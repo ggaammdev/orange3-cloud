@@ -450,6 +450,7 @@ CHECKS: dict[str, Check] = {
     "PCA": Check("unsupervised.owpca.OWPCA", timeout=5000),  # Cloud PCA: test_cloud_pca.py
     "t-SNE": Check("unsupervised.owtsne.OWtSNE"),  # Cloud t-SNE: test_cloud_tsne.py
     "MDS": Check("unsupervised.owmds.OWMDS"),  # Cloud MDS: test_cloud_mds.py
+    # Cloud Louvain Clustering: test_cloud_louvain.py
     "Louvain Clustering": Check("unsupervised.owlouvainclustering.OWLouvainClustering"),
     "DBSCAN": Check("unsupervised.owdbscan.OWDBSCAN"),
     "Manifold Learning": Check("unsupervised.owmanifoldlearning.OWManifoldLearning"),

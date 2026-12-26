@@ -28,6 +28,8 @@ from orangecontrib.cloud.server.ops import (
     outlier_factor,
     outlier_methods,
     outliers,
+    parallel,
+    prepared_rows,
     robust_covariance,
 )
 from orangecontrib.cloud.server.worker import (
@@ -248,7 +250,7 @@ def test_time():
     values, found = job(data, method="covariance", most_seconds=0)
     assert found is None and list(values) == ["expected_seconds"]
     with (
-        patch.object(outliers, "MOST_SECONDS", 0.0),
+        patch.object(parallel, "MOST_SECONDS", 0.0),
         pytest.raises(OperationError, match="Covariance Estimator would take .* Isolation Forest"),
     ):
         job(data, method="covariance")
@@ -259,7 +261,7 @@ def test_time():
 def test_refused():
     data = numbers(50, 3)
     with (
-        patch.object(outliers, "make_room", lambda ctx, needed: 10),
+        patch.object(prepared_rows, "make_room", lambda ctx, needed: 10),
         pytest.raises(OperationError, match="larger machine") as e,
     ):
         job(data, method="lof")

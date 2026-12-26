@@ -9,7 +9,7 @@ and judges them.
 Orange's learners leave them out. The value ``learned_from`` says how many rows were left.
 
 **Before it learns,** the job checks that the work fits into the memory, and how long it will
-take. Work of more than :data:`MOST_SECONDS` is refused. With the param ``most_seconds`` the
+take. Work of more than two hours is refused. With the param ``most_seconds`` the
 job only says how long it would take if that is more, for the widget to tell the user.
 
 The result stays on the machine, see :mod:`~orangecontrib.cloud.protocol.recipes.outliers`.
@@ -22,55 +22,44 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 from pydantic import ValidationError
 
-from orangecontrib.cloud.protocol.durations import rough_duration
-from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind, OutliersParams
 from orangecontrib.cloud.protocol.outliers import FoundOutliers
-from orangecontrib.cloud.server.ops.cross_products import ColumnValues, summary
-from orangecontrib.cloud.server.room import make_room
-from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
+from orangecontrib.cloud.server.ops.prepared_rows import (
+    LARGEST,
+    NO_VALUES,
+    PREPARED_COPIES,
+    check_memory,
+    check_rows,
+    check_values,
+    prepared_bytes,
+    refuse,
+    stays_sparse,
+)
+from orangecontrib.cloud.server.worker import JobContext, operation
 
 if TYPE_CHECKING:
     from orangecontrib.cloud.server.ops.outlier_methods import Method, Run
 
-__all__ = ["MOST_SECONDS", "outliers"]
+__all__ = ["outliers"]
 
-#: Longer work is refused: two hours.
-MOST_SECONDS = 7200.0
-#: Longer work says how long it takes, in its status.
-LONG_SECONDS = 60.0
-#: The memory for preparing the rows, in copies of the values that come out (measured).
-PREPARED_COPIES = 3.5
-#: Larger numbers have no usable squares, and an Isolation Forest computes with 32 bits.
-LARGEST, LARGEST_32 = 1e150, 1e38
+#: An Isolation Forest computes with 32 bits.
+LARGEST_32 = 1e38
 
 TOO_LONG = (
-    "{name} would take {time} for {rows:,} rows with {columns:,} columns on this machine. "
+    "{name} would take {{time}} for {rows:,} rows with {columns:,} columns on this machine. "
     "Use Isolation Forest, which takes seconds, or fewer rows (Cloud Data Sampler)."
 )
 TOO_LARGE = (
-    "{name} needs about {needed:.1f} GB of memory for {rows:,} rows with {columns:,} columns, "
-    "but the machine has {free:.1f} GB free. Choose a larger machine size in Cloud settings, "
-    "another method, or fewer {fewer}{categories}."
-)
-CATEGORIES = " (a categorical one counts once for each of its values: '{}' has {:,})"
-INFINITE = (
-    "Outliers can't be found, because these features have infinite or very large values: {}. "
-    "Leave out the features with Select Columns, or their rows with Select Rows."
+    "{name} needs about {{needed:.1f}} GB of memory for {{rows:,}} rows with {{columns:,}} "
+    "columns, but the machine has {{free:.1f}} GB free. Choose a larger machine size in Cloud "
+    "settings, another method, or fewer {fewer}{{categories}}."
 )
 SPARSE = "{} can't be used with sparse data. Choose another {}."
-NO_VALUES = "None of the features has values, or more than one category."
-NO_FEATURES = "At least 1 feature is required"
-NO_ROWS = "At least 1 data instance is required"
 TOO_FEW_ROWS = "{name} needs at least 2 rows{with_target}."
 NO_TARGETS = (
     "None of the rows has a target value, and the methods learn only from rows with one, as "
     "in Orange. Make the target a meta attribute with Select Columns."
 )
-
-
-def _refuse(message: str) -> OperationError:
-    return OperationError(ErrorCode.BAD_REQUEST, message)
 
 
 class _Rows(NamedTuple):
@@ -81,21 +70,12 @@ class _Rows(NamedTuple):
     is_learned: np.ndarray
 
 
-def _stays_sparse(table: Any) -> bool:
-    """Whether the prepared values are sparse, as the table's. Orange makes them dense unless
-    most of the columns are marked as sparse."""
-    from Orange.data.domain import Domain, DomainConversion
-
-    features = Domain(table.domain.attributes)
-    return hasattr(table.X, "tocsr") and DomainConversion(table.domain, features).sparse_X
-
-
 def _check_sparse(params: OutliersParams) -> None:
     """Refuse what scikit-learn can't do with sparse data."""
     if params.method == "covariance":
-        raise _refuse(SPARSE.format("Covariance Estimator", "method"))
+        raise refuse(SPARSE.format("Covariance Estimator", "method"))
     if params.method == "lof" and params.metric in ("hamming", "jaccard"):
-        raise _refuse(SPARSE.format(f"The {params.metric.title()} metric", "metric"))
+        raise refuse(SPARSE.format(f"The {params.metric.title()} metric", "metric"))
 
 
 def _with_target(table: Any) -> np.ndarray:
@@ -104,48 +84,12 @@ def _with_target(table: Any) -> np.ndarray:
     return ~np.isnan(Y.reshape(len(table), -1)).any(axis=1)
 
 
-def _check_values(ctx: JobContext, table: Any, largest: float) -> None:
-    """Refuse a table with values that can't be compared, or without any."""
-    features = table.domain.attributes
-    found = summary(ColumnValues(table, features), lambda done, total: ctx.check_cancelled())
-    if not found.counts.any():
-        raise _refuse(NO_VALUES)
-    extremes = np.fmax(np.abs(found.low), np.abs(found.high))
-    names = [var.name for var, value in zip(features, extremes, strict=True) if value > largest]
-    if names:
-        raise _refuse(INFINITE.format(", ".join(names)))
-
-
-def _n_columns(table: Any) -> int:
-    """How many columns the prepared rows have, at most."""
-    return sum(len(var.values) if var.is_discrete else 1 for var in table.domain.attributes)
-
-
 def _check_memory(ctx: JobContext, table: Any, method: Method) -> None:
     """Fail with ``payload_too_large`` if there isn't enough memory."""
-    n_rows, n_columns = len(table), _n_columns(table)
-    values = 8 * n_rows * n_columns
-    if _stays_sparse(table):
-        values = min(values, 16 * table.X.nnz + 8 * n_rows)
-    needed = int(max(PREPARED_COPIES * values, values + method.working_bytes(n_rows, values)))
-    free = make_room(ctx, needed)
-    if needed <= free:
-        return
-    largest = max(
-        (var for var in table.domain.attributes if var.is_discrete),
-        key=lambda var: len(var.values),
-        default=None,
-    )
-    message = TOO_LARGE.format(
-        name=method.learner.name,
-        needed=needed / 1e9,
-        free=free / 1e9,
-        rows=n_rows,
-        columns=n_columns,
-        fewer="neighbors or features" if method.params.method == "lof" else "features",
-        categories="" if largest is None else CATEGORIES.format(largest.name, len(largest.values)),
-    )
-    raise OperationError(ErrorCode.PAYLOAD_TOO_LARGE, message)
+    values = prepared_bytes(table)
+    needed = max(PREPARED_COPIES * values, values + method.working_bytes(len(table), values))
+    fewer = "neighbors or features" if method.params.method == "lof" else "features"
+    check_memory(ctx, table, needed, TOO_LARGE.format(name=method.learner.name, fewer=fewer))
 
 
 def _prepared(table: Any, method: Method) -> _Rows:
@@ -154,15 +98,15 @@ def _prepared(table: Any, method: Method) -> _Rows:
 
     is_learned = _with_target(table)
     if not is_learned.any():
-        raise _refuse(NO_TARGETS)
+        raise refuse(NO_TARGETS)
     if method.params.method in ("lof", "covariance") and np.count_nonzero(is_learned) < 2:
         with_target = "" if is_learned.all() else " with a target value"
-        raise _refuse(TOO_FEW_ROWS.format(name=method.learner.name, with_target=with_target))
+        raise refuse(TOO_FEW_ROWS.format(name=method.learner.name, with_target=with_target))
     table = table.transform(Domain(table.domain.attributes, table.domain.class_vars))
     try:
         fitted = method.learner.preprocess(table)
     except ValueError as exc:  # no column is left
-        raise _refuse(NO_VALUES) from exc
+        raise refuse(NO_VALUES) from exc
     others = table[~is_learned].transform(Domain(fitted.domain.attributes)).X
     return _Rows(fitted.X, others, is_learned)
 
@@ -197,34 +141,28 @@ def outliers(ctx: JobContext) -> dict[str, Any]:
     try:
         params = OutliersParams.model_validate(ctx.params)
     except ValidationError as exc:
-        raise _refuse(str(exc)) from exc
-    if not table.domain.attributes:
-        raise _refuse(NO_FEATURES)
-    if not len(table):
-        raise _refuse(NO_ROWS)
-    if _stays_sparse(table):
+        raise refuse(str(exc)) from exc
+    check_rows(table)
+    if stays_sparse(table):
         _check_sparse(params)
     method = METHODS[params.method](params)
     name, n_rows = method.learner.name, len(table)
     ctx.progress(0.0, f"Preparing {n_rows:,} rows")
-    _check_values(ctx, table, LARGEST_32 if params.method == "isolation_forest" else LARGEST)
+    largest = LARGEST_32 if params.method == "isolation_forest" else LARGEST
+    check_values(ctx, table, "Outliers can't be found", largest)
     _check_memory(ctx, table, method)
     rows = _prepared(table, method)
     run = Run(ctx, f"{name}: {n_rows:,} rows")
     ctx.check_cancelled()
     method.get_ready(rows.learned, run.threads)
-    if method.seconds > MOST_SECONDS:
-        time, n_columns = rough_duration(method.seconds), rows.learned.shape[1]
-        raise _refuse(TOO_LONG.format(name=name, time=time, rows=n_rows, columns=n_columns))
-    if params.most_seconds is not None and method.seconds > params.most_seconds:
+    too_long = TOO_LONG.format(name=name, rows=n_rows, columns=rows.learned.shape[1])
+    if run.only_says(method.seconds, params.most_seconds, too_long):
         return {"expected_seconds": method.seconds}
-    if method.seconds > LONG_SECONDS:
-        run.status += f", {rough_duration(method.seconds)}"
     try:
         method.learn(run)
         found = _found(method, rows, run)
     except MethodFailed as exc:
-        raise _refuse(str(exc)) from exc
+        raise refuse(str(exc)) from exc
     ctx.check_cancelled()
     ctx.add_object("outliers", found, ObjectKind.OTHER, f"Outliers ({name})")
     return {

@@ -15,12 +15,16 @@ from orangecontrib.cloud.protocol.tables import TableInfo
 
 __all__ = [
     "CorrelationsParams",
+    "DBSCANParams",
     "HeatMapParams",
     "JobInfo",
     "JobKind",
     "JobRequest",
     "JobResult",
     "JobState",
+    "KDistancesParams",
+    "LouvainParams",
+    "NeighborGraphParams",
     "NeighborsParams",
     "ObjectInfo",
     "ObjectKind",
@@ -74,6 +78,10 @@ class JobKind(str, Enum):
     CORRELATIONS = "correlations"  #: the correlations between numeric columns
     OUTLIERS = "outliers"  #: which rows are outliers
     NEIGHBORS = "neighbors"  #: how far each row is from the nearest reference row
+    K_DISTANCES = "k_distances"  #: how far each row's kth nearest row is
+    DBSCAN = "dbscan"  #: the clusters that DBSCAN finds
+    NEIGHBOR_GRAPH = "neighbor_graph"  #: which rows have many of their nearest rows in common
+    LOUVAIN = "louvain"  #: the communities in such a graph
     OVERLAPS = "overlaps"  #: how many rows tables have in common (a Venn diagram)
     ORDER_DISTANCES = "order_distances"  #: sorts the items of a distance matrix by clustering
     SELECT_DISTANCES = "select_distances"  #: the distances between some of the items
@@ -300,6 +308,57 @@ class NeighborsParams(BaseModel):
     ] = "euclidean"
     #: ``euclidean`` and ``manhattan``: divide each numeric feature by its deviation.
     normalize: bool = False
+    #: As in :class:`OutliersParams`.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class KDistancesParams(BaseModel):
+    """The ``params`` of a ``k_distances`` job: how Cloud DBSCAN compares the rows. The result is
+    the object ``neighbors``, which stays on the machine for ``dbscan`` jobs, and the values of
+    the plot of the distances."""
+
+    metric: Literal["euclidean", "manhattan", "cosine"] = "euclidean"
+    #: Normalize the features first.
+    normalize: bool = True
+    #: How many rows a core row has within the distance, itself included.
+    min_samples: int = Field(default=4, ge=1)
+    #: As in :class:`OutliersParams`.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class DBSCANParams(BaseModel):
+    """The ``params`` of a ``dbscan`` job, whose input is the object ``neighbors`` of a
+    ``k_distances`` job. The result is the object ``clusters``, a
+    :class:`~.clusters.FoundClusters`, which stays on the machine for the recipe of
+    :mod:`~.recipes.clusters`."""
+
+    #: The distance within which rows are neighbors.
+    eps: float = Field(gt=0)
+    #: As in :class:`OutliersParams`.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class NeighborGraphParams(BaseModel):
+    """The ``params`` of a ``neighbor_graph`` job: how Cloud Louvain Clustering compares the rows.
+    The result is the object ``graph``, which stays on the machine for ``louvain`` jobs."""
+
+    metric: Literal["euclidean", "manhattan", "cosine"] = "euclidean"
+    #: Normalize the features first.
+    normalize: bool = True
+    #: Compare this many principal components of the rows; ``None``: their features.
+    components: int | None = Field(default=25, ge=1)
+    #: With how many of its nearest rows each row is connected, itself included. At most as
+    #: many as in Orange: the machine counts common ones in a byte.
+    neighbors: int = Field(default=30, ge=1, le=200)
+    #: As in :class:`OutliersParams`.
+    most_seconds: float | None = Field(default=None, ge=0)
+
+
+class LouvainParams(BaseModel):
+    """The ``params`` of a ``louvain`` job, whose input is the object ``graph`` of a
+    ``neighbor_graph`` job. The result is as that of :class:`DBSCANParams`."""
+
+    resolution: float = Field(default=1.0, ge=0)
     #: As in :class:`OutliersParams`.
     most_seconds: float | None = Field(default=None, ge=0)
 

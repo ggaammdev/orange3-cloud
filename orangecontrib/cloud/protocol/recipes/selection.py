@@ -55,6 +55,7 @@ __all__ = [
     "as_slice",
     "as_text",
     "filled",
+    "meta_bytes",
     "row_groups",
     "row_order",
     "with_columns",
@@ -279,6 +280,14 @@ def filled(data: Table, domain: Domain, columns: Sequence[np.ndarray]) -> Table:
             for i, column in enumerate(columns, start=table.metas.shape[1] - len(columns)):
                 table.metas[:, i] = column
     return table
+
+
+def meta_bytes(domain: Domain, n_new: int) -> int:
+    """The memory per row for the metas of a table with ``domain`` and new numeric ones."""
+    n_metas = len(domain.metas) + n_new
+    numbers = sum(var.is_primitive() for var in domain.metas) + n_new
+    # Numbers next to text become Python's.
+    return 8 * n_metas + (24 * numbers if numbers < n_metas else 0)
 
 
 def as_slice(rows: np.ndarray) -> Any:

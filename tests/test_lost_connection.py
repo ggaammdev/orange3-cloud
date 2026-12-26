@@ -18,10 +18,12 @@ from orangecontrib.cloud.widgets.owcloudcategories import OWCloudCategories
 from orangecontrib.cloud.widgets.owcloudcorrelations import OWCloudCorrelations
 from orangecontrib.cloud.widgets.owcloudcreateclass import OWCloudCreateClass
 from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
+from orangecontrib.cloud.widgets.owclouddbscan import OWCloudDBSCAN
 from orangecontrib.cloud.widgets.owclouddiscretize import OWCloudDiscretize
 from orangecontrib.cloud.widgets.owclouddistributions import OWCloudDistributions
 from orangecontrib.cloud.widgets.owcloudfeaturestatistics import OWCloudFeatureStatistics
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
+from orangecontrib.cloud.widgets.owcloudlouvainclustering import OWCloudLouvainClustering
 from orangecontrib.cloud.widgets.owcloudneighbors import OWCloudNeighbors
 from orangecontrib.cloud.widgets.owcloudoutliers import OWCloudOutliers
 from orangecontrib.cloud.widgets.owcloudpca import OWCloudPCA
@@ -80,12 +82,19 @@ def other_metric(w):
     w._metric_changed()
 
 
+def other_resolution(w):
+    w.controls.resolution.setValue(0.2 if w.resolution > 0.5 else 1.0)
+    w.commit.now()
+
+
 #: Widgets, and a change of their settings for which the machine has to compute.
 CHANGES = {
     OWCloudCategories: merge,
     OWCloudCorrelations: lambda w: w.controls.impute_missing.click(),
     OWCloudCreateClass: rename_class,
+    OWCloudDBSCAN: lambda w: w.controls.normalize.click(),
     OWCloudDiscretize: discretize,
+    OWCloudLouvainClustering: other_resolution,
     OWCloudNeighbors: other_metric,
     OWCloudOutliers: other_method,
     OWCloudPCA: lambda w: w.controls.normalize.click(),

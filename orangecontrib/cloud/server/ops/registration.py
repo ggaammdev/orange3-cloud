@@ -11,6 +11,7 @@ __all__ = ["OPERATION_MODULES", "register_operations"]
 #: (the other modules hold parts that these share).
 OPERATION_MODULES = (
     "correlations",
+    "dbscan",
     "derive",
     "distance_items",
     "distances",
@@ -20,6 +21,7 @@ OPERATION_MODULES = (
     "heat_map",
     "kmeans",
     "learn",
+    "louvain",
     "mds",
     "neighbors",
     "outliers",

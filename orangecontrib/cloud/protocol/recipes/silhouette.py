@@ -26,7 +26,7 @@ from Orange.distance import remove_discrete_features
 from Orange.preprocess.preprocess import Preprocess
 
 from orangecontrib.cloud.protocol.errors import RecipeError
-from orangecontrib.cloud.protocol.recipes.selection import filled
+from orangecontrib.cloud.protocol.recipes.selection import filled, meta_bytes
 from orangecontrib.cloud.protocol.silhouettes import (
     EXACT,
     EXACT_ROWS,
@@ -128,10 +128,7 @@ class SilhouetteColumn(Preprocess):
         """The memory for the new metas, a copy of the features, and what is computed at
         once: the distances themselves are never all in memory."""
         n, domain = len(data), data.domain
-        n_metas = len(domain.metas) + 1
-        numbers = sum(var.is_primitive() for var in domain.metas) + 1
-        # Next to text, numbers become Python's.
-        metas = 8 * n_metas + (24 * numbers if numbers < n_metas else 0)
+        metas = meta_bytes(domain, 1)
         n_columns, sparse = len(domain.attributes), hasattr(data.X, "tocsr")
         features = 0 if self.matrix is not None else 8 * n_columns
         if sparse and all(var.sparse for var in domain.attributes):

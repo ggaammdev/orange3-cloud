@@ -8,7 +8,7 @@ needs no new job. The rows that are reference rows themselves are found by their
 Orange: rows keep theirs in all tables that were made from the same loaded table.
 
 The work grows with the rows times the reference rows. The job times a small part of it
-first. Work of more than :data:`MOST_SECONDS` is refused, and with the param ``most_seconds``
+first. Work of more than two hours is refused, and with the param ``most_seconds``
 the job only says how long it would take if that is more, for the widget to tell the user.
 """
 
@@ -20,7 +20,6 @@ from typing import Any
 import numpy as np
 from pydantic import ValidationError
 
-from orangecontrib.cloud.protocol.durations import rough_duration
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, NeighborsParams, ObjectKind
 from orangecontrib.cloud.protocol.neighbors import ReferenceDistances
@@ -29,15 +28,10 @@ from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 
-__all__ = ["MOST_SECONDS", "neighbors"]
-
-#: Longer work is refused: two hours.
-MOST_SECONDS = 7200.0
-#: Longer work says how long it takes, in its status.
-LONG_SECONDS = 60.0
+__all__ = ["neighbors"]
 
 TOO_LONG = (
-    "Comparing {rows:,} rows with {references:,} reference rows would take {time} on this "
+    "Comparing {rows:,} rows with {references:,} reference rows would take {{time}} on this "
     "machine. Use fewer reference rows, for example with Cloud Data Sampler."
 )
 TOO_LARGE = (
@@ -143,13 +137,9 @@ def neighbors(ctx: JobContext) -> dict[str, Any]:
     run = JobProgress(ctx, f"Comparing {rows:,} rows with {references:,} reference rows")
     nearest = _nearest(data, reference, params, run)
     left, seconds = _some_parts(nearest, run)
-    if seconds > MOST_SECONDS:
-        time_ = rough_duration(seconds)
-        raise _refuse(TOO_LONG.format(rows=rows, references=references, time=time_))
-    if params.most_seconds is not None and seconds > params.most_seconds:
+    too_long = TOO_LONG.format(rows=rows, references=references)
+    if run.only_says(seconds, params.most_seconds, too_long):
         return values | {"expected_seconds": seconds}
-    if seconds > LONG_SECONDS:
-        run.status += f", {rough_duration(seconds)}"
     in_threads(nearest.find, left, run.threads, run.progress(0.1, 0.95))
 
     found = ReferenceDistances(nearest.distances, is_reference)

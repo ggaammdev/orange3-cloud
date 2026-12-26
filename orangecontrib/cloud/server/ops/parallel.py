@@ -9,12 +9,18 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from orangecontrib.cloud.protocol.durations import rough_duration
+from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.recipes.workers import Threads, in_parallel
 from orangecontrib.cloud.server.ops.parts import RecipeParts
 from orangecontrib.cloud.server.resources import worker_threads
-from orangecontrib.cloud.server.worker import JobContext
+from orangecontrib.cloud.server.worker import JobContext, OperationError
 
 __all__ = ["JobProgress", "Progress", "Report", "in_processes", "in_threads"]
+
+#: Longer work is refused: two hours. And longer work than this says how long it takes, in
+#: the job's status.
+MOST_SECONDS, LONG_SECONDS = 7200.0, 60.0
 
 #: Gets how much is done of how much, and may raise an error to end the work.
 Report = Callable[[int, int], None]
@@ -38,6 +44,20 @@ class JobProgress:
             self.ctx.progress(start + (stop - start) * done / max(total, 1), self.status)
 
         return report
+
+    def only_says(self, seconds: float, most_seconds: float | None, too_long: str) -> bool:
+        """Whether the job only says that its work takes about ``seconds``, because that is
+        more than the user knows of (the param ``most_seconds``). It is refused with the
+        message ``too_long``, with a place for ``time``, if it is more than
+        :data:`MOST_SECONDS`."""
+        if seconds > MOST_SECONDS:
+            message = too_long.format(time=rough_duration(seconds))
+            raise OperationError(ErrorCode.BAD_REQUEST, message)
+        if most_seconds is not None and seconds > most_seconds:
+            return True
+        if seconds > LONG_SECONDS:
+            self.status += f", {rough_duration(seconds)}"
+        return False
 
 
 def in_threads(

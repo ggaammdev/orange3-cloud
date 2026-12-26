@@ -18,7 +18,7 @@ from Orange.data.util import get_unique_names
 
 from orangecontrib.cloud.protocol.recipes.found import UsesFound
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
-from orangecontrib.cloud.protocol.recipes.selection import as_slice, filled
+from orangecontrib.cloud.protocol.recipes.selection import as_slice, filled, meta_bytes
 
 __all__ = ["NeighborRows"]
 
@@ -51,11 +51,7 @@ class NeighborRows(UsesFound, TablesRecipe):
         found = self.found_for(data)
         n_rows = found.n_others if self.limit is None else min(self.limit, found.n_others)
         n_rows += sum(len(table) for table in self.tables)
-        domain = data.domain
-        metas = len(domain.metas) + 1
-        numbers = sum(var.is_primitive() for var in domain.metas) + 1
-        # Numbers next to text become Python's.
-        per_row = 8 * (len(domain.variables) + metas) + (24 * numbers if numbers < metas else 0)
+        per_row = 8 * len(data.domain.variables) + meta_bytes(data.domain, 1)
         return 40 * len(data) + n_rows * (1 + bool(self.tables)) * (per_row + 16)
 
     def __call__(self, data: Table) -> Table:

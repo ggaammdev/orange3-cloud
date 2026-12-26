@@ -24,7 +24,7 @@ from Orange.preprocess.preprocess import Preprocess
 from Orange.projection.base import ComputeValueProjector
 
 from orangecontrib.cloud.protocol.projections import Projection
-from orangecontrib.cloud.protocol.recipes.selection import RowsFilter
+from orangecontrib.cloud.protocol.recipes.selection import RowsFilter, meta_bytes
 
 __all__ = ["Coordinates", "InProjection", "ProjectedColumns", "column_names"]
 
@@ -90,11 +90,9 @@ class ProjectedColumns(Preprocess):
         return data.transform(self.domain(data.domain))
 
     def result_bytes(self, data: Table) -> int:
-        """The memory for a new array of the metas: numbers next to text become Python's."""
-        n_metas = len(data.domain.metas) + len(self.names)
-        numbers = sum(var.is_primitive() for var in data.domain.metas) + len(self.names)
-        per_row = 8 * n_metas + (24 * numbers if numbers < n_metas else 0)
-        return (per_row + 16 * len(self.names)) * len(data)
+        """The memory for a new array of the metas."""
+        n_new = len(self.names)
+        return (meta_bytes(data.domain, n_new) + 16 * n_new) * len(data)
 
 
 class InProjection(RowsFilter):

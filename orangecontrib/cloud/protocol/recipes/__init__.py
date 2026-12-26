@@ -50,6 +50,8 @@ them:
   be outliers, or the others, and all rows with a column that says which (Cloud Outliers);
 * :mod:`.neighbors`: ``NeighborRows``, the rows that are nearest to the reference rows, with
   their distances (Cloud Neighbors);
+* :mod:`.clusters`: ``DensityColumns`` and ``CommunityColumn``, the clusters that a job
+  found (Cloud DBSCAN, Cloud Louvain Clustering);
 * :mod:`.venn`: ``VennRows`` and ``VennColumns``, what the selected regions of a Venn
   diagram have, and ``match_rows``, which rows of several tables are the same (Cloud
   Venn Diagram);

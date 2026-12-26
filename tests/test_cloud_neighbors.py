@@ -17,7 +17,7 @@ from orangecontrib.cloud.client.errors import CloudNotFoundError
 from orangecontrib.cloud.data.remote_table import resolve
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.neighbors import ReferenceDistances
-from orangecontrib.cloud.server.ops import neighbor_distances, neighbors
+from orangecontrib.cloud.server.ops import neighbor_distances, neighbors, parallel
 from orangecontrib.cloud.server.ops.distances import metric_class
 from orangecontrib.cloud.server.worker import (
     JobCancelled,
@@ -281,7 +281,7 @@ def test_time_and_cancel():
     values, found = job(data, data[:3], most_seconds=0)
     assert found is None and values["expected_seconds"] > 0 and values["references"] == 3
     with (
-        patch.object(neighbors, "MOST_SECONDS", 0.0),
+        patch.object(parallel, "MOST_SECONDS", 0.0),
         pytest.raises(OperationError, match="3,000 rows with 3 reference rows would take .* fewer"),
     ):
         job(data, data[:3])

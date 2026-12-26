@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Louvain Clustering</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud Louvain Clustering</h1>
+<p class="summary">Finds groups of similar rows, as Orange's Louvain Clustering, among all rows of a cloud table: it connects each row with its nearest rows and looks for the parts of this network that are closely connected. You don't have to say how many clusters there are.</p>
+<p><img src="images/cloud-louvain-clustering.png" alt="Cloud Louvain Clustering, which found the clusters of 30,000 rows"></p>
+<h2>Input</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Output</h2>
+<ul><li><b>Data</b>: the cloud table with the new column <i>Cluster</i> among the metas (C1, C2, …, the largest first)</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Options</h2>
+<ul>
+<li><b>Normalize data</b>: divide each feature by its standard deviation, so that features with large numbers don't count more than others.</li>
+<li><b>Apply PCA preprocessing</b> and <b>PCA Components</b>: compare the rows by their first principal components instead of all features. This is faster and leaves out noise.</li>
+<li><b>Distance metric</b>: Euclidean, Manhattan or Cosine.</li>
+<li><b>k neighbors</b>: with how many of its nearest rows each row is connected, itself included. More neighbors give fewer and larger clusters, and take longer.</li>
+<li><b>Resolution</b>: how large the clusters are. Usually there are the fewest with a resolution around 1. Larger values give more and smaller clusters.</li>
+</ul>
+<p>As in Orange, new data starts the clustering, and changed options wait for <b>Apply</b> unless <b>Apply Automatically</b> is on. Another resolution takes less time than the other options, because the machine keeps the network.</p>
+<h2>Large tables</h2>
+<p>On a machine with 8 processors, 10,000 rows take about 4 seconds, 30,000 about 15 seconds and 100,000 about 2 minutes. Most of that is the search for the groups, which can use only one processor and grows faster than the rows: ten times as many take about 30 times as long. So 1,000,000 rows take between half an hour and an hour.</p>
+<p>The machine estimates the time first. If a part of the work takes more than a minute, the widget says how long, and a button stops it. Work of more than 2 hours isn't started. For a larger table, take fewer rows with <a href="cloud-data-sampler.html">Cloud Data Sampler</a> or fewer neighbors, or use <a href="cloud-k-means.html">Cloud k-Means</a>, which is much faster for many rows.</p>
+<p>The machine also checks its memory first, and says what to do if there isn't enough.</p>
+<h2>Good to know</h2>
+<ul>
+<li><b>Categorical features</b> become a column for each value, and <b>missing values</b> the feature's average, as in Orange.</li>
+<li><b>Look at the clusters</b> with <a href="cloud-t-sne.html">Cloud t-SNE</a> and <a href="cloud-scatter-plot.html">Cloud Scatter Plot</a>, colored by <i>Cluster</i>.</li>
+<li>More than 100,000 clusters are refused.</li>
+</ul>
+<h2>Compared with Orange's Louvain Clustering</h2>
+<p>With the same settings it finds the same clusters, with the same numbers. These things differ:</p>
+<ul>
+<li><b>No Network output.</b> With the Network add-on, Orange's widget also sends the network. Here it stays on the machine: a table with a million rows would have some 20 million connections.</li>
+<li><b>More than 10,000 rows.</b> Where several rows are equally near, others may be connected than in Orange. And the principal components of tables with many features are exact, where Orange estimates them. Louvain clusters change with small differences in the network, so some rows can be in other clusters.</li>
+<li><b>Another computer.</b> For the same reason, Orange itself can give other clusters on another computer if many rows are equally near, as in the iris data.</li>
+<li><b>Cosine</b> isn't defined for rows with only zeros. The widget says how many there are, where Orange's fails.</li>
+</ul>
+<p>The new column has no formula, so other data that Orange's Apply Domain or Predictions transforms has missing values there. The machine keeps the clusters until the widget finds others. If it can't make the output again because it has forgotten them, it says so. Then find them again with this widget.</p>
+</body>
+</html>

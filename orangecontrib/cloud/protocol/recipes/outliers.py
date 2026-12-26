@@ -24,7 +24,7 @@ from Orange.data.util import get_unique_names
 from Orange.preprocess.preprocess import Preprocess
 
 from orangecontrib.cloud.protocol.recipes.found import UsesFound
-from orangecontrib.cloud.protocol.recipes.selection import as_slice, filled
+from orangecontrib.cloud.protocol.recipes.selection import as_slice, filled, meta_bytes
 
 __all__ = ["OutlierColumns", "OutlierRows"]
 
@@ -80,12 +80,9 @@ class OutlierColumns(_WithOutliers):
         return Domain(domain.attributes, domain.class_vars, (*domain.metas, *new))
 
     def result_bytes(self, data: Table) -> int:
-        """The memory for a new array of the metas: numbers next to text become Python's."""
-        new, metas = 1 + self.distances, data.domain.metas
-        numbers = sum(var.is_primitive() for var in metas) + new
-        n_metas = len(metas) + new
-        per_row = 8 * n_metas + (24 * numbers if numbers < n_metas else 0)
-        return (per_row + 8 * new) * len(data)
+        """The memory for a new array of the metas."""
+        n_new = 1 + self.distances
+        return (meta_bytes(data.domain, n_new) + 8 * n_new) * len(data)
 
     def __call__(self, data: Table) -> Table:
         found = self.found_for(data)

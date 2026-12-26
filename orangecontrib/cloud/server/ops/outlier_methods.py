@@ -34,6 +34,7 @@ from sklearn.base import clone
 
 from orangecontrib.cloud.protocol.jobs import OutliersParams
 from orangecontrib.cloud.server.ops import outlier_factor, robust_covariance
+from orangecontrib.cloud.server.ops.nearest_rows import NeighborSearch
 from orangecontrib.cloud.server.ops.parallel import (
     JobProgress,
     Report,
@@ -230,7 +231,7 @@ class LocalOutlierFactor(Method):
 
     def __init__(self, params: OutliersParams):
         super().__init__(params)
-        self.search: outlier_factor.NeighborSearch | None = None
+        self.search: NeighborSearch | None = None
         self.factors: outlier_factor.Factors | None = None
 
     def working_bytes(self, n_rows: int, values_bytes: int) -> float:
@@ -242,7 +243,7 @@ class LocalOutlierFactor(Method):
         n_rows = learned.shape[0]
         if n_rows > outlier_factor.FEW_ROWS:
             k = min(self.params.n_neighbors, n_rows - 1)
-            self.search = outlier_factor.NeighborSearch(learned, k, self.params.metric, threads)
+            self.search = NeighborSearch(learned, k, self.params.metric, threads)
             self.seconds = self.search.seconds
 
     def learn(self, run: Run) -> None:

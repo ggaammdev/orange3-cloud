@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud DBSCAN</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>Cloud DBSCAN</h1>
+<p class="summary">Finds clusters where many rows are close together, as Orange's DBSCAN, among all rows of a cloud table. Rows far from the others are in no cluster.</p>
+<p><img src="images/cloud-dbscan.png" alt="Cloud DBSCAN with the plot of a million rows and the line that sets the neighborhood distance"></p>
+<h2>Input</h2>
+<ul><li><b>Data</b>: a cloud table, for example from Cloud File</li></ul>
+<h2>Output</h2>
+<ul><li><b>Data</b>: the cloud table with two new columns among the metas: <i>Cluster</i> (C1, C2, …; missing for rows in no cluster) and <i>DBSCAN Core</i> (1 for core rows)</li></ul>
+<p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
+<h2>Options</h2>
+<ul>
+<li><b>Core point neighbors</b>: how many rows, itself included, a row needs within the neighborhood distance to be a <i>core</i> row. A cluster is made of core rows that are near each other, and of the rows near these.</li>
+<li><b>Neighborhood distance</b>: how far apart two rows can be to be neighbors.</li>
+<li><b>Distance Metric</b>: Euclidean, Manhattan or Cosine.</li>
+<li><b>Normalize features</b>: center each feature and divide it by its standard deviation, so that features with large numbers don't count more than others.</li>
+</ul>
+<h2>The plot</h2>
+<p>For each row, the machine finds how far away its nearest rows are. The plot shows the distance to one of them for all rows, the largest first: with 4 core point neighbors to the 5th nearest row, with 10 to the 11th, as in Orange. Rows at the left are far from others. The curve often has a bend: rows before it are noise, and the distance at the bend is a good neighborhood distance.</p>
+<p>For new data, another metric or another normalization, the widget chooses the distance that a tenth of the rows exceed, as Orange's does. Drag the line, or type another <b>Neighborhood distance</b>. The clusters follow a moment later, because the machine keeps the nearest rows and only has to put the clusters together again. With <b>Apply Automatically</b> off, the plot still follows the other options, so you can choose the distance before you press Apply.</p>
+<h2>Large tables</h2>
+<p>For 1,000,000 rows with 9 features, a machine with 8 processors takes a bit more than a minute, and 2 seconds for another neighborhood distance. 100,000 rows take about 4 seconds, and 10 with the Manhattan distance.</p>
+<p>The machine tries a small part first. If the whole work takes more than a minute, the widget says how long, and a button stops it. Work of more than 2 hours isn't started. Comparing rows is fastest with up to 10 or so features. Choose the ones that matter with Orange's Select Columns, or fewer rows with <a href="cloud-data-sampler.html">Cloud Data Sampler</a>.</p>
+<p>The machine also checks its memory first, and says what to do if there isn't enough. It never keeps the distances between all rows, so that a large neighborhood distance needs no more memory than a small one.</p>
+<h2>Good to know</h2>
+<ul>
+<li><b>Categorical features</b> become a column for each value, and <b>missing values</b> the feature's average, as in Orange.</li>
+<li><b>Several clusters or one?</b> If most rows are in one cluster, choose a smaller distance or more neighbors. If most are in none, choose a larger distance.</li>
+<li>The clusters are numbered in the order of the table's rows, and not by their size.</li>
+<li>More than 100,000 clusters are refused.</li>
+</ul>
+<h2>Compared with Orange's DBSCAN</h2>
+<p>With the same distance, it finds the same clusters. These things differ:</p>
+<ul>
+<li><b>The plot shows all rows.</b> Orange's shows 1,000 random ones and how far they are from each other, which is farther than from their neighbors among all rows. So for tables with more rows, the proposed distance is smaller here, and the same each time.</li>
+<li><b>A saved workflow keeps its distance.</b> Orange's widget chooses the distance again whenever a workflow is opened.</li>
+<li><b>Equal distances.</b> In tables with few different values, many rows are at exactly the same distance, and rounding decides which of them Orange counts as neighbors. With more than 5,000 rows, all of them count here.</li>
+<li><b>Sparse tables</b> can't be normalized. The widget says so, where Orange's stops with an error.</li>
+<li><b>Cosine</b> isn't defined for rows with only zeros. As in Orange, their distance to every other row is 1.</li>
+</ul>
+<p>The new columns have no formula, so other data that Orange's Apply Domain or Predictions transforms has missing values there. The machine keeps the clusters until the widget finds others. If it can't make the output again because it has forgotten them, it says so. Then find them again with this widget.</p>
+</body>
+</html>

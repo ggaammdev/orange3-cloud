@@ -1,6 +1,6 @@
 """The base of the Cloud widgets whose job finds something for each row, leaves it on the
-machine for the steps of the widget's outputs, and may take many minutes: Cloud Outliers and
-Cloud Neighbors.
+machine for the steps of the widget's outputs, and may take many minutes: Cloud Outliers,
+Cloud Neighbors, and those of :mod:`~orangecontrib.cloud.widgets.clustering`.
 
 * **Long runs.** :meth:`OWCloudFindingWidget.find` runs the job, which first only says how long
   it would take if that is more than a minute (the param ``most_seconds``). The widget shows
@@ -8,7 +8,8 @@ Cloud Neighbors.
 * **What was found** stays in :attr:`OWCloudFindingWidget.found`, with the ID of the object on
   the machine. The outputs' steps name it
   (:class:`~orangecontrib.cloud.protocol.recipes.found.UsesFound`), so it stays there until
-  :meth:`~OWCloudFindingWidget.forget_found`. The next run deletes it.
+  :meth:`~OWCloudFindingWidget.forget_found`. The next run deletes all objects of the widget's
+  jobs that it doesn't use any more, also those of a run that was cut off.
 """
 
 from __future__ import annotations
@@ -54,8 +55,8 @@ class OWCloudFindingWidget(OWCloudStepWidget, openclass=True):
         super().__init__()
         #: What the last job found, while it can be used.
         self.found: Found | None = None
-        #: Objects on the machine to delete at the next run: (machine ID, ID).
-        self._unused: list[tuple[str | None, str]] = []
+        #: All objects that the widget's jobs left on a machine: (machine ID, ID).
+        self._left: list[tuple[str | None, str]] = []
 
     def add_run_button(self, box: QWidget) -> None:
         """The button that stops a long run, or starts it again."""
@@ -73,16 +74,19 @@ class OWCloudFindingWidget(OWCloudStepWidget, openclass=True):
 
     def forget_found(self) -> None:
         """What was found isn't used any more: the next run deletes it."""
-        if self.found is not None:
-            self._unused.append((self.found.machine_id, self.found.object_id))
         self.found = None
+
+    def used_objects(self) -> set[str]:
+        """The objects that the widget still uses. Override to add others."""
+        return set() if self.found is None else {self.found.object_id}
 
     def unused_objects(self) -> list[str]:
         """The objects of this machine to delete now."""
-        here = self.machine_id
-        unused = [object_id for machine, object_id in self._unused if machine == here]
-        self._unused = [(m, object_id) for m, object_id in self._unused if m != here]
-        return unused
+        here, used = self.machine_id, self.used_objects()
+        unused = [left for left in self._left if left[0] == here and left[1] not in used]
+        for left in unused:  # not a new list: a run that was cut off may still add to it
+            self._left.remove(left)
+        return [object_id for _, object_id in unused]
 
     # ------------------------------------------------------------------
     # Long runs
@@ -100,11 +104,12 @@ class OWCloudFindingWidget(OWCloudStepWidget, openclass=True):
         given = params.model_dump()
         job = task.client.submit_job(kind, inputs, {**given, "most_seconds": LONG_RUNTIME})
         result = task.wait_for_job(job, of_whole_task=True)
-        if result.objects or "expected_seconds" not in result.values:
-            return result
-        duration = rough_duration(result.values["expected_seconds"])
-        task.send_partial(takes(duration, result.values))
-        return task.run_job(kind, inputs, given)
+        if not result.objects and "expected_seconds" in result.values:
+            duration = rough_duration(result.values["expected_seconds"])
+            task.send_partial(takes(duration, result.values))
+            result = task.run_job(kind, inputs, given)
+        self._left += [(task.machine_id, info.id) for info in result.objects.values()]
+        return result
 
     def on_partial_result(self, result: str) -> None:
         """How long the run will take."""

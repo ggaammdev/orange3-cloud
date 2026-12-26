@@ -43,6 +43,9 @@ _TRANSPOSE = "Orange.widgets.data.owtranspose"
 _CREATE_INSTANCE = "Orange.widgets.data.owcreateinstance"
 _WRITER = "Orange.data.io_base:_FileWriter"
 _ANNOTATED = "Orange.widgets.utils.annotated_data"
+_DBSCAN = "Orange.widgets.unsupervised.owdbscan"
+_LOUVAIN = "Orange.widgets.unsupervised.owlouvainclustering"
+_COMMUNITIES = "community.community_louvain"
 _DISTRIBUTIONS = "Orange.widgets.visualize.owdistributions"
 _BOX_PLOT = "Orange.widgets.visualize.owboxplot"
 _VIOLIN_PLOT = "Orange.widgets.visualize.owviolinplot"
@@ -704,6 +707,59 @@ COPIES: dict[str, dict[str, str]] = {
         "Orange.preprocess.preprocess:RemoveNaNColumns": "c023f7d1232047cc",
         "Orange.preprocess.preprocess:Impute": "f6ea78dc51d35083",
         "Orange.preprocess.impute:Average": "70132ea34c1770b5",
+    },
+    "widgets/owclouddbscan.py: OWCloudDBSCAN": {
+        f"{_DBSCAN}:OWDBSCAN.__init__": "b8b66a2227c300e8",
+        f"{_DBSCAN}:OWDBSCAN.check_data_size": "7d543eef95604af0",
+        f"{_DBSCAN}:OWDBSCAN.set_data": "435d5d7d19ae9e6e",
+        f"{_DBSCAN}:OWDBSCAN._compute_and_plot": "091c59ccb9747c82",
+        f"{_DBSCAN}:OWDBSCAN._plot_graph": "75d987f9fadba65b",
+        f"{_DBSCAN}:OWDBSCAN._find_nearest_dist": "9f2f258b59acb3fc",
+        f"{_DBSCAN}:OWDBSCAN._eps_changed": "674d043cbab8666a",
+        f"{_DBSCAN}:OWDBSCAN._on_cut_changed": "77f4268f5c15b8da",
+        f"{_DBSCAN}:OWDBSCAN._metirc_changed": "b5e2e5ea3daa0ba7",
+        f"{_DBSCAN}:OWDBSCAN._min_samples_changed": "63834f3d61bf5400",
+        f"{_DBSCAN}:OWDBSCAN._on_normalize_changed": "c26421cb26f32ce3",
+    },
+    "server/ops/dbscan.py, density_clusters.py, protocol/recipes/clusters.py: the clusters": {
+        f"{_DBSCAN}:DEFAULT_CUT_POINT": "14be4b45f18e0d8c",
+        f"{_DBSCAN}:EPS_BOTTOM_LIMIT": "312b95ee5a344d2f",
+        f"{_DBSCAN}:get_kth_distances": "18bf56f6b4501b21",
+        f"{_DBSCAN}:OWDBSCAN.cluster": "366ad7d613dceafc",
+        f"{_DBSCAN}:OWDBSCAN._compute_cut_point": "97baddf5aac1d3c7",
+        f"{_DBSCAN}:OWDBSCAN._preprocess_data": "ee51f529bca151b1",
+        f"{_DBSCAN}:OWDBSCAN.send_data": "61d410cb8f6b74ab",
+        "Orange.clustering.dbscan:DBSCAN": "5d28643f75ff4792",
+    },
+    "widgets/owcloudlouvainclustering.py: OWCloudLouvainClustering": {
+        f"{_LOUVAIN}:OWLouvainClustering.__init__": "084016c6ba9817e2",
+        f"{_LOUVAIN}:OWLouvainClustering.set_data": "978d46ff00ed04d9",
+        f"{_LOUVAIN}:OWLouvainClustering._apply_pca_changed": "13a8204b38cb8145",
+        f"{_LOUVAIN}:OWLouvainClustering._set_modified": "309dadb20e71d4e1",
+        f"{_LOUVAIN}:OWLouvainClustering.send_report": "2f92052270aa231d",
+    },
+    "server/ops/louvain.py, protocol/recipes/clusters.py: the graph, the clusters": {
+        f"{_LOUVAIN}:METRICS": "85671d2a1c67a8a2",
+        f"{_LOUVAIN}:OWLouvainClustering._preprocess_data": "113b84913ba89319",
+        f"{_LOUVAIN}:OWLouvainClustering._send_data": "ab2cd2d048239531",
+        f"{_LOUVAIN}:run_on_data": "cfc7738e3bd157c1",
+        f"{_LOUVAIN}:run_on_graph": "5c803c99719a0a40",
+    },
+    "server/ops/communities.py: python-louvain's method, with Orange's graph": {
+        "Orange.clustering.louvain:jaccard": "464ee6c83890607c",
+        "Orange.clustering.louvain:matrix_to_knn_graph": "a6f8fe2b60d0f9cf",
+        "Orange.clustering.louvain:LouvainMethod.fit_graph": "0045062423609509",
+        f"{_COMMUNITIES}:best_partition": "fb6a22b8ed882856",
+        f"{_COMMUNITIES}:generate_dendrogram": "73d08b00b910f638",
+        f"{_COMMUNITIES}:partition_at_level": "7b6f224671503132",
+        f"{_COMMUNITIES}:induced_graph": "0b8986afc32c69d3",
+        f"{_COMMUNITIES}:__renumber": "7fbf5e5bda6c17de",
+        f"{_COMMUNITIES}:__one_level": "c8f0ce188cb66d8b",
+        f"{_COMMUNITIES}:__neighcom": "1205c1f11362f537",
+        f"{_COMMUNITIES}:__remove": "53885659025726e4",
+        f"{_COMMUNITIES}:__insert": "9d80132448005b1e",
+        f"{_COMMUNITIES}:__modularity": "dcc0012e909c4e99",
+        f"{_COMMUNITIES}:__randomize": "704893196d4431c2",
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",
