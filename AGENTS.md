@@ -22,7 +22,7 @@ How they fit together:
 ```
 orangecontrib/cloud/
     protocol/       API v1, shared by both sides: wire.py (version, headers), errors.py, machine.py, tables.py, jobs.py,
-                    memory.py (estimates), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load),
+                    memory.py (estimates), formulas.py (which columns' formulas hold nothing learned from data), endpoints.py (ENDPOINTS), the pickler (pickles.py: dumps/loads, dump/load),
                     the χ² numbers of a table of counts (contingency.py), what a heat map draws (heat_map.py), a projection's numbers (projections.py), principal components (principal_components.py), correlations (correlations.py), which rows are outliers (outliers.py), how far rows are from reference rows (neighbors.py), parts of a distance matrix (distances.py), distance matrices in files (distance_files.py), silhouettes (silhouettes.py), the clusters that a job found (clusters.py), a self-organizing map (self_organizing_map.py), whole tables on their way between the sides (table_file.py: their values as a file,
                     local_columns.py: their columns), tables saved as files (exports.py), rough durations in words (durations.py) and the add-on's own recipes (recipes/: a module per family)
     env.py          the user's Python and package versions (EnvironmentSpec)

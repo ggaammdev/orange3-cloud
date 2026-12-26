@@ -28,6 +28,7 @@ __all__ = [
     "prepared_columns",
     "table_arrays",
     "table_memory",
+    "transform_bytes",
 ]
 
 #: Cells looked at in each part of a table to estimate its text's memory, and
@@ -81,6 +82,17 @@ def table_memory(table: Any) -> int:
             if getattr(getattr(array, "dtype", None), "kind", "") == "O":
                 total += _objects_memory(array)
     return total
+
+
+def transform_bytes(table: Any, domain: Any) -> int:
+    """The memory of ``table`` transformed to ``domain``, about, and at most:
+    columns in the same places share their arrays."""
+    columns, before = (len(d.variables) + len(d.metas) for d in (domain, table.domain))
+    needed = array_bytes(table) * columns // max(1, before)
+    numbers = sum(var.is_primitive() for var in domain.metas)
+    if numbers < len(domain.metas):  # next to text they become Python's, of 24 bytes each
+        needed += 24 * numbers * len(table)
+    return needed
 
 
 #: The metrics of the ``distances`` job (Orange's ``Orange.distance``

@@ -29,6 +29,7 @@ from Orange.preprocess import Normalize
 from Orange.widgets.data.owfeatureconstructor import ContinuousDescriptor, DiscreteDescriptor
 from Orange.widgets.model import owrules
 
+from orangecontrib.cloud.data.remote_table import is_cloud_table
 from orangecontrib.cloud.protocol.pickles import loads
 from orangecontrib.cloud.widgets.owcloudpreprocess import OWCloudPreprocess
 
@@ -260,7 +261,9 @@ def _constructed(t, data):
 
 
 def _fitted(t, data):
-    """Apply Domain's template: ``data`` normalized by Cloud Preprocess."""
+    """Apply Domain's template: ``data`` normalized by Cloud Preprocess, local data by Orange."""
+    if not is_cloud_table(data):
+        return {"template_data": Normalize()(data)}
     w = t.create_widget(OWCloudPreprocess)
     t.send_signal(w.Inputs.data, data, widget=w)
     t.send_signal(w.Inputs.preprocessor, Normalize(), widget=w)
@@ -365,7 +368,7 @@ CHECKS: dict[str, Check] = {
     "Create Instance": Check("data.owcreateinstance.OWCreateInstance"),
     "Save Data": Check("data.owsave.OWSave"),
     "Apply Domain": Check("data.owtransform.OWTransform", extra=_constructed),
-    "Apply Domain: fitted": Check("data.owtransform.OWTransform", extra=_fitted, outcome="refused"),
+    "Apply Domain: fitted": Check("data.owtransform.OWTransform", extra=_fitted),
     "Split": Check("data.owsplit.OWSplit"),  # of a categorical column
     "Split: text": Check("data.owsplit.OWSplit", _split_text),
     "Python Script": Check(

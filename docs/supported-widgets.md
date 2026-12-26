@@ -23,7 +23,10 @@ This page covers every widget that Orange 3.41 has. It was checked on a 3,000-ro
   - Most other type changes, such as text to numeric, are refused as not supported.
 - **Continuize**: one-hot and other codings of categorical columns replay. Normalizing numeric columns learns from the data and is refused: use Cloud Preprocess.
 - **Color**: as in Orange.
-- **Apply Domain**: as in Orange when the template's new columns come from steps that replay, for example from Formula. Columns that learned from data are refused, also those of Cloud Preprocess and Cloud Discretize. To treat new data as the training data was, connect the recipe to the learner widget's Preprocessor input instead of preprocessing the data: the model then prepares the data itself, also in Cloud Predictions.
+- **Apply Domain**: as in Orange, with a cloud table as the template: it makes the template's columns for all rows of the data, with the means, cut points, components, ... that were learned from the template by Cloud Preprocess, Cloud Discretize, Cloud Impute, Cloud PCA, Cloud Categories, Cloud Create Class, Cloud Split or a projection's coordinates. The template and the data must be on the same machine.
+  - Columns that say something about the template's own rows only are missing for all rows of other data: "Selected", clusters (Cloud k-Means, Cloud DBSCAN, Cloud Louvain Clustering, Cloud Hierarchical Clustering), silhouettes, Cloud Outliers, Cloud Self-Organizing Map, Cloud Manifold Learning, Cloud MDS, Cloud t-SNE, Cloud Aggregate Columns, and the columns of Cloud Group By, Cloud Pivot Table, Cloud Melt and Cloud Transpose. In Orange that is the same for most of them; its k-Means, Outliers, Self-Organizing Map and t-SNE place other rows too.
+  - A template on your computer works if its new columns come from steps that replay, for example from Formula. If they were learned from data (Orange's Preprocess, Discretize, ...), the machine refuses them: send the template with Cloud Upload first.
+  - A model that was trained on preprocessed data needs no Apply Domain: it prepares the data itself, also in Cloud Predictions.
 
 ## Refused: use Cloud Preprocess
 

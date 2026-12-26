@@ -73,6 +73,7 @@ WIDGET_NAMES = {
     "SelectedRows": "Selected rows",
     "ShuffledValues": "Cloud Randomize",
     "SplitColumn": "Cloud Split",
+    "TemplateColumns": "Apply Domain",
     "Transpose": "Cloud Transpose",
     "UniqueRows": "Cloud Unique",
     "VennColumns": "Cloud Venn Diagram",

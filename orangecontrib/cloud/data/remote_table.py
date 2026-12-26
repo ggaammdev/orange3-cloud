@@ -49,6 +49,10 @@ references, with their own steps. :meth:`RemoteTable.resolve` gets the ID of
 each of them first, as it does for the table itself, and then asks for the step
 that uses them.
 
+Orange's Apply Domain transforms its data to the domain of its template. If that is a cloud
+table whose columns a step learned, such as Cloud Preprocess, the step recorded is a recipe that
+uses the template's table on the machine (``TemplateColumns``).
+
 Anything that depends on which local rows were picked (a selection in one of
 Orange's own widgets, Data Sampler, an annotated output with a "Selected"
 column filled in afterwards) or on values written into the table here (Randomize: any
@@ -60,6 +64,7 @@ local data (:func:`is_placeholder`).
 from __future__ import annotations
 
 import copy
+import weakref
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain
@@ -70,8 +75,10 @@ from Orange.data import Domain, Table, Variable
 from Orange.data import filter as data_filter
 
 from orangecontrib.cloud.client.errors import CloudError, CloudNotFoundError
+from orangecontrib.cloud.protocol.formulas import is_learned
 from orangecontrib.cloud.protocol.pickles import digest
 from orangecontrib.cloud.protocol.recipes.other_tables import OtherTable, TablesRecipe
+from orangecontrib.cloud.protocol.recipes.template import TemplateColumns
 
 if TYPE_CHECKING:
     from orangecontrib.cloud.client.api import CloudClient
@@ -273,6 +280,7 @@ class RemoteTable(Table):
         self.ref = ref
         with self.unlocked_reference():
             self.name = ref.display_name
+        _TABLES[id(self)] = self
         return self
 
     def _derived(self, source: Table, ref: CloudRef) -> RemoteTable:
@@ -294,19 +302,20 @@ class RemoteTable(Table):
     def from_table(cls, domain: Domain, source: Table, row_indices: Any = ...) -> Table:
         """As ``Table.from_table``; on all rows of a cloud table, a cloud table
         with the transform recorded."""
-        local = Table.from_table(domain, source, row_indices)
         ref = getattr(source, "ref", None) if isinstance(source, RemoteTable) else None
         if ref is None or not _all_rows(row_indices):
             # A subset of the placeholder rows (e.g. a selection) means
             # nothing on the machine: plain local data.
-            return local
+            return Table.from_table(domain, source, row_indices)
         if domain is source.domain or domain == source.domain:
-            return source._derived(local, ref)
-        known = source.domain
-        if any(
-            var not in known and var.compute_value is None
-            for var in domain.variables + domain.metas
-        ):
+            return source._derived(Table.from_table(domain, source), ref)
+        new = [var for var in domain.variables + domain.metas if var not in source.domain]
+        template = _table_with(domain)
+        if template is not None and any(is_learned(var, source.domain) for var in new):
+            # Apply Domain: the machine computes the columns with its own formulas.
+            return recorded(source, TemplateColumns(template), domain, ref.n_rows)
+        local = Table.from_table(domain, source)
+        if template is None and any(var.compute_value is None for var in new):
             # A new column whose values are filled in afterwards (e.g. the
             # "Selected" column of an annotated output): the machine can't
             # compute it.
@@ -421,6 +430,19 @@ class RemoteTable(Table):
         if self.ref is None:
             raise LocalDataError()
         return _Resolver(client, machine_id, wait).replayed(self.ref, used_as)
+
+
+#: The cloud tables that exist here, by their ``id()``.
+_TABLES: weakref.WeakValueDictionary[int, RemoteTable] = weakref.WeakValueDictionary()
+
+
+def _table_with(domain: Domain) -> CloudRef | None:
+    """The cloud table that this very ``domain`` belongs to: where Orange's Apply Domain,
+    which transforms its data to its template's domain, has it from. Of several, that with
+    the fewest steps."""
+    tables = [reference() for reference in _TABLES.valuerefs()]
+    refs = [t.ref for t in tables if t is not None and t.ref is not None and t.domain is domain]
+    return min(refs, key=lambda ref: len(ref.steps), default=None)
 
 
 class _Resolver:
