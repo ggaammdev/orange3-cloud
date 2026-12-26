@@ -107,7 +107,10 @@ def feature_bytes(table: Any) -> int:
     if not hasattr(X, "tocsr"):
         return 0
     copy = sparse_bytes(X)
-    return copy + (copy if _stay_sparse(features) else 8 * len(table) * len(features))
+    if not _stay_sparse(features):
+        return copy + 8 * len(table) * len(features)
+    # The parts that it is put together from have places with 64 bits in SciPy 1.15.
+    return copy + copy * 4 // 3
 
 
 def transform_bytes(table: Any, domain: Any) -> int:

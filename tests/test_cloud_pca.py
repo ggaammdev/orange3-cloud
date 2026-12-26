@@ -293,7 +293,7 @@ def test_memory_of_new_columns(marked):
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
         checked = fit_memory(data, recipe)
-        assert 0.5 * checked < peak < 1.05 * checked, (peak, checked)
+        assert 0.4 * checked < peak < 1.05 * checked, (peak, checked)
 
 
 def job(data, cancel=lambda: None, **params):
