@@ -273,3 +273,21 @@ def test_memory_of_parts():
     runner._watch_processes(budget=2000)
     assert runner.schedule.part_memory == {0: 1100, 1: 1100}
     assert runner._startable(budget=3000) is None and runner._startable(budget=3300) == (0, 1)
+
+
+def test_cores_of_parts():
+    """A part gets the cores of those that its memory leaves no room for."""
+    keys = [(fold, learner) for fold in range(3) for learner in range(2)]
+    runner = _PartRunner(None, Validation(None, Table("iris"), [], [], 3), keys, None)
+    runner.threads = runner.limit = 16
+    runner.schedule.part_memory = {0: 700, 1: 700}
+    assert runner._cores_for((0, 0), budget=3600) == 3  # five at a time
+    # The first one used more than thought: the others run one at a time.
+    runner.schedule.part_memory[0] = 2500
+    assert runner._cores_for((1, 0), budget=3600) == 16
+    assert runner._cores_for((0, 1), budget=3600) == 3
+    # One beside others gets no more than they leave.
+    runner.running, runner.cores = {"a": (0, 1)}, {(0, 1): 3}
+    assert runner._cores_for((1, 0), budget=3600) == 13
+    runner.cores[(0, 1)] = 16
+    assert runner._cores_for((1, 1), budget=3600) == 1

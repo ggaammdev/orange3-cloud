@@ -33,7 +33,9 @@ parts always count with that floor.
 **Cores.** Each part's learner gets ``threads // parallel`` cores (``n_jobs``
 of scikit-learn learners whose default is one core or all cores, also of those
 that it trains inside, as Stacking does), and BLAS and OpenMP are limited the same
-way, so the parts don't oversubscribe the CPUs.
+way, so the parts don't oversubscribe the CPUs. ``parallel`` is how many parts like it
+fit into the memory, as far as is known when it starts: once a part used so much that
+they run one at a time, each of the next has all cores.
 
 :class:`RecipeParts` runs other work in such processes too: Cloud Impute's models, and
 what :func:`.parallel.in_processes` does.
@@ -294,7 +296,7 @@ class Schedule:
     """How the parts ran: values of the job's result."""
 
     parallel: int = 1  #: most parts that ran at a time
-    threads_per_part: int = 1  #: cores of each part after the first ones
+    threads_per_part: int = 1  #: most cores that a part had
     part_memory: dict[int, int] = field(default_factory=dict)  #: by learner
     run_again: int = 0  #: parts stopped for memory that ran again
 
@@ -356,9 +358,10 @@ class _PartRunner:
         self.threads = worker_threads()
         #: Most parts at a time: fewer after one ran out of memory.
         self.limit = min(self.threads, max_parallel or self.threads)
-        self.schedule = Schedule(threads_per_part=self.threads)
+        self.schedule = Schedule()
         self.running: dict[Any, Key] = {}
         self.started: dict[Key, float] = {}
+        self.cores: dict[Key, int] = {}  #: of each part that was started
         self.sampled = 0.0
         self.client: Any = None  #: the worker's Dask client
 
@@ -375,6 +378,7 @@ class _PartRunner:
 
     def run_here(self) -> None:
         """Run the parts one after another in this thread (tests)."""
+        self.schedule.threads_per_part = self.threads
         for key in self.todo:
             self.ctx.check_cancelled()
             run_part(self.ctx.job_id, *key, self.threads)
@@ -394,6 +398,8 @@ class _PartRunner:
         )
         self.running[future] = key
         self.started[key] = time.monotonic()
+        self.cores[key] = n_jobs
+        self.schedule.threads_per_part = max(self.schedule.threads_per_part, n_jobs)
 
     def collect(self, timeout: float) -> None:
         """Wait up to ``timeout`` seconds for running parts and handle the
@@ -431,15 +437,12 @@ class _PartRunner:
         floor = int((1 + MEMORY_MARGIN) * min_part_bytes)
         schedule.part_memory = {learner_i: floor for _, learner_i in todo}
         possible = min(self.limit, len(todo))
-        # Cores per part: for the parallelism that the parts' memory allows.
         make_room(self.ctx, floor * possible)
         processes = self.run.forked.memory() if self.run.forked is not None else 0
         budget = LIMIT_SHARE * memory_limit() - rss() - processes
-        _, per_part = parallel_plan(possible, self.threads, floor, int(max(budget, 0)))
-        schedule.threads_per_part = per_part
         while self.todo or self.running:
             while (key := self._startable(budget)) is not None:
-                self.submit(key, per_part)
+                self.submit(key, self._cores_for(key, budget))
             schedule.parallel = max(schedule.parallel, len(self.running))
             self.collect(0.5)
             self._watch_processes(budget)
@@ -454,6 +457,15 @@ class _PartRunner:
             if not self.running or committed + part_memory[key[1]] <= budget:
                 return key
         return None
+
+    def _cores_for(self, key: Key, budget: float) -> int:
+        """The cores for the part ``key``, which starts now: its share if as many parts like
+        it run at a time as the memory allows, but no more than the running ones leave."""
+        possible = min(self.limit, len(self.todo) + len(self.running))
+        part_bytes = self.schedule.part_memory[key[1]]
+        _, cores = parallel_plan(possible, self.threads, part_bytes, int(max(budget, 0)))
+        taken = sum(self.cores[k] for k in self.running.values())
+        return max(1, min(cores, self.threads - taken))
 
     def _watch_processes(self, budget: float) -> None:
         """Sample the processes' memory: raise their learners' estimates, and
