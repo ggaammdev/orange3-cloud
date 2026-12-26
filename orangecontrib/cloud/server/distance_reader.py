@@ -23,12 +23,12 @@ distance matrix raises a :class:`ValueError` that says where the file is wrong.
 
 from __future__ import annotations
 
-import zipfile
+import sys
 from collections import deque
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import IO, Any
+from typing import IO
 
 import numpy as np
 import pyarrow as pa
@@ -41,6 +41,7 @@ from orangecontrib.cloud.protocol.distance_files import (
     DstHeader,
     parse_header,
 )
+from orangecontrib.cloud.server.excel_sheet import NO_NUMBER, SheetRow, read_sheet
 from orangecontrib.cloud.server.ops.parallel import in_threads
 from orangecontrib.cloud.server.resources import worker_threads
 
@@ -57,14 +58,10 @@ TEXT_AT_ONCE = 2**22
 LABEL_BYTES, NUMBER_BYTES = 100_000, 64
 #: What a label that isn't known is called in a file.
 NO_LABEL = "?"
-#: The rows that a sheet can have.
-EXCEL_ROWS = 2**20
 #: Side of the tiles in which a triangle is mirrored.
 TILE = 1024
 #: The memory for a sheet's rows is asked for in steps of this.
 SHEET_STEP = 2**26
-#: Memory of an Excel file's other parts, such as its texts, for each of their bytes.
-PART_COPIES = 6
 #: The share of the progress until all rows are read.
 ROWS_SHARE = 0.9
 
@@ -338,94 +335,64 @@ class _Sheet:
         self.room = room
         self.rows: list[np.ndarray] = []  # from the first one with a cell on
         self.skipped = 0  #: empty rows above them
-        self.empty = 0  #: and those since the last one with a cell
         self.top: dict[int, str] = {}  #: column -> text in the first row
         self.first: dict[int, tuple[int, str]] = {}  #: row -> column and text
         self.has_text_numbers = False  #: finite numbers as text where no label can be
         self.asked = self.held = 0
-        self.last_empty: Sequence[Any] | None = None
 
-    def add(self, values: Sequence[Any]) -> None:
-        """The next row."""
-        if self.skipped + len(self.rows) + self.empty >= EXCEL_ROWS:
-            raise ValueError(f"the sheet has more than {EXCEL_ROWS:,} rows")
-        if values is self.last_empty:  # openpyxl's, for rows that aren't in the file
-            self._add_empty()
-            return
-        if any(type(value) is str for value in values):
-            row = self._mixed(values)
-        else:
-            row = self._numbers(values)
-        i = len(self.rows)
-        if np.isnan(row).all() and i not in self.first and not (i == 0 and self.top):
-            self.last_empty = values
-            self._add_empty()
-            return
-        if i + self.empty > EXCEL_COLUMNS:  # one more than a square matrix with labels has
+    def add(self, row: SheetRow) -> None:
+        """The next row that has values."""
+        if not self.rows:
+            self.skipped = row.number
+        i = row.number - self.skipped
+        if i > EXCEL_COLUMNS:  # one more than a square matrix with labels has
             raise ValueError(f"the sheet has more than {EXCEL_COLUMNS + 1:,} rows")
-        if self.empty:
-            if i in self.first:
-                self.first[i + self.empty] = self.first.pop(i)
-            self.rows += [np.empty(0)] * self.empty
-            self.empty = 0
-        self.held += row.nbytes
+        self.rows += [np.empty(0)] * (i - len(self.rows))
+        numbers = self._numbers(i, row)
+        self.held += numbers.nbytes
         if self.held > self.asked:
-            self.room(SHEET_STEP, max(i + 1, len(row)))
-            self.asked += SHEET_STEP
-        self.rows.append(row)
+            self.room(SHEET_STEP, max(i + 1, len(numbers)))
+            self.asked = self.held + SHEET_STEP
+        self.rows.append(numbers)
 
-    def _add_empty(self) -> None:
-        if self.rows:
-            self.empty += 1
-        else:
-            self.skipped += 1
-
-    def _invalid(self, column: int, i: int | None = None) -> ValueError:
-        """The error about a cell of the row ``i``, or of the one that is being read."""
+    def _invalid(self, i: int, column: int) -> ValueError:
+        """The error about a cell of the row ``i``."""
         from openpyxl.utils import get_column_letter
 
-        i = len(self.rows) + self.empty if i is None else i
         cell = f"{get_column_letter(column + 1)}{self.skipped + i + 1}"
         return ValueError(f"invalid data in cell {cell}")
 
-    def _numbers(self, values: Sequence[Any]) -> np.ndarray:
-        """A row without texts."""
-        for column, value in enumerate(values):
-            if value is not None and not isinstance(value, (int, float)):  # a date, for one
-                raise self._invalid(column)
-        return np.array(values, dtype=float)
-
-    def _mixed(self, values: Sequence[Any]) -> np.ndarray:
-        """A row with texts."""
-        i, numbers, texts = len(self.rows), list(values), []
-        first = None  # the first cell that isn't empty
-        for column, value in enumerate(values):
-            if type(value) is str:
-                numbers[column] = None
-                if not (text := value.strip()):
-                    continue
-                texts.append((column, text))
-            if first is None and value is not None:
-                first = column
-        row = self._numbers(numbers)
-        for column, text in texts:
+    def _numbers(self, i: int, row: SheetRow) -> np.ndarray:
+        """The numbers of the row ``i``, and NaN for its labels."""
+        columns, values = row.columns, row.values
+        if NO_NUMBER in values:
+            raise self._invalid(i, columns[values.index(NO_NUMBER)])
+        first = min(columns)
+        texts = [k for k, value in enumerate(values) if type(value) is str]
+        for k in texts:
+            column, text = columns[k], values[k]
             may_label = column == first or i == 0
-            row[column] = self._number_in(text, None if may_label else column)
+            values[k] = self._number_in(i, column, text, may_label)
             if i == 0:
                 self.top[column] = text
             if column == first:
                 self.first[i] = column, text
-            self.has_text_numbers |= not may_label and bool(np.isfinite(row[column]))
-        return row
+            if may_label:
+                self.held += sys.getsizeof(text)
+            else:
+                self.has_text_numbers |= bool(np.isfinite(values[k]))
+        numbers = np.full(max(columns) + 1, np.nan)
+        numbers[columns] = values
+        return numbers
 
-    def _number_in(self, text: str, column: int | None) -> float:
-        """The number that a text is; if it's none, NaN for a label (without a ``column``)."""
+    def _number_in(self, i: int, column: int, text: str, may_label: bool) -> float:
+        """The number that the text of a cell is; if it's none, NaN for a label."""
         try:
             return float(text)
         except ValueError:
-            if column is None:
+            if may_label:
                 return np.nan
-            raise self._invalid(column) from None
+            raise self._invalid(i, column) from None
 
     def _is_label(self, text: str) -> bool:
         """Whether a text shows that it and those next to it are labels: a number only does if no
@@ -489,7 +456,7 @@ class _Sheet:
         try:
             float(text)
         except ValueError:
-            raise self._invalid(column, i) from None
+            raise self._invalid(i, column) from None
 
     def cells(self, first_row: int, first_column: int) -> np.ndarray:
         """The distances. The rows are given up on the way, so that they aren't there twice."""
@@ -505,17 +472,6 @@ class _Sheet:
         return cells
 
 
-def _check_parts(path: str, room: Room) -> None:
-    """Ask for the memory of what openpyxl reads at once: all but the sheets."""
-    size = 0
-    with zipfile.ZipFile(path) as file:
-        for part in file.infolist():
-            with file.open(part) as start:
-                is_sheet = b"<worksheet" in start.read(HEADER_BYTES)
-            size += 0 if is_sheet else part.file_size
-    room(PART_COPIES * size, 0)
-
-
 def _saved_by_orange(cells: np.ndarray) -> bool:
     """Whether this triangle, below an empty row, is the one below the diagonal without it."""
     square = cells.shape[0] == cells.shape[1]
@@ -524,19 +480,12 @@ def _saved_by_orange(cells: np.ndarray) -> bool:
 
 def _read_xlsx(path: str, auto_symmetric: bool, room: Room, progress: Progress) -> FileDistances:
     """The distances in the sheet of an Excel file that was open last."""
-    import openpyxl
-
-    _check_parts(path, room)
     sheet, notes = _Sheet(room), []
-    with open(path, "rb") as file:  # openpyxl wants a path to end with .xlsx, but a copy may not
-        book = openpyxl.load_workbook(file, read_only=True, data_only=True)
-        if not hasattr(book.active, "iter_rows"):
-            raise ValueError("the file has no sheet with cells")
-        n_rows = book.active.max_row or 1
-        for i, values in enumerate(book.active.iter_rows(values_only=True)):
-            sheet.add(values)
-            progress(ROWS_SHARE * min(1.0, i / n_rows))
-        book.close()
+    rows = read_sheet(
+        path, lambda needed: room(needed, 0), lambda share: progress(ROWS_SHARE * share)
+    )
+    for row in rows:
+        sheet.add(row)
     if not sheet.rows:
         raise ValueError("empty sheet")
     rows, columns, *corner = sheet.labels()

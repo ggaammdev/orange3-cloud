@@ -59,7 +59,7 @@ __all__ = ["export_distances_operation", "load_distances_operation", "router"]
 
 #: Share of a load's progress bar for copying the file to the machine.
 COPY_SHARE = 0.4
-#: What Python's and openpyxl's readers raise for a file that isn't what its name says.
+#: What the readers, also Python's of archives, raise for a file that isn't what its name says.
 UNREADABLE = (
     ValueError,
     zipfile.BadZipFile,

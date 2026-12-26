@@ -1,17 +1,20 @@
 """Distance matrices as files: what the machine writes is read again unchanged, by it and by
 Orange, it reads Orange's files right, and it says what is wrong with others."""
 
+import datetime
+import tracemalloc
 import zipfile
 
 import numpy as np
 import openpyxl
 import pytest
+import xlsxwriter
 from Orange.data import ContinuousVariable, Domain, StringVariable, Table
 from Orange.misc import DistMatrix
 
 from orangecontrib.cloud.protocol.distance_files import DistanceFormat, DstHeader, parse_header
 from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.server import distance_reader, distance_writer
+from orangecontrib.cloud.server import distance_reader, distance_writer, excel_sheet
 from orangecontrib.cloud.server.distance_reader import read_distances
 from orangecontrib.cloud.server.distance_writer import write_distances
 from orangecontrib.cloud.server.ops.distance_files import UNREADABLE
@@ -175,6 +178,34 @@ def test_sheets(tmp_path):
                 read(sheet(path, cells))
 
 
+def test_sheets_of_other_programs(tmp_path, monkeypatch):
+    """With the texts in a part of their own, formulas, and styles."""
+    path = tmp_path / "d.xlsx"
+    monkeypatch.setattr(excel_sheet, "AT_ONCE", 100)
+    for has_date in (False, True):
+        with xlsxwriter.Workbook(path) as book:
+            other, active = book.add_worksheet(), book.add_worksheet()
+            other.write("A1", "not this one")
+            active.activate()
+            bold, date = book.add_format({"bold": True}), book.add_format({"num_format": "d/m/yy"})
+            decimals = book.add_format({"num_format": '0.0 "days"'})
+            for i, label in enumerate((" é ", "<b>", "c")):
+                active.write(i + 2, 1, label)
+            active.write_rich_string("B5", "two ", bold, "parts")
+            for i, cells in enumerate(([True, 1, 2.5], [1, 0, 1e-9], [2.5, 1e-9, 0])):
+                active.write_row(i + 2, 2, cells, decimals)
+            active.write_formula("E3", "=1+1.5", None, 2.5)
+            if has_date:
+                active.write_datetime("D4", datetime.datetime(2026, 1, 1), date)
+        if has_date:
+            with pytest.raises(ValueError, match="invalid data in cell D4"):
+                read(path)
+            continue
+        found = read(path)
+        assert found.labels == ["é", "<b>", "two parts"]
+        assert found.matrix.tolist() == [[1, 1, 2.5], [1, 0, 1e-9], [2.5, 1e-9, 0]]
+
+
 def test_text_files(tmp_path):
     path = tmp_path / "d.dst"
     path.write_bytes(
@@ -228,11 +259,59 @@ def test_no_memory_for_a_file(tmp_path):
     path.write_text("900000000\n0\n")
     with pytest.raises(OperationError, match="900000000 items"):
         read(path, room=room)
-    path = sheet(tmp_path / "d.xlsx", [[0, 1], [1, 0]])
-    with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED) as file:  # a bomb
-        file.writestr("xl/other.xml", bytes(3 * 10**8))
-    with pytest.raises(OperationError):
-        read(path, room=room)
+    with pytest.raises(OperationError, match="0 items"):
+        read(unpacks_to(tmp_path, "text", "<si><t>a</t></si>" * 100), room=lambda *_: room(1e10, 0))
+
+
+def unpacks_to(folder, part, content):
+    """A small Excel file of which one part has this content."""
+    path = folder / "large.xlsx"
+    with xlsxwriter.Workbook(path) as book:
+        book.add_worksheet().write("A1", "text")
+    with zipfile.ZipFile(path) as file:
+        parts = {name: file.read(name) for name in file.namelist()}
+    name, tag = {
+        "sheet": ("xl/worksheets/sheet1.xml", b"sheetData"),
+        "styles": ("xl/styles.xml", b"cellXfs"),
+        "text": ("xl/sharedStrings.xml", b"sst"),
+    }[part]
+    assert b"</%s>" % tag in parts[name]
+    parts[name] = parts[name].replace(b"</%s>" % tag, content.encode() + b"</%s>" % tag)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as file:
+        for name, content in parts.items():
+            file.writestr(name, content)
+    return path
+
+
+@pytest.mark.parametrize(
+    ("part", "content", "message"),
+    [
+        ("sheet", '<row r="2">' + "<c/>" * 10**6 + "</row>", "more than 16,384 columns"),
+        ("sheet", '<row r="2">' + '<c r="A2"><v>1</v></c>' * 10**5, "more than 16,384 columns"),
+        ("sheet", '<row r="2"/>' * 10**5, "row 2 of the sheet comes after row 2"),
+        ("sheet", '<row r="2">' * 10**5, "a row within another"),
+        ("sheet", "<a>" * 10**5, "too many elements within each other"),
+        ("sheet", f"<!--{'a' * 10**7}-->", "too long or too many tags"),
+        (
+            "sheet",
+            f'<row r="2"><c t="inlineStr"><is><t>{"a" * 10**7}</t></is></c></row>',
+            "more than 32,767 characters",
+        ),
+        ("text", f"<si><t>{'a' * 10**7}</t></si>", "more than 32,767 characters"),
+        ("styles", "<xf/>" * 10**6, "too many styles"),
+        ("styles", " " * 4 * 10**7, "a part 'xl/styles.xml' that is too large"),
+    ],
+)
+def test_small_files_that_unpack_to_large_ones(tmp_path, part, content, message):
+    path = unpacks_to(tmp_path, part, content)
+    assert path.stat().st_size < 10**5
+    tracemalloc.start()
+    try:
+        with pytest.raises(ValueError, match=message):
+            read(path)
+        assert tracemalloc.get_traced_memory()[1] < 10**7
+    finally:
+        tracemalloc.stop()
 
 
 def test_no_excel_file(tmp_path):

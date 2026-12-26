@@ -144,10 +144,12 @@ def excel_too_large_message(n_items: int, axis: str, labels: bool) -> str:
 
 
 def file_too_large_message(n_items: int, needed: int, free: int) -> str:
-    """Why the machine won't read a file with the distances between ``n_items``."""
+    """Why the machine won't read a file with the distances between ``n_items`` (0: it's the
+    texts of an Excel file that are too large)."""
     gb = 1024**3
+    has = f"the distances between {n_items:,} items" if n_items else "many texts"
     return (
-        f"The file has the distances between {n_items:,} items, which need about "
-        f"{needed / gb:.1f} GB of memory, but the cloud machine can give them {free / gb:.1f} GB. "
-        "Use a machine with more memory (Cloud settings…)."
+        f"The file has {has}, which need about {needed / gb:.1f} GB of memory, but the cloud "
+        f"machine can give them {free / gb:.1f} GB. Use a machine with more memory (Cloud "
+        "settings…)."
     )
