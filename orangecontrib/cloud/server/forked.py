@@ -23,9 +23,9 @@ child of a busy multi-threaded process may hang. Therefore:
   (a learner with its own number of threads does). The thread lives until
   :meth:`ForkedParts.close`, because the kernel ends the zygote with the
   thread that forked it.
-- Children run OpenMP with one thread (GNU OpenMP's thread pool doesn't
-  survive a fork; BLAS restarts its own), write their result to a file, and
-  end with ``os._exit``: no ``atexit`` handlers and nothing of Dask's.
+- So a child can use several threads: OpenMP starts new ones there, and BLAS
+  restarts its own. It writes its result to a file and ends with ``os._exit``:
+  no ``atexit`` handlers and nothing of Dask's.
 - The zygote and the children die with their parent (Linux's
   ``PR_SET_PDEATHSIG``), are the kernel OOM killer's first choice
   (``oom_score_adj``), so that it spares the worker and its tables, and form
@@ -37,6 +37,11 @@ exception (:class:`PartFailed`, with its traceback); stopped by
 someone else, i.e. the OOM killer (:class:`PartKilled`, a ``MemoryError``);
 or another signal, e.g. a segfault (:class:`PartCrashed`).
 
+**Large results,** such as a random forest of gigabytes: the values of large arrays go to a
+second file, which the worker maps into its memory instead of reading it
+(:class:`_ArraysFile`). An object that copies them when it is unpickled, as scikit-learn's
+trees do, then needs its memory only once.
+
 Linux only (:func:`available`).
 """
 
@@ -45,7 +50,9 @@ from __future__ import annotations
 import ctypes
 import faulthandler
 import logging
+import mmap
 import os
+import pickle
 import shutil
 import signal
 import sys
@@ -53,9 +60,11 @@ import tempfile
 import threading
 import traceback
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+
+import numpy as np
 
 from orangecontrib.cloud.protocol.pickles import dump, dumps, load, loads
 
@@ -114,16 +123,60 @@ def _signal_name(code: int) -> str:
         return f"signal {-code}"
 
 
+class _ArraysFile:
+    """The values of a result's large arrays: before each, its number of bytes."""
+
+    #: Smaller arrays stay in the pickle.
+    LARGE = 2**20
+    #: Values begin at a multiple of this, as those of NumPy's own arrays.
+    ALIGNED = 64
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def __enter__(self) -> _ArraysFile:
+        self._file = open(self.path, "wb")  # noqa: SIM115
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self._file.close()
+
+    def add(self, values: pickle.PickleBuffer) -> bool:
+        """Keep the values of an array (:data:`~..protocol.pickles.Aside`)."""
+        raw = values.raw()
+        if raw.nbytes < self.LARGE:
+            return True
+        self._file.write(raw.nbytes.to_bytes(self.ALIGNED, "little"))
+        self._file.write(raw)
+        self._file.write(bytes(-raw.nbytes % self.ALIGNED))
+        return False
+
+    def read(self) -> Iterator[memoryview]:
+        """The arrays' values, in their order. They can be changed; the file stays as it is."""
+        if not os.path.getsize(self.path):
+            return
+        with open(self.path, "rb") as f:
+            everything = memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY))
+        at = 0
+        while at < len(everything):
+            begin = at + self.ALIGNED
+            size = int.from_bytes(everything[at:begin], "little")
+            yield everything[begin : begin + size]
+            at = begin + size + -size % self.ALIGNED
+
+
 class ForkedParts:
-    """Runs ``work(args)`` in children of a zygote forked by :meth:`start`.
+    """Runs ``work(args)`` in children of a zygote forked by :meth:`start`. A result
+    may refer to the objects ``shared``, which the children have too: they aren't pickled.
 
     :meth:`run` may be called from many threads at once; each call blocks
     until its child ends. Pieces of work are named (``name``, unique while
     running); the name is also the result file's name.
     """
 
-    def __init__(self, work: Callable[[Any], Any]):
+    def __init__(self, work: Callable[[Any], Any], shared: Sequence[Any] = ()):
         self.work = work
+        self._refs = {"shared": shared} if shared else None
         self.zygote: int | None = None  #: the zygote's process ID
         self.folder = ""
         self._requests: Any = None  # worker -> zygote: (name, args)
@@ -283,9 +336,11 @@ class ForkedParts:
     def _outcome(self, name: str, code: int, killed: bool) -> Any:
         errors = self._read_and_delete(name, "error")
         if code == _EXIT_OK:
+            arrays = _ArraysFile(self._path(name, "arrays"))
             with open(self._path(name, "result"), "rb") as f:
-                result = load(f)
+                result = load(f, self._refs, arrays.read())
             os.unlink(self._path(name, "result"))
+            os.unlink(arrays.path)  # its pages stay while an array uses them
             return result
         if killed:
             raise PartStopped(name)
@@ -349,6 +404,7 @@ class ForkedParts:
             # Errors, and the traceback of a crash, go to a file for the worker.
             errors = open(self._path(name, "error"), "w", buffering=1, encoding="utf-8")  # noqa: SIM115
             faulthandler.enable(file=errors, all_threads=False)
+            np.random.seed()  # else each child would draw the same random numbers
             try:
                 result = self.work(args)
             except MemoryError:
@@ -358,8 +414,8 @@ class ForkedParts:
                 errors.write(traceback.format_exc())
                 raise
             tmp = self._path(name, "tmp")
-            with open(tmp, "wb") as f:
-                dump(result, f)
+            with open(tmp, "wb") as f, _ArraysFile(self._path(name, "arrays")) as arrays:
+                dump(result, f, self._refs, arrays.add)
             os.replace(tmp, self._path(name, "result"))
             code = _EXIT_OK
         finally:

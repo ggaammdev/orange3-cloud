@@ -13,11 +13,18 @@
 <h2>Inputs</h2>
 <ul><li><b>Data</b>: a cloud table, for example from Cloud File</li><li><b>Learner</b>: the Learner output of one of Orange's learner widgets (Random Forest, Logistic Regression, Tree, kNN, ...), with any preprocessors it has</li></ul>
 <h2>Outputs</h2>
-<ul><li><b>Model</b>: the model, kept on the machine, for Cloud Predictions</li><li><b>Model (local)</b>: the model itself, after <b>Download model</b>, for Orange's own widgets such as Tree Viewer or Save Model</li></ul>
+<ul><li><b>Model</b>: the model, kept on the machine, for Cloud Predictions</li><li><b>Model (local)</b>: the model itself, after <b>Download model</b>, for Orange's own widgets such as Tree Viewer, CN2 Rule Viewer or Save Model</li></ul>
 <p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
 <h2>How to use it</h2>
 <p>Connect a learner widget's <b>Learner</b> output here, and don't connect the cloud table to the learner widget itself: with a cloud table as input, Orange's learner widgets say "Data contains a single target value", because they see only the placeholder row.</p>
 <p>The model's size shows after training. <b>Download model</b> asks first when it's larger than 100 MB: some models contain the training data (k-nearest neighbours, and Orange's trees).</p>
-<p>Random forests and other scikit-learn learners that use one core by default use all of the machine's cores; the model is the same. Training again deletes the previous model on the machine.</p>
+<p>Random forests and other learners that use one core by default use all of the machine's cores, also inside of Stacking, Calibrated Learner and AdaBoost; the model is the same. Training again deletes the previous model on the machine.</p>
+<p><b>Stop</b> ends the training at once, and <b>Start</b> begins it again.</p>
+<h2>Learners that take long</h2>
+<ul>
+<li><b>CN2 Rule Induction</b> finds one rule after the other and can't use several cores. It takes seconds for 1,000 rows, a minute or two for 10,000, and one to two hours for 100,000. The machine tries it on some of the rows first, and the widget says how long it takes if that is more than a minute. If it is more than two hours, the training waits until you press <b>Start</b>. It is about five times faster with "Laplace accuracy" as the evaluation measure or a "Minimum rule coverage" of 20, and much slower with unordered rules or weighted covering. Or train on a sample from Cloud Data Sampler, or use Tree, which takes seconds.</li>
+<li><b>Scoring Sheet</b> takes about a minute for 100,000 rows and ten times as long for a million.</li>
+<li><b>AdaBoost</b> trains one tree after the other, on one core. For a numeric target, trees of unlimited depth make a very large model (400 MB for 100,000 rows): limit the depth in the Tree that you connect to it.</li>
+</ul>
 </body>
 </html>

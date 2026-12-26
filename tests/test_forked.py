@@ -37,6 +37,11 @@ def work(args):
         os.kill(os.getpid(), value)
     if what == "sleep":
         time.sleep(value)
+    if what == "arrays":
+        large = [TABLE[:200_001] * 2, TABLE[:300_000].astype(np.float32)]
+        return {"table": TABLE, "large": large, "small": TABLE[:3], "none": TABLE[:0]}
+    if what == "random":
+        return np.random.random()
     if what == "openmp":  # k-means computes with as many OpenMP threads as there are cores
         from sklearn.cluster import KMeans
 
@@ -76,6 +81,27 @@ def test_results_and_errors(parts):
         thread.join()
     assert {i: r[0] for i, r in results.items()} == {i: float(sum(range(i))) for i in range(8)}
     assert not os.listdir(parts.folder)  # result files are deleted
+
+
+def test_large_results(parts):
+    """The values of large arrays come back through a file of their own, and what both sides
+    have comes back as itself. Each child has other random numbers."""
+    result = parts.run("a", ("arrays", None))
+    np.testing.assert_array_equal(result["large"][0], TABLE[:200_001] * 2)
+    np.testing.assert_array_equal(result["large"][1], TABLE[:300_000].astype(np.float32))
+    np.testing.assert_array_equal(result["table"], TABLE)
+    assert result["small"].tolist() == [0, 1, 2] and not len(result["none"])
+    result["large"][0][0] = 5  # an array like any other
+    assert not os.listdir(parts.folder)
+    np.random.random()  # loads the generator, whose state the children get
+    sharing = ForkedParts(work, shared=[TABLE])
+    sharing.start()
+    try:
+        assert sharing.run("a", ("arrays", None))["table"] is TABLE
+        numbers = {sharing.run(f"r{i}", ("random", None)) for i in range(3)}
+    finally:
+        sharing.close()
+    assert len(numbers) == 3
 
 
 def _in_thread(parts, name, errors):

@@ -38,7 +38,7 @@ import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.server.ops.learn import learner_name, use_all_cores
+from orangecontrib.cloud.server.ops.learners import learner_name, use_all_cores
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
 

@@ -79,17 +79,19 @@ def in_processes(
     n: int,
     report: Report,
     at_once: int | None = None,
+    shared: Sequence[Any] = (),
 ) -> list[Any]:
     """The results of ``function(i)`` for ``i`` from 0 to ``n`` - 1, computed in as many
     processes at a time as there are cores, or ``at_once`` if that is less. The processes
-    share the worker's memory, and their results are pickled. They end at once when one
+    share the worker's memory, and their results are pickled, but for the objects ``shared``
+    of the worker, such as a table, which the results may refer to. They end at once when one
     fails, or when ``report``, called twice a second, raises an error. Where that isn't
     possible (:meth:`~.parts.RecipeParts.available`), threads do it, and those that run go
     on to their end."""
     threads = worker_threads()
     at_once = max(1, min(n, threads, at_once or threads))
     if RecipeParts.available():
-        workers = RecipeParts(ctx, threads // at_once, function)
+        workers = RecipeParts(ctx, threads // at_once, function, shared)
     else:
         workers = Threads(function)
     return in_parallel(workers.run, n, report, at_once, workers.close)

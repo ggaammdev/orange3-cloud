@@ -37,15 +37,9 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
 from orangecontrib.cloud.protocol.memory import table_memory
 from orangecontrib.cloud.protocol.pickles import dumps
-from orangecontrib.cloud.server.ops.learn import learner_name
-from orangecontrib.cloud.server.ops.parts import (
-    MIN_PART_MEMORY_FACTOR,
-    RUNS,
-    RUNS_LOCK,
-    Run,
-    gil_bound,
-    run_parts,
-)
+from orangecontrib.cloud.server.ops.learners import learner_name
+from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Run, run_parts
+from orangecontrib.cloud.server.ops.rule_time import only_says
 from orangecontrib.cloud.server.worker import (
     JobCancelled,
     JobContext,
@@ -278,7 +272,9 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
 
     Params: ``method`` (``cross_validation`` or ``test_on_test_data``),
     ``folds`` (default 10), ``stratified`` (default true), ``max_parallel``
-    (most parts at a time; default: as many as fit).
+    (most parts at a time; default: as many as fit), ``most_seconds`` (if the learners of
+    CN2 Rule Induction take longer, the job only says so: values ``rows``, ``learner``,
+    their names, and ``expected_seconds``).
     Result: object ``results`` (without failed learners; none if all
     failed) and values ``rows``, ``method``, ``folds``,
     ``learners`` (name, failed, train and test seconds per learner),
@@ -320,6 +316,10 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
     else:
         raise OperationError(ErrorCode.BAD_REQUEST, f"Unknown method '{method}'.")
 
+    n_train = len(data) if indices is None else len(indices[0][0])
+    if (only := only_says(ctx, learners, data, n_train, n_folds)) is not None:
+        return only
+
     names = [learner_name(learner) for learner in learners]
     keys = [(fold, i) for fold in range(n_folds) for i in range(len(learners))]
     run = Run(
@@ -328,18 +328,11 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
         indices=indices,
         learners=[dumps(learner) for learner in learners],
         names=names,
-        gil_bound=[gil_bound(learner, data) for learner in learners],
     )
     min_part_bytes = MIN_PART_MEMORY_FACTOR * (
         table_memory(data) + (table_memory(test_data) if test_data is not None else 0)
     )
-    with RUNS_LOCK:
-        RUNS[ctx.job_id] = run
-    try:
-        schedule = run_parts(ctx, run, keys, min_part_bytes, _max_parallel(ctx.params))
-    finally:
-        with RUNS_LOCK:
-            RUNS.pop(ctx.job_id, None)
+    schedule = run_parts(ctx, run, keys, min_part_bytes, _max_parallel(ctx.params))
     log.info(
         "evaluate %s: %d parts (%d learners x %d folds), up to %d at a time with %d "
         "cores each; memory per part (MB): %s",
@@ -390,6 +383,6 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
         "parallel": schedule.parallel,
         "threads_per_part": schedule.threads_per_part,
         "part_memory_bytes": [schedule.part_memory.get(i) for i in range(len(learners))],
-        "processes": [bool(p) for p in run.in_process] or [False] * len(learners),
+        "processes": [run.forked is not None] * len(learners),
         "parts_run_again": schedule.run_again,
     }

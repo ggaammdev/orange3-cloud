@@ -1,4 +1,5 @@
-"""The parts of an ``evaluate`` job, run side by side in the job worker.
+"""The parts of an ``evaluate`` job, run side by side in the job worker, and those of a
+``fit`` job of Stacking (:mod:`.learn`).
 
 A part is one learner on one fold (or on the test data), and every part is
 its own Dask task: the job's task secedes from the worker's thread pool
@@ -6,12 +7,12 @@ its own Dask task: the job's task secedes from the worker's thread pool
 the table. The parts read the table and the splits from this process
 (:data:`RUNS`), so nothing is copied between processes.
 
-**Threads and processes.** scikit-learn learners release Python's GIL while
-they fit, so their parts compute side by side in the worker's threads. Other
-learners (e.g. Orange's own tree) hold the GIL. On Linux their parts run in
-processes forked from the worker (:mod:`..forked`), which share its memory
-copy-on-write. Elsewhere at most :data:`MAX_PARALLEL_GIL_BOUND` of them run
-at a time, in threads, which gains no speed.
+**Processes.** On Linux, so on every machine, the parts run in processes forked
+from the worker (:mod:`..forked`), which share its memory copy-on-write. So
+learners that hold Python's lock, such as Orange's own tree, compute side by
+side too, and all parts end at once when the job is cancelled, also inside of
+scikit-learn, which takes no notice of it. Elsewhere, for tests, they run in
+the worker's threads, and those that run go on to their end.
 
 **Memory.** A part starts only while the memory counted for the running
 parts and the new one fits in the budget: 0.9 × the worker's memory limit,
@@ -19,26 +20,22 @@ less what the worker and the forked processes use when the parts start
 (derived tables go first when the parts need their memory, :mod:`..room`).
 One part always runs.
 
-- *In threads,* the first part of each learner runs alone with all cores
-  while the worker's memory is sampled. Its parts then count with that peak,
-  at least :data:`MIN_PART_MEMORY_FACTOR` × the tables, plus
-  :data:`MEMORY_MARGIN`.
-- *In processes,* each process's own memory (USS) is sampled while it runs,
-  so the first parts don't need to run alone. A learner's parts count with
-  the floor above until one of them uses more, then with the most that one
-  used (plus the margin). When the processes together use more than the
-  budget, the part started last is stopped and runs again later, and from
-  then on no more processes run at a time than were left. A part that the
-  system's OOM killer stops runs again in the same way; if it ran alone, the
-  job fails with ``out_of_memory``.
+Each process's own memory (USS) is sampled while it runs. A learner's parts
+count with :data:`MIN_PART_MEMORY_FACTOR` × the tables until one of them uses
+more, then with the most that one used, plus :data:`MEMORY_MARGIN`. When the
+processes together use more than the budget, the part started last is stopped
+and runs again later, and from then on no more processes run at a time than
+were left. A part that the system's OOM killer stops runs again in the same
+way; if it ran alone, the job fails with ``out_of_memory``. In threads, the
+parts always count with that floor.
 
 **Cores.** Each part's learner gets ``threads // parallel`` cores (``n_jobs``
-of scikit-learn learners whose default is one core or all cores), and BLAS
-and OpenMP are limited the same way (OpenMP to one thread in processes), so
-the parts don't oversubscribe the CPUs.
+of scikit-learn learners whose default is one core or all cores, also of those
+that it trains inside, as Stacking does), and BLAS and OpenMP are limited the same
+way, so the parts don't oversubscribe the CPUs.
 
-:class:`RecipeParts` runs the parts of a step's recipe in such processes too: Cloud
-Impute's models.
+:class:`RecipeParts` runs other work in such processes too: Cloud Impute's models, and
+what :func:`.parallel.in_processes` does.
 """
 
 from __future__ import annotations
@@ -47,7 +44,7 @@ import asyncio
 import functools
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -55,6 +52,8 @@ from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.pickles import loads
 from orangecontrib.cloud.server import forked
 from orangecontrib.cloud.server.forked import ForkedParts, PartCrashed, PartKilled, PartStopped
+from orangecontrib.cloud.server.ops.learners import limit_cores
+from orangecontrib.cloud.server.ops.learners import train as train_model
 from orangecontrib.cloud.server.resources import LIMIT_SHARE, memory_limit, rss, worker_threads
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import (
@@ -65,21 +64,15 @@ from orangecontrib.cloud.server.worker import (
 )
 
 __all__ = [
-    "MAX_PARALLEL_GIL_BOUND",
     "MIN_PART_MEMORY_FACTOR",
     "Part",
     "RecipeParts",
     "Run",
     "Schedule",
-    "gil_bound",
     "parallel_plan",
     "run_parts",
 ]
 
-#: Parts of learners that hold Python's GIL gain nothing from running side
-#: by side in threads, only memory use, so at most this many of them run at
-#: a time where they can't run in processes.
-MAX_PARALLEL_GIL_BOUND = 2
 
 #: Least memory counted for one part, in multiples of the tables' memory
 #: (the copied training and test rows), whatever the measurement says.
@@ -107,38 +100,6 @@ def parallel_plan(n_parts: int, threads: int, part_bytes: int, free_bytes: int) 
     return parallel, max(1, threads // parallel)
 
 
-def gil_bound(learner: Any, data: Any) -> bool:
-    """False for scikit-learn learners, whose fitting releases Python's GIL,
-    so that their parts compute in parallel in the worker's threads."""
-    from Orange.base import SklLearner
-    from Orange.modelling import Fitter
-
-    if isinstance(learner, Fitter):
-        try:
-            learner = learner.get_learner(data)
-        except TypeError:
-            return True
-    return not isinstance(learner, SklLearner)
-
-
-def _limit_cores(learner: Any, data: Any, n_jobs: int) -> None:
-    """Give a scikit-learn learner ``n_jobs`` cores, unless it was set to
-    fewer (``n_jobs`` of 1, ``None`` and -1 are defaults: one or all)."""
-    from Orange.base import SklLearner
-    from Orange.modelling import Fitter
-
-    if isinstance(learner, Fitter):
-        try:
-            learner = learner.get_learner(data)  # cached, so the fit uses it
-        except TypeError:
-            return
-    params = getattr(learner, "params", None)
-    if isinstance(learner, SklLearner) and isinstance(params, dict) and "n_jobs" in params:
-        current = params["n_jobs"]
-        if current in (1, None, -1) or (isinstance(current, int) and current > n_jobs):
-            params["n_jobs"] = n_jobs
-
-
 # --------------------------------------------------------------------------
 # One part
 
@@ -159,21 +120,21 @@ class Part:
 
 @dataclass
 class Run:
-    """What the parts of one ``evaluate`` job share in this process."""
+    """What the parts of one job share in this process."""
 
     data: Any
     test_data: Any
     indices: list[tuple[Any, Any]] | None  # (train, test) per fold; None: test data
     learners: list[bytes]  # pickles: every part unpickles its own copy
     names: list[str]
-    gil_bound: list[bool]
-    #: Per learner: its parts run in forked processes (set by run_parts).
-    in_process: list[bool] = field(default_factory=list)
+    #: Where the parts run (set by run_parts); None: in threads.
     forked: ForkedParts | None = None
     parts: dict[Key, Part] = field(default_factory=dict)
+    #: The share of the job's progress that all parts take together.
+    progress: float = 0.98
 
 
-#: Running ``evaluate`` jobs by job ID (their parts look them up here).
+#: The parts of running jobs by job ID (each part looks them up here).
 RUNS: dict[str, Run] = {}
 RUNS_LOCK = threading.Lock()
 
@@ -192,20 +153,17 @@ def run_part(job_id: str, fold: int, learner_i: int, n_jobs: int) -> str:
     cancelled = worker_store().cancelled
     if run is None or job_id in cancelled:
         return GONE
-    if run.forked is not None and run.in_process[learner_i]:
+    args = (fold, learner_i, n_jobs)
+    if run.forked is not None:
         try:
-            name, args = _part_name((fold, learner_i)), (fold, learner_i, n_jobs)
+            name = _part_name((fold, learner_i))
             part = run.forked.run(name, args, lambda: job_id in cancelled)
         except PartStopped:
             return GONE if job_id in cancelled else AGAIN
         except PartKilled:
             return KILLED
     else:
-        from threadpoolctl import threadpool_limits
-
-        with threadpool_limits(limits=n_jobs, user_api="openmp"):
-            part = _fit_predict(run, fold, learner_i, n_jobs)
-        _trim_memory()
+        part = _fit_with_cores(run, args)
     with RUNS_LOCK:
         run.parts[(fold, learner_i)] = part
     return DONE
@@ -214,12 +172,19 @@ def run_part(job_id: str, fold: int, learner_i: int, n_jobs: int) -> str:
 class RecipeParts:
     """Runs ``work(i)`` for the parts of a recipe in processes of their own, each with
     ``n_jobs`` cores, which end at once when the job is cancelled. Only on Linux and in
-    a Dask worker: elsewhere :meth:`available` is false."""
+    a Dask worker: elsewhere :meth:`available` is false. What the results share with the
+    objects ``shared`` of this process isn't copied."""
 
-    def __init__(self, ctx: JobContext, n_jobs: int, work: Callable[[int], Any]):
+    def __init__(
+        self,
+        ctx: JobContext,
+        n_jobs: int,
+        work: Callable[[int], Any],
+        shared: Sequence[Any] = (),
+    ):
         self.ctx = ctx
         _trim_memory()  # so that the zygote doesn't keep freed memory
-        self.forked = ForkedParts(functools.partial(_with_cores, work, n_jobs))
+        self.forked = ForkedParts(functools.partial(_with_cores, work, n_jobs), shared)
         self.forked.start()
 
     @staticmethod
@@ -243,18 +208,15 @@ class RecipeParts:
 
 
 def _with_cores(work: Callable[[Any], Any], n_jobs: int, args: Any) -> Any:
-    """``work(args)`` in a forked process: with one OpenMP thread, see :mod:`..forked`."""
+    """``work(args)`` with ``n_jobs`` threads for BLAS and OpenMP."""
     from threadpoolctl import threadpool_limits
 
-    with (
-        threadpool_limits(limits=1, user_api="openmp"),
-        threadpool_limits(limits=n_jobs, user_api="blas"),
-    ):
+    with threadpool_limits(limits=n_jobs):
         return work(args)
 
 
-def _part_in_child(run: Run, args: tuple[int, int, int]) -> Part:
-    """:func:`_fit_predict` in a forked process."""
+def _fit_with_cores(run: Run, args: tuple[int, int, int]) -> Part:
+    """:func:`_fit_predict` with the cores in ``args``."""
     return _with_cores(lambda part: _fit_predict(run, *part), args[2], args)
 
 
@@ -289,9 +251,9 @@ def _fit_predict(run: Run, fold: int, learner_i: int, n_jobs: int) -> Part:
     try:
         if not train or not test:
             raise RuntimeError("Test fold is empty")
-        _limit_cores(learner, train, n_jobs)
+        limit_cores(learner, train, n_jobs)
         started = time.perf_counter()
-        model = learner(train)
+        model = train_model(learner, train)
         part.train_time = time.perf_counter() - started
         started = time.perf_counter()
         class_var = train.domain.class_var
@@ -332,32 +294,39 @@ def run_parts(
     at a time, with progress after each (one after another in this thread
     when not in a Dask worker: tests). See the module's documentation."""
     runner = _PartRunner(ctx, run, keys, max_parallel)
-    if current_worker() is None:
-        runner.run_here()
-        return runner.schedule
+    with RUNS_LOCK:
+        RUNS[ctx.job_id] = run
+    try:
+        if current_worker() is None:
+            runner.run_here()
+        else:
+            _run_in_worker(ctx, runner, min_part_bytes)
+    finally:
+        with RUNS_LOCK:
+            RUNS.pop(ctx.job_id, None)
+    return runner.schedule
 
+
+def _run_in_worker(ctx: JobContext, runner: _PartRunner, min_part_bytes: int) -> None:
     from distributed import worker_client
 
-    run.in_process = [bound and forked.available() for bound in run.gil_bound]
-    if any(run.in_process):
+    run = runner.run
+    if forked.available():
         _trim_memory()  # so that the zygote doesn't keep freed memory
-        run.forked = ForkedParts(functools.partial(_part_in_child, run))
+        run.forked = ForkedParts(functools.partial(_fit_with_cores, run))
         run.forked.start()
     try:
         with worker_client() as client:
             runner.client = client
             try:
                 make_room(ctx, min_part_bytes)
-                runner.measure_first_parts(min_part_bytes)
-                if runner.todo:
-                    runner.run_the_rest()
+                runner.run_side_by_side(min_part_bytes)
             finally:
                 if runner.running:
                     client.cancel(list(runner.running))
     finally:
         if run.forked is not None:
             run.forked.close()  # also stops parts still running
-    return runner.schedule
 
 
 class _PartRunner:
@@ -369,9 +338,8 @@ class _PartRunner:
         self.done = 0
         self.todo = list(keys)
         self.threads = worker_threads()
-        #: Most parts at a time, and most of them in processes.
+        #: Most parts at a time: fewer after one ran out of memory.
         self.limit = min(self.threads, max_parallel or self.threads)
-        self.process_cap = self.limit
         self.schedule = Schedule(threads_per_part=self.threads)
         self.running: dict[Any, Key] = {}
         self.started: dict[Key, float] = {}
@@ -384,7 +352,7 @@ class _PartRunner:
         fold, learner_i = key
         where = f"fold {fold + 1}" if self.run.indices is not None else "test data"
         self.ctx.progress(
-            0.98 * self.done / self.total,
+            self.run.progress * self.done / self.total,
             f"{self.done} of {self.total} done ({self.run.names[learner_i]}, {where})",
         )
 
@@ -434,96 +402,55 @@ class _PartRunner:
         except PartCrashed as exc:
             raise OperationError(ErrorCode.WORKER_CRASHED, str(exc)) from exc
         if outcome == KILLED:  # by the OOM killer: again, with fewer processes
-            if self.process_cap <= 1:
+            if self.limit <= 1:
                 raise MemoryError("A part ran out of memory on its own.")
-            self.process_cap = max(1, len(self._in_process(self.running.values())))
+            self.limit = max(1, len(self.running))
             return AGAIN
         return outcome
 
-    def _in_process(self, keys: Any) -> list[Key]:
-        return [key for key in keys if self.run.in_process[key[1]]]
-
-    def _gil_bound_thread(self, key: Key) -> bool:
-        return self.run.gil_bound[key[1]] and not self.run.in_process[key[1]]
-
-    def measure_first_parts(self, min_part_bytes: int) -> None:
-        """Step 1: run the first part of each learner in threads alone and
-        measure its memory; the parts in processes start with the floor."""
-        first: dict[int, Key] = {}
-        for key in self.todo:
-            first.setdefault(key[1], key)
-        for learner_i, key in first.items():
-            if self.run.in_process[learner_i]:
-                self.schedule.part_memory[learner_i] = int((1 + MEMORY_MARGIN) * min_part_bytes)
-                continue
-            _trim_memory()
-            base = peak = rss()
-            self.submit(key, self.threads)
-            while self.running:
-                self.collect(0.1)
-                peak = max(peak, rss())
-            needed = max(peak - base, min_part_bytes)
-            self.schedule.part_memory[learner_i] = int((1 + MEMORY_MARGIN) * needed)
-
-    def run_the_rest(self) -> None:
-        """Step 2: run the other parts side by side."""
-        from threadpoolctl import threadpool_limits
-
+    def run_side_by_side(self, min_part_bytes: int) -> None:
+        """Run the parts, as many at a time as cores and memory allow."""
         schedule, todo = self.schedule, self.todo
-        _trim_memory()
-        n_gil = sum(map(self._gil_bound_thread, todo))
-        possible = min(self.limit, len(todo) - n_gil + min(n_gil, MAX_PARALLEL_GIL_BOUND))
-        # Cores per part: for the parallelism that the parts' average
-        # memory allows.
-        mean = sum(schedule.part_memory[k[1]] for k in todo) // len(todo)
-        make_room(self.ctx, mean * possible)
+        floor = int((1 + MEMORY_MARGIN) * min_part_bytes)
+        schedule.part_memory = {learner_i: floor for _, learner_i in todo}
+        possible = min(self.limit, len(todo))
+        # Cores per part: for the parallelism that the parts' memory allows.
+        make_room(self.ctx, floor * possible)
         processes = self.run.forked.memory() if self.run.forked is not None else 0
         budget = LIMIT_SHARE * memory_limit() - rss() - processes
-        _, per_part = parallel_plan(possible, self.threads, mean, int(max(budget, 0)))
+        _, per_part = parallel_plan(possible, self.threads, floor, int(max(budget, 0)))
         schedule.threads_per_part = per_part
-        # BLAS limits are for the whole process; parts set OpenMP's themselves.
-        with threadpool_limits(limits=per_part, user_api="blas"):
-            while self.todo or self.running:
-                while (key := self._startable(budget)) is not None:
-                    self.submit(key, per_part)
-                schedule.parallel = max(schedule.parallel, len(self.running))
-                self.collect(0.5)
-                self._watch_processes(budget)
+        while self.todo or self.running:
+            while (key := self._startable(budget)) is not None:
+                self.submit(key, per_part)
+            schedule.parallel = max(schedule.parallel, len(self.running))
+            self.collect(0.5)
+            self._watch_processes(budget)
 
     def _startable(self, budget: float) -> Key | None:
         """The next part that may start now, if any."""
         if not self.todo or len(self.running) >= self.limit:
             return None
         part_memory = self.schedule.part_memory
-        running = list(self.running.values())
-        committed = sum(part_memory[k[1]] for k in running)
-        n_gil = sum(map(self._gil_bound_thread, running))
-        n_processes = len(self._in_process(running))
+        committed = sum(part_memory[k[1]] for k in self.running.values())
         for key in self.todo:
-            if self._gil_bound_thread(key) and n_gil >= MAX_PARALLEL_GIL_BOUND:
-                continue
-            if self.run.in_process[key[1]] and n_processes >= self.process_cap:
-                continue
-            if running and committed + part_memory[key[1]] > budget:
-                continue
-            return key
+            if not self.running or committed + part_memory[key[1]] <= budget:
+                return key
         return None
 
     def _watch_processes(self, budget: float) -> None:
         """Sample the processes' memory: raise their learners' estimates, and
         stop the part started last if they use more than the budget."""
-        running = self._in_process(self.running.values())
+        running = list(self.running.values())
         now = time.monotonic()
-        if not running or now - self.sampled < SAMPLE_SECONDS:
+        if self.run.forked is None or not running or now - self.sampled < SAMPLE_SECONDS:
             return
         self.sampled = now
         part_memory = self.schedule.part_memory
         used = {key: self.run.forked.memory(_part_name(key)) for key in running}
         for (_, learner_i), uss in used.items():
             part_memory[learner_i] = max(part_memory[learner_i], int((1 + MEMORY_MARGIN) * uss))
-        in_threads = [k for k in self.running.values() if not self.run.in_process[k[1]]]
-        threads_memory = sum(part_memory[k[1]] for k in in_threads)
-        if len(running) > 1 and threads_memory + sum(used.values()) > budget:
+        if len(running) > 1 and sum(used.values()) > budget:
             last = max(running, key=self.started.__getitem__)
             self.run.forked.stop(_part_name(last))
-            self.process_cap = len(running) - 1
+            self.limit = len(running) - 1

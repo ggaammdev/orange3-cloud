@@ -18,7 +18,7 @@ import hashlib
 import importlib
 import io
 import pickle
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import Enum
 from typing import IO, Any
 
@@ -39,6 +39,7 @@ __all__ = [
     "is_light",
     "load",
     "loads",
+    "qualified_class_name",
     "stable_digest",
 ]
 
@@ -47,14 +48,16 @@ PICKLE_PROTOCOL = 5
 
 #: Classes that pickles carry by name and rebuild with :func:`_rebuild`.
 #: Feature Constructor keeps its expressions in these, Create Class its rules,
-#: Split the formulas of its columns, and Preprocess's "Remove numeric features"
-#: is one, but their modules are Orange's widget modules, which import Qt, and the
-#: machine has no Qt. Where the module can't be imported or hasn't the class (an
-#: older Orange has no Split), the stand-in registered in :data:`SUBSTITUTES` is
-#: used instead (the server registers its own, and Split's recipe Split's).
+#: Split the formulas of its columns, Preprocess's "Remove numeric features"
+#: is one, and so are the learner and the model of CN2 Rule Induction, but their
+#: modules are Orange's widget modules, which import Qt, and the machine has no Qt.
+#: Where the module can't be imported or hasn't the class (an older Orange has no
+#: Split), the stand-in registered in :data:`SUBSTITUTES` is used instead (the server
+#: registers its own, and Split's recipe Split's).
 _FEATURE_CONSTRUCTOR = "Orange.widgets.data.owfeatureconstructor"
 _CREATE_CLASS = "Orange.widgets.data.owcreateclass"
 _SPLIT = "Orange.widgets.data.owsplit"
+_RULES = "Orange.widgets.model.owrules"
 BY_NAME_CLASSES = frozenset(
     [
         *(
@@ -76,6 +79,8 @@ BY_NAME_CLASSES = frozenset(
             )
         ),
         "Orange.widgets.data.owpreprocess._NoneDisc",
+        f"{_RULES}.CustomRuleLearner",
+        f"{_RULES}.CustomRuleClassifier",
     ]
 )
 
@@ -93,7 +98,8 @@ _WIDGET_MODULES = "Orange.widgets."
 SUBSTITUTES: dict[str, Callable[..., Any]] = {}
 
 
-def _qualified_class_name(obj: Any) -> str:
+def qualified_class_name(obj: Any) -> str:
+    """The name of the object's class, for a stand-in that of Orange's class."""
     cls = type(obj)
     return getattr(cls, "orange_class", None) or f"{cls.__module__}.{cls.__qualname__}"
 
@@ -113,15 +119,19 @@ def class_by_name(name: str) -> Any:
         return SUBSTITUTES[name]
 
 
-def _rebuild(name: str, args: tuple, state: dict | None, new: bool) -> Any:
-    """Unpickle an object of a class in :data:`BY_NAME_CLASSES`."""
+def _rebuild(name: str, args: tuple, new: bool) -> Any:
+    """Unpickle an object of a class in :data:`BY_NAME_CLASSES`, without its state."""
     cls = class_by_name(name)
-    obj = cls.__new__(cls, *args) if new else cls(*args)
-    if state and hasattr(obj, "__setstate__"):
+    return cls.__new__(cls, *args) if new else cls(*args)
+
+
+def _set_state(obj: Any, state: Any) -> None:
+    """Give an object of :func:`_rebuild` its state, as plain ``pickle`` would. It comes
+    after the object, so it may refer to the object, as that of CN2's learner does."""
+    if hasattr(obj, "__setstate__"):
         obj.__setstate__(state)  # e.g. Orange's transformations rebuild a cache
-    elif state:
+    else:
         obj.__dict__.update(state)
-    return obj
 
 
 class Unavailable:
@@ -261,7 +271,7 @@ class Pickler(pickle.Pickler):
         if isinstance(obj, type):
             missing = issubclass(obj, Unavailable) and obj.orange_class
             return (_widget_class, (missing,)) if missing else NotImplemented
-        name = _qualified_class_name(obj)
+        name = qualified_class_name(obj)
         if name == DIST_MATRIX:
             import numpy as np
 
@@ -273,8 +283,9 @@ class Pickler(pickle.Pickler):
         if name in BY_NAME_CLASSES:
             func, args, *rest = obj.__reduce_ex__(PICKLE_PROTOCOL)
             new = func is copyreg.__newobj__
+            made = _rebuild, (name, tuple(args[1:] if new else args), new)
             state = rest[0] if rest else None
-            return _rebuild, (name, tuple(args[1:] if new else args), state, new)
+            return (*made, state, None, None, _set_state) if state else made
         if VARIABLE_CACHES & getattr(obj, "__dict__", {}).keys() and _is_variable(obj):
             func, args, state, *rest = obj.__reduce__()
             return func, args, {k: v for k, v in state.items() if k not in VARIABLE_CACHES}, *rest
@@ -334,12 +345,16 @@ def is_light(obj: Any) -> bool:
 #: that both sides already have, e.g. the columns of a job's input table.
 Refs = Mapping[str, Sequence[Any]]
 
+#: ``aside`` of :func:`dump`: gets the values of each array, and returns false if it keeps
+#: them itself, so that the pickle hasn't them. :func:`load` then needs them, in this order.
+Aside = Callable[[pickle.PickleBuffer], bool]
+
 
 class _RefPickler(Pickler):
     """Writes the objects of ``refs`` as ``("ref", name, position)``."""
 
-    def __init__(self, file: IO[bytes], refs: Refs):
-        super().__init__(file, protocol=PICKLE_PROTOCOL)
+    def __init__(self, file: IO[bytes], refs: Refs, aside: Aside | None = None):
+        super().__init__(file, protocol=PICKLE_PROTOCOL, buffer_callback=aside)
         self._refs = {
             id(obj): (name, i) for name, objs in refs.items() for i, obj in enumerate(objs)
         }
@@ -353,8 +368,8 @@ class _Unpickler(pickle.Unpickler):
     """Reads the references that :class:`_RefPickler` writes, and classes of
     Orange's widget modules that can't be imported as :class:`Unavailable`."""
 
-    def __init__(self, file: IO[bytes], refs: Refs | None):
-        super().__init__(file)
+    def __init__(self, file: IO[bytes], refs: Refs | None, arrays: Iterable[Any] | None = None):
+        super().__init__(file, buffers=arrays)
         self._refs = refs or {}
 
     def find_class(self, module: str, name: str) -> Any:
@@ -402,11 +417,14 @@ def stable_digest(obj: Any) -> str:
     return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 
-def dump(obj: Any, file: IO[bytes], refs: Refs | None = None) -> None:
+def dump(obj: Any, file: IO[bytes], refs: Refs | None = None, aside: Aside | None = None) -> None:
     """Pickle ``obj`` into ``file`` with :class:`Pickler` and
     :data:`PICKLE_PROTOCOL`. Objects in ``refs`` (by identity) are written as
-    references to them."""
-    pickler = _RefPickler(file, refs) if refs else Pickler(file, protocol=PICKLE_PROTOCOL)
+    references to them, and ``aside`` may keep the values of arrays."""
+    if refs:
+        pickler: Pickler = _RefPickler(file, refs, aside)
+    else:
+        pickler = Pickler(file, protocol=PICKLE_PROTOCOL, buffer_callback=aside)
     pickler.dump(obj)
 
 
@@ -425,10 +443,10 @@ def dumps_light(obj: Any) -> bytes:
     return buffer.getvalue()
 
 
-def load(file: IO[bytes], refs: Refs | None = None) -> Any:
+def load(file: IO[bytes], refs: Refs | None = None, arrays: Iterable[Any] | None = None) -> Any:
     """Unpickle an object that :func:`dump` wrote to ``file``, with the same
-    ``refs``."""
-    return _Unpickler(file, refs).load()
+    ``refs``, and with the ``arrays`` that were kept aside."""
+    return _Unpickler(file, refs, arrays).load()
 
 
 def loads(data: bytes, refs: Refs | None = None) -> Any:

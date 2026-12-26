@@ -5,46 +5,104 @@ preprocessors) and a table (input ``data``), trains the learner on all rows
 of the table and keeps the model on the machine as object ``model``. The
 add-on downloads it only when the user asks (``GET /v1/objects/{id}``); the
 object's ``size_bytes`` says how big the download is.
+
+* **A process of its own.** On Linux the learner trains in a process forked from the
+  worker (:func:`.parallel.in_processes`), with all cores and the worker's table. So a
+  cancelled training ends at once, also inside of scikit-learn, other jobs don't wait for
+  Python's lock, and a training that runs out of memory doesn't take the machine's tables
+  with it. The model comes back as a pickle, without the training rows that it shares with
+  the table.
+* **Learners inside a learner** get all cores too (:func:`.learners.use_all_cores`), and
+  Stacking's folds are trained side by side (:mod:`.stacking`).
+* **CN2 Rule Induction** can take hours. It says how far it is after each rule, and with the
+  param ``most_seconds`` the job first finds out how long it takes (:mod:`.rule_time`).
 """
 
 from __future__ import annotations
 
+import mmap
 import time
-from typing import Any
+import traceback
+from typing import Any, NamedTuple
+
+import numpy as np
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectKind
-from orangecontrib.cloud.protocol.memory import array_bytes
+from orangecontrib.cloud.protocol.memory import table_memory
+from orangecontrib.cloud.server.ops.learners import learner_name, resolved, train, use_all_cores
+from orangecontrib.cloud.server.ops.parallel import in_processes
+from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR
+from orangecontrib.cloud.server.ops.rule_time import is_rule_learner, only_says
+from orangecontrib.cloud.server.ops.stacking import train_folds
 from orangecontrib.cloud.server.room import make_room
 from orangecontrib.cloud.server.worker import JobCancelled, JobContext, OperationError, operation
 
-__all__ = ["fit_operation", "learner_name", "use_all_cores"]
+__all__ = ["fit_operation"]
+
+#: The share of the job's progress that Stacking's folds take, and that of all training.
+FOLDS, TRAINED = 0.7, 0.98
 
 
-def learner_name(learner: Any) -> str:
-    """The learner's name as Orange shows it, e.g. "random forest"."""
-    return str(getattr(learner, "name", None) or type(learner).__name__)
+class _RulesFound:
+    """How far CN2 is: its process and the job's thread share two numbers."""
+
+    def __init__(self, ctx: JobContext, learner: Any):
+        self.ctx = ctx
+        self.numbers = np.frombuffer(mmap.mmap(-1, 16), dtype=float)
+        learner.set_progress_advance_callback(self._after_rule)
+
+    def _after_rule(self, share: float) -> None:
+        self.numbers += (share, 1)
+        self.ctx.check_cancelled()  # for a training in a thread, which nothing else stops
+
+    def text(self) -> str:
+        share, rules = self.numbers
+        return f": {rules:,.0f} rules for {share:.0%} of the rows"
 
 
-def use_all_cores(learner: Any, data: Any) -> None:
-    """Let a scikit-learn learner that runs on one core by default (Orange's
-    random forests have ``n_jobs=1``) use all cores. The results don't change:
-    scikit-learn gives the same model for any ``n_jobs``."""
-    from Orange.base import SklLearner
-    from Orange.modelling import Fitter
+class _Failed(NamedTuple):
+    """What went wrong in a training."""
 
-    if isinstance(learner, Fitter):
+    message: str
+    details: str
+
+
+def _for_viewers(model: Any, data: Any) -> Any:
+    """The model with what Orange's widgets for models read from it besides its own. In
+    Orange it is the training data, which the learner's widget adds; here it is a table with
+    the same columns and no rows."""
+    from Orange.classification.rules import _RuleClassifier
+
+    if isinstance(model, _RuleClassifier):  # CN2 Rule Viewer
+        model.instances = data[:0]
+    return model
+
+
+def _train(ctx: JobContext, learner: Any, data: Any, status: str, start: float) -> Any:
+    """The model of ``learner`` for ``data``, trained in a process where that is possible."""
+    trained = resolved(learner, data)
+    found = _RulesFound(ctx, trained) if is_rule_learner(trained) else None
+
+    def work(_: int) -> Any:
         try:
-            learner = learner.get_learner(data)  # cached, so the fit uses it
-        except TypeError:
-            return  # no learner for this kind of target: the fit says so
-    params = getattr(learner, "params", None)
-    if (
-        isinstance(learner, SklLearner)
-        and isinstance(params, dict)
-        and params.get("n_jobs", 0) in (1, None)
-    ):
-        params["n_jobs"] = -1
+            return _for_viewers(train(learner, data), data)
+        except (JobCancelled, MemoryError):
+            raise
+        except Exception as exc:  # noqa: BLE001 - job runner: reported as the job's error
+            message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            return _Failed(message, traceback.format_exc())
+
+    def report(_done: int, _n: int) -> None:
+        ctx.check_cancelled()
+        if found is not None and found.numbers[1]:
+            ctx.progress(start + (TRAINED - start) * found.numbers[0], status + found.text())
+
+    [model] = in_processes(ctx, work, 1, report, shared=[data])
+    if isinstance(model, _Failed):
+        error = OperationError(ErrorCode.JOB_FAILED, model.message)
+        raise error from RuntimeError(model.details)
+    return model
 
 
 @operation(JobKind.FIT)
@@ -52,7 +110,8 @@ def fit_operation(ctx: JobContext) -> dict[str, Any]:
     """Train ``parts["learner"]`` on ``inputs["data"]``.
 
     Result: object ``model`` and values ``rows``, ``learner`` (its name),
-    ``model_type`` and ``training_seconds``.
+    ``model_type`` and ``training_seconds``. If it would take longer than the param
+    ``most_seconds``, no object, and only ``rows``, ``learner`` and ``expected_seconds``.
     """
     from Orange.base import Learner
 
@@ -62,15 +121,19 @@ def fit_operation(ctx: JobContext) -> dict[str, Any]:
         raise OperationError(ErrorCode.BAD_REQUEST, "The job needs an Orange learner, 'learner'.")
     name = learner_name(learner)
     rows = len(data)
-    ctx.progress(0.0, f"Training {name} on {rows:,} rows")
+    status = f"Training {name} on {rows:,} rows"
+    ctx.progress(0.0, status)
     ctx.check_cancelled()
-    make_room(ctx, array_bytes(data))
-    use_all_cores(learner, data)
+    if (only := only_says(ctx, [learner], data, rows)) is not None:
+        return only
+    make_room(ctx, MIN_PART_MEMORY_FACTOR * table_memory(data))
     started = time.monotonic()
-    model = learner(data)
+    use_all_cores(learner, data)
+    in_folds = train_folds(ctx, learner, data, FOLDS)
+    ctx.progress(FOLDS if in_folds else 0.0, status)
+    model = _train(ctx, learner, data, status, FOLDS if in_folds else 0.0)
     seconds = time.monotonic() - started
-    if ctx.cancelled:  # scikit-learn can't be stopped midway; drop the model
-        raise JobCancelled()
+    ctx.check_cancelled()
     ctx.progress(0.99, "Measuring the model")
     info = ctx.add_object(
         "model", model, ObjectKind.MODEL, description=f"{name} trained on {rows:,} rows"

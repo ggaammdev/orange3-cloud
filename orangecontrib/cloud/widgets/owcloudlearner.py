@@ -23,15 +23,13 @@ from Orange.widgets.widget import Input, Msg, Output
 from orangewidget.utils.signals import PartialSummary, summarize
 
 from orangecontrib.cloud.client.errors import CloudError
-from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, is_cloud_table
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind
-from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
 from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
 
 __all__ = ["OWCloudLearner"]
 
@@ -42,7 +40,7 @@ def summarize_cloud_model(model: CloudModel) -> PartialSummary:
     return PartialSummary(model.name, str(model))
 
 
-class OWCloudLearner(OWCloudBaseWidget):
+class OWCloudLearner(OWCloudTrainingWidget):
     """Train any Orange learner on a cloud table, on the machine."""
 
     name = "Cloud Learner"
@@ -66,12 +64,10 @@ class OWCloudLearner(OWCloudBaseWidget):
             "Model (local)", Model, doc="The model on this computer, after Download model."
         )
 
-    class Error(OWCloudBaseWidget.Error):
+    class Error(OWCloudTrainingWidget.Error):
         incompatible = Msg("{}")
 
     auto_apply: bool = Setting(True)
-
-    _running = ""  # "fit" or "download" while a task runs
 
     def __init__(self):
         super().__init__()
@@ -89,8 +85,9 @@ class OWCloudLearner(OWCloudBaseWidget):
         self.download_button = gui.button(
             box, self, "Download model", callback=self.download, autoDefault=False
         )
+        self.add_run_button(box)
         gui.auto_apply(self.buttonsArea, self, "auto_apply", commit=self.commit)
-        self._update_info()
+        self.show_run()
 
     # ------------------------------------------------------------------
     # Inputs
@@ -106,17 +103,16 @@ class OWCloudLearner(OWCloudBaseWidget):
         self.learner = learner
 
     def handleNewSignals(self) -> None:
-        self.cancel()
+        self.begin_run()
         self._clear_model()
-        self._update_info()
+        self.show_run()
         self.commit.deferred()
-
-    def on_cloud_connected(self) -> None:
-        if self.waits_for_machine:
-            self.commit.now()
 
     # ------------------------------------------------------------------
     # Training
+
+    def start_run(self) -> None:
+        self.commit.now()
 
     def _ready(self) -> bool:
         return self.data is not None and self.learner is not None
@@ -146,10 +142,9 @@ class OWCloudLearner(OWCloudBaseWidget):
     @gui.deferred
     def commit(self) -> None:
         """Train the learner on the cloud table (a ``fit`` job)."""
-        self.cancel()
-        self._clear_cloud_messages()
+        self.begin_run()
         self._clear_model()
-        self._update_info()
+        self.show_run()
         if not self._check():
             return
         data, learner = self.data, self.learner
@@ -163,9 +158,8 @@ class OWCloudLearner(OWCloudBaseWidget):
                     with contextlib.suppress(CloudError):
                         task.client.delete_object(old.object_id)
             table_id = task.resolve(data)
-            result = task.run_job(
-                JobKind.FIT, inputs={"data": table_id}, objects={"learner": learner}
-            )
+            job = {"inputs": {"data": table_id}, "objects": {"learner": learner}}
+            result = self.run_training(task, JobKind.FIT, job, "Training")
             info, values = result.objects["model"], result.values
             return CloudModel(
                 object_id=info.id,
@@ -181,16 +175,14 @@ class OWCloudLearner(OWCloudBaseWidget):
             )
 
         if self.run_cloud(work, on_done=self._trained):
-            self._running = "fit"  # after run_cloud, whose cancel() resets it
+            self.running = "fit"  # after run_cloud, whose cancel() resets it
         else:
             self._stale = stale + self._stale
-        self._update_info()
+        self.show_run()
 
     def _trained(self, model: CloudModel) -> None:
-        self._running = ""
         self.model = model
         self.Outputs.model.send(model)
-        self._update_info()
 
     # ------------------------------------------------------------------
     # Download
@@ -224,57 +216,40 @@ class OWCloudLearner(OWCloudBaseWidget):
             work, on_done=lambda local: self._downloaded(model, local), once=True
         )
         if started:
-            self._running = "download"
-        self._update_info()
+            self.running = "download"
+        self.show_run()
         return started
 
     def _downloaded(self, model: CloudModel, local: Model) -> None:
-        self._running = ""
         if model is not self.model:  # trained again meanwhile
             return
         self.local_model = local
         self.Outputs.local_model.send(local)
-        self._update_info()
 
     # ------------------------------------------------------------------
 
-    def cancel(self) -> None:
-        super().cancel()
-        self._running = ""
-
-    def on_exception(self, ex: Exception) -> None:
-        self._running = ""
-        super().on_exception(ex)
-        self._update_info()
-
-    def cloud_status_text(
-        self, info: InfoResponse | None, handle: MachineHandle | None, runtime: float | None
-    ) -> str:
-        if self._running == "download":
-            return f"Downloaded from {machine_label(info, handle)}."
-        return super().cloud_status_text(info, handle, runtime)
-
-    def _update_info(self) -> None:
+    def show_run(self) -> None:
+        super().show_run()
         model = self.model
         if self.data is None or self.learner is None:
             missing = [n for n, v in (("data", self.data), ("learner", self.learner)) if v is None]
             text = "No " + " and no ".join(missing) + "."
-        elif self._running == "fit":
-            text = "Training on the cloud machine…"
+        elif self.running == "fit":
+            text = f"Training on the cloud machine{self.takes and f', {self.takes}'}…"
         elif model is None:
-            text = "Not trained."
+            text = f"Not trained: it takes {self.takes}." if self.takes else "Not trained."
         else:
             seconds = model.training_seconds
             took = f" in {seconds:.1f} s" if seconds is not None else ""
             text = f"Trained {model.name} on {model.n_rows:,} rows{took}."
             if model.size_bytes is not None:
                 text += f"\nModel size: {format_bytes(model.size_bytes)}."
-            if self._running == "download":
+            if self.running == "download":
                 text += "\nDownloading…"
             elif self.local_model is not None:
                 text += "\nDownloaded to this computer (Model (local))."
         self.info_label.setText(text)
-        self.download_button.setEnabled(model is not None and not self._running)
+        self.download_button.setEnabled(model is not None and not self.running)
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -80,6 +80,7 @@ _CORRESPONDENCE = "Orange.widgets.unsupervised.owcorrespondence"
 _OUTLIERS = "Orange.widgets.data.owoutliers"
 _DETECTION = "Orange.classification.outlier_detection"
 _NEIGHBORS = "Orange.widgets.data.owneighbors:OWNeighbors"
+_RULES = "Orange.widgets.model.owrules"
 
 #: Each copy in the add-on, and the fingerprint of each Orange function or
 #: class (``module:qualified name``) it follows.
@@ -862,6 +863,13 @@ COPIES: dict[str, dict[str, str]] = {
     },
     "server/preprocessors.py: RemoveNumeric": {
         "Orange.widgets.data.owpreprocess:_NoneDisc": "0fb6116f6037dce2",
+    },
+    "server/rules.py: RuleLearner, RuleClassifier": {
+        f"{_RULES}:CustomRuleClassifier": "2d90f9fb0e39736e",
+        f"{_RULES}:CustomRuleLearner": "0b67d4d04c2089b2",
+    },
+    "server/ops/stacking.py: train_folds": {
+        "Orange.ensembles.stack:StackedLearner": "d70abb5cde279276",
     },
 }
 

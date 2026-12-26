@@ -59,7 +59,7 @@ from orangecontrib.cloud.data.remote_table import (
     is_cloud_table,
     resolve,
 )
-from orangecontrib.cloud.protocol.pickles import dumps
+from orangecontrib.cloud.protocol.pickles import BY_NAME_CLASSES, dumps
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 from orangecontrib.cloud.widgets.owcloudtestandscore import OWCloudTestAndScore
 
@@ -410,9 +410,10 @@ class SupportedWidgetsTest(CloudTableTest):
 
     def learner_works(self, learner: Learner, data: Table) -> bool:
         """Whether the machine can use ``learner``. The machine of these tests
-        has Qt, unlike the real one, which can't unpickle a class of one of
-        Orange's widget modules."""
-        if b"Orange.widgets." in dumps(learner):
+        has Qt, unlike the real one, which can unpickle only those classes of
+        Orange's widget modules that it has stand-ins for."""
+        names = re.findall(rb"Orange\.widgets\.[\w.]+", dumps(learner))
+        if not BY_NAME_CLASSES.issuperset(name.decode() for name in names):
             return False
         return len(self.cloud_results(learner, data).actual) == self.N_ROWS
 

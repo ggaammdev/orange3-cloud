@@ -26,6 +26,7 @@ from Orange.classification.scoringsheet import ScoringSheetLearner
 from Orange.data import Domain, Table
 from Orange.preprocess import Normalize
 from Orange.widgets.data.owfeatureconstructor import ContinuousDescriptor, DiscreteDescriptor
+from Orange.widgets.model import owrules
 
 from orangecontrib.cloud.protocol.pickles import loads
 from orangecontrib.cloud.widgets.owcloudpreprocess import OWCloudPreprocess
@@ -211,6 +212,23 @@ def _base_learners(t, data):
     return {"learners": TreeLearner(max_depth=3)}
 
 
+def _rules(t, data):
+    """A model of CN2 Rule Induction, whose learner comes from its widget."""
+    settings = {"beam_width": 2, "max_rule_length": 2, "min_covered_examples": 10}
+    w = t.create_widget(owrules.OWRuleLearner, stored_settings=settings)
+    learner = t.get_output(w.Outputs.learner, widget=w)
+    return {"classifier": t.local_model(learner, data)}
+
+
+def _shown_rules(w):
+    """All cells of CN2 Rule Viewer's table."""
+    model = w.model
+    columns = range(model.columnCount())
+    rows = [[model.index(row, c).data() for c in columns] for row in range(model.rowCount())]
+    assert len(rows) > 2
+    return rows
+
+
 def _trained(signal: str, learner: Learner, **others):
     """A model of ``learner`` on input ``signal``: the one Cloud Learner
     downloads for the cloud table, else trained here."""
@@ -385,8 +403,9 @@ CHECKS: dict[str, Check] = {
         extra=_trained("classifier", ScoringSheetLearner(), data=None),
         shows=lambda w: (w.attributes, w.coefficients, np.round(w.all_risks, 6).tolist()),
     ),
-    # The machine can't train its models (CN2 Rule Induction).
-    "CN2 Rule Viewer": Check("visualize.owruleviewer.OWRuleViewer"),
+    "CN2 Rule Viewer": Check(
+        "visualize.owruleviewer.OWRuleViewer", extra=_rules, shows=_shown_rules
+    ),
     # Model: the learner widgets
     "Logistic Regression": Check("model.owlogisticregression.OWLogisticRegression"),
     "Tree": Check("model.owtree.OWTreeLearner"),
@@ -416,7 +435,7 @@ CHECKS: dict[str, Check] = {
         },
         table=_numeric_target,
     ),
-    "CN2 Rule Induction": Check("model.owrules.OWRuleLearner", outcome="learner fails"),
+    "CN2 Rule Induction": Check("model.owrules.OWRuleLearner"),
     # Model: files of models
     "Save Model": Check(
         "model.owsavemodel.OWSaveModel",

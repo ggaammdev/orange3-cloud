@@ -45,13 +45,13 @@ from typing import Any, NamedTuple
 from orangecontrib.cloud.protocol.errors import OUT_OF_MEMORY_MESSAGE, ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo, ObjectKind
 from orangecontrib.cloud.protocol.memory import table_memory
-from orangecontrib.cloud.protocol.pickles import dump, loads
+from orangecontrib.cloud.protocol.pickles import dump, loads, qualified_class_name
 from orangecontrib.cloud.protocol.recipes import split  # noqa: F401 - see below
 from orangecontrib.cloud.protocol.tables import TableFormat, TableInfo
 
-# Registers the stand-ins for Feature Constructor's and Preprocess's classes (and
-# split those for Split's), which need Qt, before the worker unpickles any part.
-from orangecontrib.cloud.server import expressions, preprocessors  # noqa: F401
+# Registers the stand-ins for the classes of Feature Constructor, Preprocess and CN2 Rule
+# Induction (and split those for Split's), which need Qt, before the worker unpickles any part.
+from orangecontrib.cloud.server import expressions, preprocessors, rules  # noqa: F401
 
 __all__ = [
     "EVENT_TOPIC",
@@ -327,11 +327,6 @@ def pickled_size(obj: Any) -> int:
     return writer.size
 
 
-def _qualified_name(obj: Any) -> str:
-    cls = type(obj)
-    return f"{cls.__module__}.{cls.__qualname__}"
-
-
 def current_worker() -> Any:
     """The Dask worker running this code, or ``None`` outside a worker."""
     try:
@@ -506,7 +501,7 @@ class JobContext:
         info = ObjectInfo(
             id=new_id("o"),
             kind=kind,
-            type=_qualified_name(obj),
+            type=qualified_class_name(obj),
             size_bytes=pickled_size(obj),
             shape=list(shape) if shape is not None else None,
             description=description,

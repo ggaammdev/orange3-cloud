@@ -113,11 +113,11 @@ class TestCloudTestAndScore(base.WidgetTest):
         w = self.evaluate(learners)
         values = w.evaluation.values
         assert values["rows"] == self.N_ROWS and values["folds"] == 10
-        # The first part of each learner alone, then side by side.
+        # Side by side.
         assert 1 < values["parallel"] <= self.WORKER_THREADS
         assert all(b > 0 for b in values["part_memory_bytes"])
-        # Orange's tree holds the GIL: in forked processes on Linux.
-        assert values["processes"] == [False, forked.available()]
+        # In forked processes on Linux.
+        assert values["processes"] == [forked.available()] * 2
         assert f"10-fold cross-validation on {self.N_ROWS:,} rows: 20 parts" in w.info_label.text()
         assert w.cloud_status.startswith("Computed with Orange")
         # The full results, downloaded (small) and sent; learners are the inputs'.
@@ -188,7 +188,7 @@ class TestCloudTestAndScore(base.WidgetTest):
         w = self.evaluate(self.learners(), test_data=self.data, resampling=1)
         values = w.evaluation.values
         assert values["method"] == "test_on_test_data" and values["folds"] == 1
-        assert values["parallel"] == 1  # one part per learner: each alone
+        assert values["parallel"] == 2  # one part per learner
         results = self.get_output(w.Outputs.evaluations_results, widget=w)
         assert results.predicted.shape == (2, self.N_ROWS)
         assert "Tested on test data" in w.info_label.text()

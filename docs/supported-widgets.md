@@ -42,7 +42,7 @@ These steps learn their settings (means, cut points, components) from the data. 
 - **Line Plot**: an empty plot, without a message. Use Cloud Line Plot, which computes means, ranges and error bars from all rows and draws a line for each row of a table with at most 20,000. A line that you draw selects the rows that Orange's selects.
 - **Bar Plot**: an empty plot, without a message. Use Cloud Bar Plot for a table with at most 20,000 rows, for example Cloud Group By's result.
 - **Scatter Plot**: "missing for all data points". Use Cloud Scatter Plot, which selects points or rectangles, in groups, as in Orange.
-- **Logistic Regression, Tree, Random Forest, kNN, Naive Bayes, SVM, Gradient Boosting, Neural Network, Constant, AdaBoost, Calibrated Learner, Stacking, Stochastic Gradient Descent, Linear Regression, PLS, Scoring Sheet**: with cloud data as input they show "Data contains a single target value." (Scoring Sheet: "Fitting failed."). Don't connect the data: connect their Learner output to Cloud Learner or Cloud Test & Score.
+- **Logistic Regression, Tree, Random Forest, kNN, Naive Bayes, SVM, Gradient Boosting, Neural Network, Constant, AdaBoost, Calibrated Learner, Stacking, Stochastic Gradient Descent, Linear Regression, PLS, Scoring Sheet, CN2 Rule Induction**: with cloud data as input they show "Data contains a single target value." (Scoring Sheet: "Fitting failed."). Don't connect the data: connect their Learner output to Cloud Learner or Cloud Test & Score.
 - **Curve Fit**: connect the cloud table to it as well, because it needs the columns for its expression, and its Learner output to Cloud Learner or Cloud Test & Score. It shows "Data contains a single target value.", but its Learner works.
 - **Test and Score**: "Target variable has no values." Use Cloud Test & Score.
 - **Predictions**: predicts the empty row. Use Cloud Predictions.
@@ -64,6 +64,7 @@ These work on the model that Cloud Learner downloads with "Download model" ("Mod
 - **Tree Viewer, Pythagorean Tree**: as in Orange, for the models of Orange's Tree. Such a model contains its training rows, so the download grows with the data, and the rows of a selected node go on as local data.
 - **Nomogram**: as in Orange for Naive Bayes. For Logistic Regression it stops with an error, because it draws from the training rows, which a downloaded model doesn't contain (nor one from Load Model).
 - **Scoring Sheet Viewer**: as in Orange.
+- **CN2 Rule Viewer**: as in Orange, but for the rows of a selected rule, which the model doesn't contain. Don't connect the cloud table to its Data input either: it takes them from the empty row. Put the rule's conditions in Select Rows instead.
 - **Save Model**: saves the model to a file on your computer.
 
 ## Load or make data on your computer
@@ -74,6 +75,21 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Datasets, SQL Table, Paint Data**: connect Cloud Upload, which sends the table to the machine. From SQL Table, at most 1,000,000 rows, as in Orange: export a larger one to a file and load it with Cloud File. With a cloud table connected, Paint Data starts from the empty row.
 - **Distance File**: gives a local distance matrix, which the Cloud widgets can't take. Use Cloud Distance File, which loads the same files on the machine.
 - **Load Model**: gives a local model, for Orange's own Predictions on local data. Cloud Predictions takes only models from Cloud Learner.
+
+## Learners on large tables
+
+All of Orange's 18 learner widgets work with Cloud Learner and Cloud Test & Score, with the scores that Orange gives on the same rows (their tests compare them on a small table). Learners that use random numbers and have no seed set give slightly different ones each time, as in Orange. Most take seconds for 1,000,000 rows. These take longer. The times are for training once with the default settings, on a table with 12 columns and a machine with 8 cores. Those of CN2 Rule Induction, of SVM, of Scoring Sheet with 1,000,000 rows and the memory of AdaBoost there are estimates from smaller tables:
+
+| Learner | 100,000 rows | 1,000,000 rows | What to do |
+|---|---|---|---|
+| CN2 Rule Induction | one to two hours | days | "Laplace accuracy" as the evaluation measure, or a "Minimum rule coverage" of 20, makes it about five times faster. Unordered rules are 2 to 20 times slower, and weighted covering at least 10 times. Train it on a sample from Cloud Data Sampler (10,000 rows: a minute or two), or use Tree: 5 seconds for 100,000 rows |
+| Scoring Sheet | one to two minutes | about ten times as long | Cross-validate it on a sample |
+| AdaBoost with trees of limited depth | 16 seconds | 3.5 minutes | It uses one core. Random Forest uses all of them |
+| AdaBoost with a numeric target and trees of unlimited depth (its default) | one minute, a model of 400 MB | not enough memory on small machines (about 4 GB for the model) | Connect a Tree with a limited depth |
+| Stacking | the sum of its learners, six times each, side by side | with Logistic Regression, Random Forest and Naive Bayes: one minute | |
+| SVM | about four minutes | hours | Logistic Regression or Stochastic Gradient Descent, or a sample |
+
+CN2 Rule Induction is the only one that the machine tries first: Cloud Learner and Cloud Test & Score say how long it takes if that is more than a minute, and start it only when you press Start if it is more than two hours. Stop ends the training of any learner at once.
 
 ## Not supported
 
@@ -118,8 +134,6 @@ These have no input for a cloud table, or make their own data. What they give is
 - **Distance Map**: the same. Use Cloud Distance Map, which draws all distances (averages of blocks when there are more than 1,000 rows), sorted by clustering as in Orange, and gives Selected Data and Data as in Orange.
 - **Distance Transformation**: the same. Use Cloud Distance Transformation, which has its options and makes a second matrix on the machine.
 - **Save Distance Matrix**: the same. Use Cloud Save Distance Matrix, which writes the same files on the machine and saves them in your cloud's storage or on your computer. The other widgets that take Cloud Distances' output are Cloud Hierarchical Clustering, Cloud MDS and Cloud Silhouette Plot.
-- **CN2 Rule Induction**: its learner fails in Cloud Learner and Cloud Test & Score ("'CustomRuleLearner' object has no attribute …"), because Orange defines it in a widget module, which the machine can't load.
-- **CN2 Rule Viewer**: has no cloud model to show, because CN2 Rule Induction can't train one on the machine.
 - **Pythagorean Forest**: stops with an error on a downloaded Random Forest, because it needs the training rows, which the model doesn't contain (nor one from Load Model).
 - **Feature as Predictor**: with a numeric target, or a categorical column that has the target's values, its Learner output works in Cloud Learner and Cloud Test & Score. For a numeric column with a categorical target (a column of probabilities, for example), and with its "Transform through … function" option, it fits a model on the empty row and stops with an error. Its Model output is a local model, which Cloud Predictions doesn't take: train the learner with Cloud Learner.
 - **Parameter Fitter, Permutation Plot**: "At least 7 instances are needed." To compare values of a parameter, connect a learner for each to Cloud Test & Score.

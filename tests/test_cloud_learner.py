@@ -1,6 +1,7 @@
 """Cloud Learner against the machine's server (with its job system) running
 in-process over HTTPS: training on a cloud table, downloading the model
-(Tree Viewer shows it), and confirming large downloads.
+(Tree Viewer shows it), confirming large downloads, and training that takes
+long.
 
 ``TestCloudLearnerMillion`` trains on 1M rows: ``pytest -m slow tests/test_cloud_learner.py``.
 """
@@ -8,6 +9,7 @@ in-process over HTTPS: training on a cloud table, downloading the model
 import shutil
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from conftest import SPEC, https_server
@@ -16,6 +18,7 @@ from Orange.data import Table
 from Orange.modelling import RandomForestLearner
 from Orange.regression import LinearRegressionLearner
 from Orange.tree import TreeModel
+from Orange.widgets.model.owrules import OWRuleLearner
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 from Orange.widgets.visualize.owtreeviewer import OWTreeGraph
 from test_cloud_file import write_csv
@@ -26,8 +29,8 @@ from orangecontrib.cloud.data.cloud_model import CloudModel
 from orangecontrib.cloud.data.remote_table import RemoteTable
 from orangecontrib.cloud.protocol.tables import ColumnSpec
 from orangecontrib.cloud.server.app import ServerConfig, create_machine_app
-from orangecontrib.cloud.server.ops.learn import use_all_cores
-from orangecontrib.cloud.widgets import owcloudlearner
+from orangecontrib.cloud.server.ops.learners import use_all_cores
+from orangecontrib.cloud.widgets import owcloudlearner, training
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 
 
@@ -155,6 +158,45 @@ class TestCloudLearner(base.WidgetTest):
         assert len(asked) == 2 and local is not None
         assert model.model_type == f"{type(local).__module__}.{type(local).__qualname__}"
 
+    def test_long_training(self):
+        """CN2 Rule Induction takes long for this table. The widget says how long, starts it
+        only when the user says so if that is very long, and Stop ends it."""
+        path = self.folder / "larger.csv"
+        write_csv(path, 20_000)
+        client = self.session.client
+        columns = [ColumnSpec(name="label", role="target")]
+        job = client.create_table(upload_id=client.upload(path).id, name="larger", columns=columns)
+        table_id = client.wait_for_job(job, timeout=300).tables["table"].id
+        data = RemoteTable.open(client, table_id, self.session.handle.machine_id)
+        rules = self.create_widget(OWRuleLearner)
+        w = self.create_widget(OWCloudLearner)
+        assert w.run_button.text() == "Stop" and not w.run_button.isEnabled()
+        with patch.multiple(training, LONG_RUNTIME=0.0, VERY_LONG=0.0):
+            self.send_signal(w.Inputs.data, data, widget=w)
+            learner = self.get_output(rules.Outputs.learner, widget=rules)
+            self.send_signal(w.Inputs.learner, learner, widget=w)
+            assert w.run_button.text() == "Stop" and w.run_button.isEnabled()
+            self.wait_until_finished(w, timeout=120000)
+            takes = f"Training {learner.name} on 20,000 rows takes about"
+            assert takes in str(w.Warning.not_started) and not w.Error.active
+            assert w.model is None
+            assert w.info_label.text().startswith("Not trained: it takes about ")
+            assert w.run_button.text() == "Start" and w.run_button.isEnabled()
+            w.run_button.click()
+            assert not w.Warning.not_started.is_shown() and w.run_button.text() == "Stop"
+            self.process_events(lambda: "% of the rows" in w.statusMessage(), timeout=120000)
+        assert takes in str(w.Warning.long_runtime)
+        assert w.info_label.text().startswith("Training on the cloud machine, about ")
+        w.run_button.click()
+        assert w.task is None and w.Information.stopped.is_shown()
+        assert not w.Warning.active and w.run_button.text() == "Start"
+        assert w.info_label.text() == "Not trained." and not w.download_button.isEnabled()
+        # Something else can be trained then.
+        self.send_signal(w.Inputs.learner, TreeLearner(max_depth=2), widget=w)
+        self.wait_until_finished(w, timeout=120000)
+        assert w.model is not None and not w.Information.active
+        assert w.run_button.text() == "Stop" and not w.run_button.isEnabled()
+
     def test_errors(self):
         w = self.create_widget(OWCloudLearner)
         assert w.info_label.text() == "No data and no learner."
@@ -179,6 +221,9 @@ class TestCloudLearnerMillion(TestCloudLearner):
 
     def large_learner(self):
         return RandomForestLearner(n_estimators=10)
+
+    def test_long_training(self):
+        pass
 
     def test_errors(self):
         pass

@@ -32,7 +32,6 @@ from Orange.widgets.utils.widgetpreview import WidgetPreview
 from Orange.widgets.widget import Input, Msg, MultiInput, Output
 
 from orangecontrib.cloud.client.errors import CloudError
-from orangecontrib.cloud.client.providers.base import MachineHandle
 from orangecontrib.cloud.data.estimate import format_bytes
 from orangecontrib.cloud.data.remote_table import (
     LOCAL_DATA,
@@ -41,9 +40,8 @@ from orangecontrib.cloud.data.remote_table import (
 )
 from orangecontrib.cloud.gui.downloads import CONFIRM_DOWNLOAD_BYTES, confirm_download
 from orangecontrib.cloud.protocol.jobs import JobKind, ObjectInfo
-from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.widgets.base import OWCloudBaseWidget, machine_label
 from orangecontrib.cloud.widgets.task import CloudTask
+from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
 
 __all__ = ["OWCloudTestAndScore"]
 
@@ -79,7 +77,7 @@ class _Evaluation:
     local: Results | None = None  #: the downloaded results
 
 
-class OWCloudTestAndScore(OWCloudBaseWidget):
+class OWCloudTestAndScore(OWCloudTrainingWidget):
     """Cross-validate learners or test them on test data, on the cloud machine."""
 
     name = "Cloud Test & Score"
@@ -106,20 +104,20 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             doc="All rows' predictions, for ROC Analysis, Confusion Matrix and similar.",
         )
 
-    class Error(OWCloudBaseWidget.Error):
+    class Error(OWCloudTrainingWidget.Error):
         no_target = Msg("The data has no target variable.")
         test_data_missing = Msg("Test on test data needs Test Data.")
         test_data_local = Msg(LOCAL_INPUT.format(input="Test Data"))
         class_inconsistent = Msg("Test and training data have different target variables.")
         learners_failed = Msg("{}")
 
-    class Warning(OWCloudBaseWidget.Warning):
+    class Warning(OWCloudTrainingWidget.Warning):
         test_data_unused = Msg(
             "Test data is present but unused. Select 'Test on test data' to use it."
         )
         sampling = Msg("{}")
 
-    class Information(OWCloudBaseWidget.Information):
+    class Information(OWCloudTrainingWidget.Information):
         not_downloaded = Msg(
             "The evaluation results ({}) weren't downloaded. Download results sends "
             "them to Evaluation Results."
@@ -134,8 +132,6 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
     n_folds: int = Setting(3)  # index in NFolds: 10
     stratified: bool = Setting(True)
     class_selection: str = Setting(TARGET_AVERAGE)
-
-    _running = ""  # "evaluate" or "download" while a task runs
 
     def __init__(self):
         super().__init__()
@@ -178,6 +174,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
         self.download_button = gui.button(
             box, self, "Download results", callback=self.download, autoDefault=False
         )
+        self.add_run_button(box)
         gui.rubber(self.controlArea)
 
         self.score_table = ScoreTable(self)
@@ -185,7 +182,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
         self.mainArea.layout().addWidget(self.info_label)
         self.mainArea.layout().addWidget(self.score_table.view)
         self._update_class_selection()
-        self._update_info()
+        self.show_run()
 
     # ------------------------------------------------------------------
     # Inputs
@@ -218,10 +215,6 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
 
     def handleNewSignals(self) -> None:
         self.evaluate()
-
-    def on_cloud_connected(self) -> None:
-        if self.waits_for_machine:
-            self.evaluate()
 
     def _kfold_changed(self) -> None:
         self.resampling = self.KFold
@@ -289,14 +282,16 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             self.Warning.test_data_unused()
         return True
 
+    def start_run(self) -> None:
+        self.evaluate()
+
     def evaluate(self) -> None:
         """Evaluate the learners on the machine (an ``evaluate`` job)."""
-        self.cancel()
-        self._clear_cloud_messages()
+        self.begin_run()
         self._clear()
         self._update_scores()
         if not self._check():
-            self._update_info()
+            self.show_run()
             return
         data, test, learners = self.data, self.test_data, list(self.learners)
         test_on_test = self.resampling == self.TestOnTest
@@ -313,6 +308,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
         machine_id = handle.machine_id if handle is not None else None
         stale, self._stale = self._stale, []
         limit = CONFIRM_DOWNLOAD_BYTES
+        verb = "Testing" if test_on_test else "Cross-validating"
 
         def work(task: CloudTask) -> _Evaluation:
             for old in stale:  # free the replaced results' memory (best effort)
@@ -325,13 +321,8 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             inputs = {"data": task.resolve(data)}
             if test_on_test:
                 inputs["test_data"] = task.resolve(test)
-            result = task.run_job(
-                JobKind.EVALUATE,
-                inputs=inputs,
-                params=params,
-                objects={"learners": learners},
-                progress_range=(0.0, 0.95),
-            )
+            job = {"inputs": inputs, "params": params, "objects": {"learners": learners}}
+            result = self.run_training(task, JobKind.EVALUATE, job, verb, (0.0, 0.95))
             failed = [bool(lr.get("failed")) for lr in result.values.get("learners", [])]
             ok = [lr for lr, f in zip(learners, failed, strict=False) if not f]
             info = result.objects.get("results")
@@ -343,13 +334,12 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             return evaluation
 
         if self.run_cloud(work, on_done=self._evaluated):
-            self._running = "evaluate"  # after run_cloud, whose cancel() resets it
+            self.running = "evaluate"  # after run_cloud, whose cancel() resets it
         else:
             self._stale = stale + self._stale
-        self._update_info()
+        self.show_run()
 
     def _evaluated(self, evaluation: _Evaluation) -> None:
-        self._running = ""
         self.evaluation = evaluation
         values = evaluation.values
         if values.get("warnings"):
@@ -367,7 +357,6 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             size = evaluation.results_info.size_bytes
             self.Information.not_downloaded(format_bytes(size) if size is not None else "large")
         self._update_scores()
-        self._update_info()
 
     def _send_results(self, evaluation: _Evaluation) -> None:
         results = evaluation.local
@@ -420,17 +409,15 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             work, on_done=lambda local: self._downloaded(evaluation, local), once=True
         )
         if started:
-            self._running = "download"
-        self._update_info()
+            self.running = "download"
+        self.show_run()
         return started
 
     def _downloaded(self, evaluation: _Evaluation, local: Results) -> None:
-        self._running = ""
         if evaluation is not self.evaluation:  # evaluated again meanwhile
             return
         evaluation.local = local
         self._send_results(evaluation)
-        self._update_info()
 
     # ------------------------------------------------------------------
     # Scores table
@@ -486,31 +473,16 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
 
     # ------------------------------------------------------------------
 
-    def cancel(self) -> None:
-        super().cancel()
-        self._running = ""
-
-    def on_exception(self, ex: Exception) -> None:
-        self._running = ""
-        super().on_exception(ex)
-        self._update_info()
-
-    def cloud_status_text(
-        self, info: InfoResponse | None, handle: MachineHandle | None, runtime: float | None
-    ) -> str:
-        if self._running == "download":
-            return f"Downloaded from {machine_label(info, handle)}."
-        return super().cloud_status_text(info, handle, runtime)
-
-    def _update_info(self) -> None:
+    def show_run(self) -> None:
+        super().show_run()
         evaluation = self.evaluation
         if self.data is None or not self.learners:
             missing = [n for n, v in (("data", self.data), ("learners", self.learners)) if not v]
             text = "No " + " and no ".join(missing) + "."
-        elif self._running == "evaluate":
-            text = "Evaluating on the cloud machine…"
+        elif self.running == "evaluate":
+            text = f"Evaluating on the cloud machine{self.takes and f', {self.takes}'}…"
         elif evaluation is None:
-            text = "Not evaluated."
+            text = f"Not evaluated: it takes {self.takes}." if self.takes else "Not evaluated."
         else:
             values = evaluation.values
             if values.get("method") == "test_on_test_data":
@@ -529,7 +501,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
         size_text = format_bytes(size) if size is not None else ""
         if info is None:
             results = "No results."
-        elif self._running == "download":
+        elif self.running == "download":
             results = f"Downloading ({size_text})…"
         elif evaluation.local is not None:
             results = f"{size_text}, downloaded (Evaluation Results)."
@@ -537,7 +509,7 @@ class OWCloudTestAndScore(OWCloudBaseWidget):
             results = f"{size_text}, on the cloud machine."
         self.results_label.setText(results)
         self.download_button.setEnabled(
-            info is not None and evaluation.local is None and not self._running
+            info is not None and evaluation.local is None and not self.running
         )
 
     def send_report(self) -> None:
