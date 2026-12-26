@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixInfo
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult
+from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, ObjectInfo
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.tables import (
     DeriveRequest,
@@ -197,6 +197,12 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         f"{_P}/objects/{{id}}",
         "Download a stored object as a pickle",
         response_body="pickle",
+    ),
+    Endpoint(
+        "GET",
+        f"{_P}/objects/{{id}}/info",
+        "What a stored object is",
+        response_model=ObjectInfo,
     ),
     Endpoint(
         "DELETE",

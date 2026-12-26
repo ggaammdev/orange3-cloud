@@ -203,7 +203,9 @@ class OWCloudNeighbors(OWCloudFindingWidget):
     def compute(self, task: CloudTask, data: RemoteTable, recipe: _Request) -> _Result:
         """Find the distances, if they aren't known, and record the step that uses them."""
         free(task.client, recipe.unused)
-        found = recipe.found or self._distances(task, data, recipe)
+        found = recipe.found
+        if found is None or not task.has_object(found.object_id):
+            found = self._distances(task, data, recipe)
         if found is None:
             return _Result(None, None)
         n_rows = found.values["rows"] - found.values["excluded"]

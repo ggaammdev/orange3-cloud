@@ -53,7 +53,7 @@ from orangecontrib.cloud.client.errors import (
 from orangecontrib.cloud.protocol.distances import CellsRequest, MatrixCells, MatrixInfo
 from orangecontrib.cloud.protocol.errors import ErrorCode, ErrorResponse
 from orangecontrib.cloud.protocol.exports import ExportRequest, SendFileRequest
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState
+from orangecontrib.cloud.protocol.jobs import JobInfo, JobRequest, JobResult, JobState, ObjectInfo
 from orangecontrib.cloud.protocol.local_columns import LocalColumns
 from orangecontrib.cloud.protocol.machine import DeleteResponse, InfoResponse, ShutdownResponse
 from orangecontrib.cloud.protocol.pickles import digest, dumps, loads
@@ -681,6 +681,11 @@ class CloudClient:
             for chunk in response.iter_bytes():
                 download.add(chunk)
         download.finish()
+
+    def object_info(self, object_id: str) -> ObjectInfo:
+        """``GET /v1/objects/{id}/info``: what a stored object is, or
+        :class:`CloudNotFoundError` if the machine doesn't have it any more."""
+        return self._json("GET", f"/objects/{object_id}/info", ObjectInfo)
 
     def delete_object(self, object_id: str) -> DeleteResponse:
         """``DELETE /v1/objects/{id}``."""

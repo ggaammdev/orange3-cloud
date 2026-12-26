@@ -1,4 +1,4 @@
-"""Downloading and deleting stored objects (``/v1/objects/{id}``).
+"""Downloading, describing and deleting stored objects (``/v1/objects/{id}``).
 
 An object (a model, evaluation results, a distance matrix, ...) lives in the
 worker's memory. For a download, the worker pickles it once into a file in
@@ -26,6 +26,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
+from orangecontrib.cloud.protocol.jobs import ObjectInfo
 from orangecontrib.cloud.protocol.machine import DeleteResponse
 from orangecontrib.cloud.protocol.pickles import dump
 from orangecontrib.cloud.protocol.wire import PAYLOAD_HEADER, PAYLOAD_PICKLE, PICKLE_CONTENT_TYPE
@@ -157,6 +158,12 @@ def get_object(object_id: str, request: Request) -> FileResponse:
         media_type=PICKLE_CONTENT_TYPE,
         headers={PAYLOAD_HEADER: PAYLOAD_PICKLE},
     )
+
+
+@router.get("/objects/{object_id}/info", response_model=ObjectInfo)
+def object_info(object_id: str, request: Request) -> ObjectInfo:
+    """What the object is, or ``not_found`` if the machine doesn't have it any more."""
+    return get_jobs(request).object_info(object_id)
 
 
 @router.delete("/objects/{object_id}", response_model=DeleteResponse)

@@ -260,6 +260,17 @@ class CloudTask:
 
         return self.client.get_object(object_id, on_progress)
 
+    def has_object(self, object_id: str) -> bool:
+        """Whether the machine still has an object. Ask before you use the ID of an earlier
+        job's object in a step: nothing else notices that it is gone, for example after the
+        machine's worker restarted, until a widget needs the step's table."""
+        try:
+            self.client.object_info(object_id)
+        except CloudNotFoundError as exc:
+            log.info("An object of an earlier job is gone: %s", exc)
+            return False
+        return True
+
     def job_object(
         self, kind: str, inputs: Mapping[str, str | list[str]], params: Mapping[str, Any], name: str
     ) -> Any:

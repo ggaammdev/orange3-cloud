@@ -140,6 +140,7 @@ Large results stay on the machine; the result only references them. Asking for t
 | `GET /v1/jobs/{id}/result` | | `JobResult` | |
 | `DELETE /v1/jobs/{id}` | | `JobInfo` | |
 | `GET /v1/objects/{id}` | | pickle | |
+| `GET /v1/objects/{id}/info` | | `ObjectInfo` | |
 | `DELETE /v1/objects/{id}` | | `DeleteResponse` | |
 | `GET /v1/distances/{id}` | | `MatrixInfo` | |
 | `POST /v1/distances/{id}/cells` | `CellsRequest` | pickle | |
@@ -432,6 +433,10 @@ Objects are results kept on the machine: models, distance matrices, evaluation r
 Returns the object as a pickle, for example to download a trained model.
 
 The machine pickles the object once into a file and serves that file, with `Content-Length`, an `ETag` and `Accept-Ranges: bytes`. A download that broke off continues with `Range: bytes=<received>-` and `If-Range: <ETag>`: the answer is `206` with the rest of the same file, or `200` with the whole file if it changed. The machine keeps the files of the 4 most recently downloaded objects; deleting an object deletes its file.
+
+#### `GET /v1/objects/{id}/info`
+
+What the object is, as `ObjectInfo`. `not_found` if the machine doesn't have it any more, for example after its worker restarted. The add-on asks before it uses an earlier job's object in a step again.
 
 #### `DELETE /v1/objects/{id}`
 

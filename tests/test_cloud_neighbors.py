@@ -147,6 +147,17 @@ class TestCloudNeighbors(StepWidgetTest):
         assert (again.metric_id, again.n_neighbors) == (COSINE, 6)
         np.testing.assert_array_equal(self.rows(same).X, self.rows(self.outputs(w)[0]).X)
 
+    def test_lost_distances(self):
+        """The machine lost them, for example because its worker restarted: they are found
+        again when the user changes or applies the settings."""
+        w, _ = self.run_widget(OWCloudNeighbors, self.cloud, {"reference": self.selected})
+        lost = w.found.object_id
+        self.client.delete_object(lost)
+        w.controls.n_neighbors.setValue(4)
+        self.wait_until_finished(w, timeout=60000)
+        (out,) = self.outputs(w)
+        assert w.found.object_id != lost and len(self.rows(out)) == 4
+
     def test_messages(self):
         """Tables that give no neighbors, and rows without a distance."""
         w, (out,) = self.run_widget(OWCloudNeighbors, self.cloud, {"reference": self.cloud})

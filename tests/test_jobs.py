@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from orangecontrib.cloud.protocol.errors import ErrorCode
-from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind, JobResult, JobState
+from orangecontrib.cloud.protocol.jobs import JobInfo, JobKind, JobResult, JobState, ObjectInfo
 from orangecontrib.cloud.protocol.pickles import PICKLE_PROTOCOL
 from orangecontrib.cloud.protocol.wire import (
     JSON_CONTENT_TYPE,
@@ -137,8 +137,11 @@ def test_pickle_parts_and_objects(client):
     assert r.status_code == 200
     assert r.headers[PAYLOAD_HEADER] == PAYLOAD_PICKLE
     assert pickle.loads(r.content) == obj
+    info = client.get(f"/v1/objects/{stored.id}/info", headers=AUTH).json()
+    assert ObjectInfo.model_validate(info) == stored
     assert client.delete(f"/v1/objects/{stored.id}", headers=AUTH).json()["deleted"]
-    assert client.get(f"/v1/objects/{stored.id}", headers=AUTH).status_code == 404
+    for path in (stored.id, f"{stored.id}/info"):
+        assert client.get(f"/v1/objects/{path}", headers=AUTH).status_code == 404
 
     # Parts without the payload header aren't unpickled.
     spec = {"kind": "echo", "parts": ["thing"]}
