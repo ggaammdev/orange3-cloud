@@ -12,6 +12,9 @@ distance matrix raises a :class:`ValueError` that says where the file is wrong.
   but they are counted, for a warning. (A distance of an item to itself may be left out.)
 * An empty label stays one. In Orange, the first distance becomes the label then, and the
   others move by a column.
+* A ``.dst`` file without labels of which a row begins with an empty cell, such as one with only
+  the distances above the diagonal, is refused. Orange leaves out the cell, and the others move
+  by a column.
 * In a sheet with labels, they may be numbers written as text, and the triangle below the
   diagonal is read as Orange's Save Distance Matrix writes it: its last column is missing, and
   without labels its first row too. Orange reads these files as matrices that aren't square, or
@@ -70,6 +73,10 @@ ONE_TRIANGLE = '. If only one triangle is filled, turn on "Treat triangular matr
 SAVED_BY_ORANGE = (
     "The sheet's first row is empty and the others fill a triangle, so they were read as the "
     "distances below the diagonal, as Orange's Save Distance Matrix writes them."
+)
+EMPTY_CELL = (
+    "row {} has an empty cell in column {}. A Distance File can only leave out the last distances "
+    "of a row: fill the empty cells, or save the matrix as an Excel file"
 )
 OTHER_LABELS = "The columns have other labels than the rows. The rows' labels are used."
 
@@ -176,7 +183,10 @@ class _DstReader:
     def _parts(self, i: int, line: bytes) -> bytes:
         """The distances of row ``i``, as text, after its label was taken off."""
         if not self.header.row_labels:
-            return line.strip()
+            line = line.rstrip().lstrip(b" ")
+            if line.startswith(b"\t"):
+                raise ValueError(EMPTY_CELL.format(i + 1, 1))
+            return line
         label, _, rest = line.rstrip().partition(b"\t")
         self.labels[i] = _text(label)
         return rest
@@ -191,6 +201,8 @@ class _DstReader:
             try:
                 numbers.append(float(element.decode()))
             except ValueError:  # also of the encoding
+                if not element.strip():
+                    raise ValueError(EMPTY_CELL.format(self._name(i), j + 1)) from None
                 message = f"invalid element at row {self._name(i)}, column {j + 1}"
                 raise ValueError(message) from None
         return numbers
@@ -329,7 +341,7 @@ class _Sheet:
         self.empty = 0  #: and those since the last one with a cell
         self.top: dict[int, str] = {}  #: column -> text in the first row
         self.first: dict[int, tuple[int, str]] = {}  #: row -> column and text
-        self.has_text_numbers = False  #: numbers as text where no label can be
+        self.has_text_numbers = False  #: finite numbers as text where no label can be
         self.asked = self.held = 0
         self.last_empty: Sequence[Any] | None = None
 
@@ -403,7 +415,7 @@ class _Sheet:
                 self.top[column] = text
             if column == first:
                 self.first[i] = column, text
-            self.has_text_numbers |= not may_label
+            self.has_text_numbers |= not may_label and bool(np.isfinite(row[column]))
         return row
 
     def _number_in(self, text: str, column: int | None) -> float:
@@ -416,14 +428,14 @@ class _Sheet:
             raise self._invalid(column) from None
 
     def _is_label(self, text: str) -> bool:
-        """Whether a text is a label: a number is only one if no number in the matrix is text."""
-        if not self.has_text_numbers:
-            return True
+        """Whether a text shows that it and those next to it are labels: a number only does if no
+        number in the matrix is text, and "inf" never does. Excel has no infinite numbers, so
+        those of a matrix are always texts."""
         try:
-            float(text)
+            number = float(text)
         except ValueError:
             return True
-        return False
+        return bool(np.isfinite(number)) and not self.has_text_numbers
 
     def _first_column(self) -> int:
         """The first column with a cell."""
@@ -432,6 +444,12 @@ class _Sheet:
             known = np.flatnonzero(~np.isnan(row[:left]))
             left = int(known[0]) if len(known) else left
         return left
+
+    @staticmethod
+    def _end(rows: list[np.ndarray]) -> int:
+        """The column after the last one with a number."""
+        known = (np.flatnonzero(~np.isnan(row))[-1:] for row in rows)
+        return max((int(last[0]) + 1 for last in known if len(last)), default=0)
 
     def _label(self, text: str | None, i: int, column: int) -> str:
         """The label in a cell, which has a ``text`` or a number."""
@@ -446,10 +464,12 @@ class _Sheet:
         left = self._first_column()
         rows = {i: text for i, (column, text) in self.first.items() if column == left}
         columns = {j: text for j, text in self.top.items() if j > left}
-        has_rows = any(self._is_label(text) for i, text in rows.items() if i > 0)
+        # The first one may be the label of a column, unless there is only one item.
+        texts = [text for i, text in rows.items() if i > 0 or len(self.rows) == 1]
+        has_rows = any(self._is_label(text) for text in texts)
         has_columns = any(self._is_label(text) for text in columns.values())
-        if len(self.rows) == 1:  # one item, or its name in a sheet without columns
-            has_rows = any(self._is_label(text) for text in rows.values())
+        if texts and not has_rows:  # "inf" is one if the matrix is square without it
+            has_rows = self._end(self.rows) - left == len(self.rows) - has_columns + 1
         for i, (column, text) in self.first.items():  # what isn't a label has to be a number
             if not (has_rows and column == left) and not (has_columns and i == 0):
                 self._must_be_number(i, column, text)
@@ -475,10 +495,7 @@ class _Sheet:
         """The distances. The rows are given up on the way, so that they aren't there twice."""
         rows = self.rows[first_row:]
         self.rows = []
-        last = 0
-        for row in rows:
-            known = np.flatnonzero(~np.isnan(row))
-            last = max(last, known[-1] + 1 if len(known) else 0)
+        last = self._end(rows)
         width = max(last - first_column, 0)
         self.room(8 * len(rows) * width, max(len(rows), width))
         cells = np.full((len(rows), width), np.nan)

@@ -37,6 +37,7 @@
 <h2>Differences from Orange's widget</h2>
 <ul>
 <li>A file that ends too early is refused. In Orange, the distances that are missing at the end are 0, without a message.</li>
+<li>A text file without labels in which a row begins with an empty cell is refused, for example one with only the distances above the diagonal. Orange reads the distances of such a row one column too far to the left. Fill the empty cells, or save the matrix as an Excel file.</li>
 <li>Orange's Save Distance Matrix writes a matrix without labels to an Excel file with an empty first row, and Orange's Distance File can't read such a file. This widget can, and says so.</li>
 </ul>
 </body>

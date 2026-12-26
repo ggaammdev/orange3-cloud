@@ -58,6 +58,7 @@ def test_written_files_load_unchanged(tmp_path, monkeypatch, extension, symmetri
     monkeypatch.setattr(distance_reader, "TILE", 16)
     values, path = distances(symmetric), tmp_path / f"d.{extension}"
     values[4, 9] = values[9, 4] = np.inf
+    values[0, 7] = values[7, 0] = np.inf  # as text in the first row and column of a sheet
     assert write(DistMatrix(values), path) == []
     found = read(path)
     np.testing.assert_array_equal(found.matrix, values)
@@ -76,6 +77,11 @@ def test_written_files_load_unchanged(tmp_path, monkeypatch, extension, symmetri
     in_orange = DistMatrix.from_file(str(path))
     np.testing.assert_array_equal(in_orange, values)
     assert [label or "?" for label in LABELS] == list(in_orange.row_items.metas[:, 0])
+
+    write(DistMatrix(values, rows([str(i) for i in range(N)])), path)
+    found = read(path)
+    np.testing.assert_array_equal(found.matrix, values)
+    assert found.labels == [str(i) for i in range(N)]
 
     names = Table.from_domain(Domain([ContinuousVariable(f"column {i}") for i in range(N)]))
     warnings = write(DistMatrix(values, names, axis=0), path)
@@ -146,6 +152,7 @@ def test_sheets(tmp_path):
         ([[_, "a", "b", "c"], ["a", *whole[0]], ["b", *whole[1]], ["c", *whole[2]]], "abc"),
         ([["1", *whole[0]], ["2", *whole[1]], ["3", *whole[2]]], "123"),  # numbers, but texts
         ([["0", "1", "2"], ["1", "0", "3"], ["2", "3", "0"]], None),  # all of them are
+        ([["1", 0, 1, 2], ["inf", 1, 0, 3], ["nan", 2, 3, 0]], ["1", "inf", "nan"]),
         ([[_], [_, _, "a", 0, 1, 2], [_, _, 7, _, 0, 3], [_, _, "c", _, _, 0]], "a7c"),
         ([["a", _, 1, 2], ["b", _, _, 3], ["c"]], "abc"),  # above the diagonal
         ([["a", "b", "c"], *whole], "abc"),
@@ -196,6 +203,9 @@ def test_text_files(tmp_path):
         ("2\n0\n1\t0\t3\n", "too many columns in matrix row 2"),
         ("2 labelled\na\t0\nb\t1,5\t0\n", "invalid element at row 'b', column 1"),
         ("2\n0\n" + "1" * 300_000 + "\n", "row 2 is too long"),
+        # The triangle above the diagonal: row 2 would begin with the distance to item 3.
+        ("3\n0\t1\t2\n\t0\t3\n\t\t0\n", "row 2 has an empty cell in column 1"),
+        ("2 labelled\na\t0\t1\nb\t\t0\n", "row 'b' has an empty cell in column 1"),
     ):
         path.write_text(text)
         with pytest.raises(ValueError, match=message):
