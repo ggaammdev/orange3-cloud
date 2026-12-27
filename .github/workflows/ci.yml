@@ -2,6 +2,10 @@ name: CI
 
 on:
   push:
+    # Not Dependabot's branches: their pull requests run the same checks. With
+    # only a branch filter, pushed tags don't start this workflow either: the
+    # release workflow runs these checks for a version's tag.
+    branches-ignore: ["dependabot/**"]
   pull_request:
   workflow_call:  # the release workflow runs the same checks first
 

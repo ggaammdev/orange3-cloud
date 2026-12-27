@@ -1481,7 +1481,7 @@ Slow tests, such as loading a table of a million rows and checking its memory us
 .venv/bin/pytest -m slow -s
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu on every push and pull request, with Python 3.10, the oldest version the add-on supports, so code that needs a newer Python fails there. Python 3.10 also gets an older Orange (the newest that supports it, 3.39.0 in November 2026), so CI covers that too. To reproduce CI locally, use a throwaway venv outside the repository:
+CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu on every pull request and every push to a branch, with Python 3.10, the oldest version the add-on supports, so code that needs a newer Python fails there. Two kinds of push don't start it, because the same checks run anyway: those to Dependabot's branches (their pull requests run them) and version tags (the release workflow runs them). Python 3.10 also gets an older Orange (the newest that supports it, 3.39.0 in November 2026), so CI covers that too. To reproduce CI locally, use a throwaway venv outside the repository:
 
 ```sh
 uv venv --python 3.10 /tmp/venv310
