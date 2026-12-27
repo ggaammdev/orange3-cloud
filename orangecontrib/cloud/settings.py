@@ -29,10 +29,8 @@ __all__ = [
     "DISK_MAX_GB",
     "DISK_MIN_GB",
     "GROUP",
-    "HOSTED_INTEREST_URL",
     "CloudSettings",
     "ProviderSettings",
-    "hosted_interest_url",
     "settings_store",
 ]
 
@@ -52,13 +50,6 @@ DEFAULT_MAX_LIFETIME = 12 * 60 * 60
 DISK_DEFAULT_GB = 100
 DISK_MIN_GB = 50
 DISK_MAX_GB = 2000
-
-#: The page where users can ask to hear about a hosted version, opened by the
-#: Cloud settings dialog's "Notify me about the hosted version" button: the
-#: roadmap issue for a hosted service, where people upvote it and subscribe to
-#: its updates. Empty disables the button. The key ``hosted_interest_url`` in
-#: the add-on's settings group overrides it.
-HOSTED_INTEREST_URL = "https://github.com/ggaammdev/orange3-cloud/issues/13"
 
 
 def settings_store() -> QSettings:
@@ -81,13 +72,6 @@ def settings_store() -> QSettings:
         _ORANGE_ORGANIZATION,
         _ORANGE_APPLICATION,
     )
-
-
-def hosted_interest_url(store: QSettings | None = None) -> str:
-    """The hosted-interest page's URL (http or https), or "" when none is set."""
-    store = store if store is not None else settings_store()
-    url = _str(store.value(f"{GROUP}/hosted_interest_url")) or HOSTED_INTEREST_URL
-    return url if url.startswith(("https://", "http://")) else ""
 
 
 def _int(value: object, default: int) -> int:

@@ -8,7 +8,7 @@ import time
 
 from AnyQt.QtCore import QSettings, Qt
 from AnyQt.QtTest import QTest
-from AnyQt.QtWidgets import QApplication, QLabel
+from AnyQt.QtWidgets import QApplication, QDialogButtonBox, QLabel
 
 from orangecontrib.cloud.client.session import CloudSession, HandleStore
 from orangecontrib.cloud.gui.settings_dialog import local_versions
@@ -94,40 +94,6 @@ def test_dialog_starts_and_stops_the_machine(fake, tmp_path):
 
     dialog.close()
     widget.close()
-    session.shutdown()
-
-
-def test_hosted_interest_button(fake, tmp_path, monkeypatch):
-    """The "Notify me" button opens the roadmap issue, or the page in the settings
-    store; without either it's disabled."""
-    from orangecontrib.cloud import settings
-    from orangecontrib.cloud.gui import settings_dialog
-
-    app = QApplication.instance() or QApplication([])
-    opened = []
-    monkeypatch.setattr(settings_dialog.QDesktopServices, "openUrl", opened.append)
-    session = CloudSession(fake, store=HandleStore(tmp_path / "machine.json"))
-
-    assert settings.hosted_interest_url().startswith(
-        "https://github.com/ggaammdev/orange3-cloud/issues/"
-    )
-    monkeypatch.setattr(settings, "HOSTED_INTEREST_URL", "")
-    dialog = settings_dialog.CloudSettingsDialog(None, session)
-    assert not dialog.hosted_button.isEnabled()
-    assert "no sign-up page" in dialog.hosted_button.toolTip()
-    dialog.close()
-
-    url = "https://example.org/hosted"
-    store = QSettings(os.environ["ORANGE3_CLOUD_SETTINGS_FILE"], QSettings.Format.IniFormat)
-    store.setValue("orange3-cloud/hosted_interest_url", url)
-    store.sync()
-    dialog = settings_dialog.CloudSettingsDialog(None, session)
-    dialog.show()
-    assert dialog.hosted_button.isEnabled()
-    QTest.mouseClick(dialog.hosted_button, Qt.MouseButton.LeftButton)
-    app.processEvents()
-    assert [u.toString() for u in opened] == [url]
-    dialog.close()
     session.shutdown()
 
 
@@ -219,7 +185,7 @@ def test_long_setup_results_show_whole(fake, tmp_path):
 
 def test_dialog_fits_a_small_screen(fake, tmp_path, monkeypatch):
     """On a screen shorter than its boxes (a laptop's), the dialog is no
-    taller than the screen, its boxes scroll, and its buttons show."""
+    taller than the screen, its boxes scroll, and its Close button shows."""
     from AnyQt.QtCore import QRect
 
     from orangecontrib.cloud.gui.settings_dialog import CloudSettingsDialog
@@ -238,7 +204,7 @@ def test_dialog_fits_a_small_screen(fake, tmp_path, monkeypatch):
     spin(app, lambda: dialog.frameGeometry().bottom() < 500, timeout=5)
     assert dialog.frameGeometry().top() >= 0
     assert dialog.scroll.verticalScrollBar().maximum() > 0
-    button = dialog.hosted_button
+    button = dialog.buttons.button(QDialogButtonBox.StandardButton.Close)
     assert button.isVisible()
     assert button.mapTo(dialog, button.rect().bottomLeft()).y() <= dialog.height()
     dialog.close()

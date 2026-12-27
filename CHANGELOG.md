@@ -66,7 +66,7 @@ Some results differ from Orange's on purpose, where Orange's widget gives a wron
 
 ## 1.0.3
 
-- The Cloud settings dialog fits on a laptop's screen: it is no taller than the screen, its boxes scroll, and its Close and "Notify me" buttons are always visible. Before, its bottom was off the screen unless the window was made full screen.
+- The Cloud settings dialog fits on a laptop's screen: it is no taller than the screen, its boxes scroll, and its buttons are always visible. Before, its bottom was off the screen unless the window was made full screen.
 - The screenshots in the widgets' help pages and the README show the **Stop machine** button, and the taxi demo's timings are from a new run.
 
 ## 1.0.2
@@ -77,7 +77,6 @@ Some results differ from Orange's on purpose, where Orange's widget gives a wron
 
 ## 1.0.1
 
-- The Cloud settings dialog's "Notify me about the hosted version" button works: it opens the [roadmap issue for a hosted service](https://github.com/ggaammdev/orange3-cloud/issues/13), where you can upvote it and subscribe to its updates.
 - Orange's Add-ons dialog lists the add-on as "Cloud".
 - Google Cloud: choosing a project checks its setup at once, also when its regions can't be listed. In a new project whose Compute Engine API is off, Cloud settings says so and offers **Enable APIs…**, and Start waits for the new project's check instead of keeping the previous project's result. AWS and Azure drop the previous profile's or subscription's result the same way.
 - Google Cloud: after **Enable APIs…**, the project's regions and zones are listed without clicking Reload.

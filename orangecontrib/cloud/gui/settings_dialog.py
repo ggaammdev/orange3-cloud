@@ -28,9 +28,9 @@ import time
 from collections.abc import Callable
 from importlib import metadata
 
-from AnyQt.QtCore import Qt, QTimer, QUrl
+from AnyQt.QtCore import Qt, QTimer
 from AnyQt.QtCore import pyqtSlot as Slot
-from AnyQt.QtGui import QBrush, QColor, QDesktopServices, QFont, QHideEvent, QShowEvent
+from AnyQt.QtGui import QBrush, QColor, QFont, QHideEvent, QShowEvent
 from AnyQt.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -60,7 +60,7 @@ from orangecontrib.cloud.gui.provider_page import ProviderPage, make_page
 from orangecontrib.cloud.gui.relay import receiver
 from orangecontrib.cloud.gui.stop_machine import can_stop, cost_so_far, session_machine
 from orangecontrib.cloud.protocol.machine import InfoResponse
-from orangecontrib.cloud.settings import CloudSettings, hosted_interest_url
+from orangecontrib.cloud.settings import CloudSettings
 
 __all__ = ["CloudSettingsDialog", "show_settings_dialog"]
 
@@ -172,10 +172,9 @@ class CloudSettingsDialog(QDialog):
         self.scroll.setWidget(self.content)
         layout = QVBoxLayout(self)
         layout.addWidget(self.scroll, 1)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(self.close)
-        buttons.addButton(self._hosted_interest_button(), QDialogButtonBox.ButtonRole.HelpRole)
-        layout.addWidget(buttons)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.buttons.rejected.connect(self.close)
+        layout.addWidget(self.buttons)
 
         # Uptime and time left count down between heartbeats.
         self._clock = QTimer(self, interval=1000)
@@ -319,24 +318,6 @@ class CloudSettingsDialog(QDialog):
         layout.addLayout(form)
         return box
 
-    def _hosted_interest_button(self) -> QPushButton:
-        self.hosted_interest_url = hosted_interest_url()
-        self.hosted_button = QPushButton("Notify me about the hosted version")
-        self.hosted_button.setAutoDefault(False)
-        if self.hosted_interest_url:
-            self.hosted_button.setToolTip(
-                "Opens a page in your browser where you can show interest in a hosted "
-                "version (no cloud account of your own) and hear when it is available."
-            )
-        else:
-            self.hosted_button.setEnabled(False)
-            self.hosted_button.setToolTip(
-                "There is no sign-up page for the hosted version yet in this version "
-                "of orange3-cloud."
-            )
-        self.hosted_button.clicked.connect(self.open_hosted_interest)
-        return self.hosted_button
-
     def _versions_box(self) -> QGroupBox:
         box = QGroupBox("Versions")
         layout = QVBoxLayout(box)
@@ -389,11 +370,6 @@ class CloudSettingsDialog(QDialog):
         self.message_label.setStyleSheet("")
         self.session.stop_machine()
         self._update_buttons()
-
-    def open_hosted_interest(self) -> None:
-        """Open the hosted-interest page in the user's browser."""
-        if self.hosted_interest_url:
-            QDesktopServices.openUrl(QUrl(self.hosted_interest_url))
 
     def check_leftovers(self) -> None:
         """Look for machines of the add-on that the session doesn't use (in
