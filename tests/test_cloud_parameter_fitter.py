@@ -271,14 +271,17 @@ def test_memory_of_parts():
     runner = _PartRunner(None, run, [(0, 1)], None)
     runner.running = {"a": (0, 0), "b": (1, 0)}
     runner.schedule.part_memory = {0: 100, 1: 100}
-    runner._watch_processes(budget=2000)
+    runner.free = 2000
+    runner._watch_processes()
     assert runner.schedule.part_memory == {0: 1100, 1: 1100}
-    assert runner._startable(budget=3000) is None and runner._startable(budget=3300) == (0, 1)
-    # The processes of other jobs have their share of the memory, and these know of ours.
+    runner.free = 3000
+    assert runner._startable() is None
     runner.free = 3300
+    assert runner._startable() == (0, 1)
+    # The processes of other jobs have their share of the memory, and these know of ours.
     runner._count_running()
     with patch.object(forked, "others_memory", return_value=400) as others:
-        assert runner._budget() == 2900 and runner._startable(runner._budget()) is None
+        assert runner._budget() == 2900 and runner._startable() is None
     others.assert_called_with(run.forked)
     assert run.forked.counted == 2200
 
