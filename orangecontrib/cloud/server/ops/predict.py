@@ -41,7 +41,7 @@ from orangecontrib.cloud.protocol.memory import array_bytes
 from orangecontrib.cloud.server.ops.evaluate import score_results, scoring_bytes, usable_scorers
 from orangecontrib.cloud.server.ops.learners import learner_name
 from orangecontrib.cloud.server.ops.model_columns import missing_columns
-from orangecontrib.cloud.server.ops.parallel import in_processes, shared_array
+from orangecontrib.cloud.server.ops.parallel import JobProgress, in_processes, shared_array
 from orangecontrib.cloud.server.ops.prepared_rows import check_free
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.worker import JobContext, OperationError, operation
@@ -55,6 +55,8 @@ BLOCK_BYTES, BLOCK_ROWS = 256 * 1024**2, 10_000
 PART_COPIES = 4
 #: A number in a table's metas next to text is a Python object, with a place in the array.
 OBJECT_BYTES = 40
+#: How far the job is when the rows are predicted, and when the models are scored.
+PREDICTED, SCORED = 0.9, 0.95
 
 MULTIPLE_TARGETS = "Multiple targets are not supported."
 NO_VALUES = "the data has no values in the columns that the model was trained on."
@@ -238,7 +240,7 @@ def _predict(ctx: JobContext, blocks: _Blocks, preds: list[_Prediction], status:
 
     def report(done: int, parts: int) -> None:
         ctx.check_cancelled()
-        ctx.progress(0.9 * done / parts, status)
+        ctx.progress(PREDICTED * done / parts, status)
 
     row_bytes = _row_bytes(blocks.data, [pred.model for pred in preds])
     cells = max(pred.cells for pred in preds)
@@ -317,6 +319,8 @@ def _scores(ctx: JobContext, data: Any, preds: list[_Prediction]) -> dict[str, A
     """Scores of the models that predict the data's target, on all rows
     with a known target (keys of :func:`score_results`; ``None`` rows for
     models without scores)."""
+    job = JobProgress(ctx, "Computing the scores")
+    job.progress(PREDICTED, SCORED)(0, 1)
     class_var = data.domain.class_var
     scorers = usable_scorers(data.domain)
     empty = {"scorers": [], "scores": {}, "scored_rows": 0, "missing_targets": 0}
@@ -334,24 +338,29 @@ def _scores(ctx: JobContext, data: Any, preds: list[_Prediction]) -> dict[str, A
     }
     if not any(scored) or not known.any():
         return result
-    by_model = []
-    for pred, has_scores in zip(preds, scored, strict=True):  # each needs a copy: one at a time
+    by_model: list[dict[str, list]] = [{} for _ in preds]
+    share = (SCORED - PREDICTED) / len(preds)
+    for i, pred in enumerate(preds):  # each needs a copy: one model at a time
         ctx.check_cancelled()
-        by_model.append(_model_scores(pred, data, actual, known, scorers) if has_scores else {})
+        if not scored[i]:
+            continue
+        report = job.progress(PREDICTED + i * share, PREDICTED + (i + 1) * share)
+        found = _results(pred, data, actual, known)
+        # Orange's Predictions scores a target class directly, not one against the rest.
+        scores = score_results(found, scorers, one_vs_rest=False, ctx=ctx, report=report)
+        by_model[i] = {key: rows[0] for key, rows in scores.items()}
     keys = next(scores for scores in by_model if scores)
     result["scores"] = {key: [scores.get(key) for scores in by_model] for key in keys}
     return result
 
 
-def _model_scores(
-    pred: _Prediction, data: Any, actual: np.ndarray, known: np.ndarray, scorers: list[type]
-) -> dict[str, list]:
-    """The scores of a model on the rows whose target is ``known``, for each target class."""
+def _results(pred: _Prediction, data: Any, actual: np.ndarray, known: np.ndarray) -> Any:
+    """Orange's ``Results`` of a model, on the rows whose target is ``known``."""
     from Orange.evaluation import Results
 
     rows = slice(None) if known.all() else known
     values, probabilities = _scorable(pred, data)
-    results = Results(
+    return Results(
         domain=data.domain,
         nmethods=1,
         learners=[pred.name],
@@ -363,9 +372,6 @@ def _model_scores(
         predicted=values[rows][None],
         probabilities=probabilities[rows][None] if data.domain.class_var.is_discrete else None,
     )
-    # Orange's Predictions scores a target class directly, not one against the rest.
-    scores = score_results(results, scorers, one_vs_rest=False)
-    return {key: rows[0] for key, rows in scores.items()}
 
 
 @operation(JobKind.PREDICT)
@@ -411,11 +417,10 @@ def predict_operation(ctx: JobContext) -> dict[str, Any]:
         _check_columns(pred, blocks)
         pred.make_arrays(rows)
     _predict(ctx, blocks, preds, status)
-    ctx.progress(0.9, "Computing the scores")
     scores = _scores(ctx, data, preds)
     ctx.check_cancelled()
     if any(pred.failed is None for pred in preds):
-        ctx.progress(0.95, "Storing the predictions")
+        ctx.progress(SCORED, "Storing the predictions")
         table = _output_table(data, preds)
         name = f"{data.name} predictions" if getattr(data, "name", "") else "predictions"
         ctx.add_table("table", table, table_name=name, parent_id=ctx.inputs["data"])

@@ -26,7 +26,8 @@ stored as object ``results`` (kind ``results``; its ``size_bytes`` is the
 download size). The values hold the scores, computed with
 ``Orange.evaluation.scoring`` on all rows like Orange's Test & Score: per
 learner for the average over classes (key ``""``) and, for a categorical
-target, for each target class (one against the rest).
+target, for each target class (one against the rest). Each score takes one core, and with
+many rows seconds, so processes compute them side by side.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from orangecontrib.cloud.server.ops.folds import (
 )
 from orangecontrib.cloud.server.ops.learners import learner_name
 from orangecontrib.cloud.server.ops.model_columns import few_names, missing_columns
+from orangecontrib.cloud.server.ops.parallel import JobProgress, Report, in_processes
 from orangecontrib.cloud.server.ops.parts import MIN_PART_MEMORY_FACTOR, Key, Run, run_parts
 from orangecontrib.cloud.server.ops.prepared_rows import refuse
 from orangecontrib.cloud.server.ops.rule_time import only_says
@@ -100,6 +102,12 @@ MISSING_COLUMNS = (
 
 #: Scores per target class only for targets with at most this many values.
 MAX_TARGET_SCORES = 50
+#: Fewer rows than this, counted once for each score, are scored at once: starting the
+#: processes would take longer than they save.
+SPLIT_SCORES_FROM = 5_000_000
+#: The memory for one score, in copies of the learner's predictions and probabilities
+#: (measured with 2, 5 and 20 classes: at most 4.9).
+SCORE_COPIES = 5
 
 
 # --------------------------------------------------------------------------
@@ -176,32 +184,51 @@ def score(scorer: type, results: Any, target: int | None = None) -> float | None
 
 
 def score_results(
-    results: Any, scorers: Sequence[type], *, one_vs_rest: bool = True
+    results: Any,
+    scorers: Sequence[type],
+    *,
+    one_vs_rest: bool = True,
+    ctx: JobContext | None = None,
+    report: Report | None = None,
 ) -> dict[str, list[list[float | None]]]:
     """Scores per learner (rows) and scorer (columns), for the average over
     classes (key ``""``) and, for a categorical target with at most
     :data:`MAX_TARGET_SCORES` values, for each class value: one against the
     rest (Orange's Test & Score) or, with ``one_vs_rest=False``, with that
     value as the scorers' target (Orange's Predictions). Failed learners
-    get ``None``."""
+    get ``None``. A job (``ctx``) computes the scores of many rows side by side, and its
+    ``report`` says how many are done."""
     class_var = results.domain.class_var
     targets: list[tuple[str, int | None]] = [("", None)]
     if class_var.is_discrete and len(class_var.values) <= MAX_TARGET_SCORES:
         targets += [(value, i) for i, value in enumerate(class_var.values)]
-    scores: dict[str, list[list[float | None]]] = {key: [] for key, _ in targets}
-    for single in results.split_by_model():
-        failed = bool(single.failed[0])
-        for key, target in targets:
-            if failed:
-                row = [None] * len(scorers)
-            elif target is None:
-                row = [score(s, single, None) for s in scorers]
-            elif not one_vs_rest:
-                row = [score(s, single, target) for s in scorers]
-            else:
-                ovr = results_one_vs_rest(single, target)
-                row = [score(s, ovr, 1) for s in scorers]
-            scores[key].append(row)
+    learners = list(results.split_by_model())
+    scores: dict[str, list[list[float | None]]] = {
+        key: [[None] * len(scorers) for _ in learners] for key, _ in targets
+    }
+    todo = [
+        (key, target, learner_i, scorer_i)
+        for learner_i, single in enumerate(learners)
+        if not bool(single.failed[0])
+        for key, target in targets
+        for scorer_i in range(len(scorers))
+    ]
+
+    def compute(i: int) -> float | None:
+        _, target, learner_i, scorer_i = todo[i]
+        single, scorer = learners[learner_i], scorers[scorer_i]
+        if target is not None and one_vs_rest:
+            return score(scorer, results_one_vs_rest(single, target), 1)
+        return score(scorer, single, target)
+
+    rows = len(results.actual)
+    if ctx is None or report is None or rows * len(todo) < SPLIT_SCORES_FROM:
+        values = [compute(i) for i in range(len(todo))]
+    else:
+        part_bytes = SCORE_COPIES * 8 * rows * cells_per_row(class_var)
+        values = in_processes(ctx, compute, len(todo), report, part_bytes)
+    for (key, _, learner_i, scorer_i), value in zip(todo, values, strict=True):
+        scores[key][learner_i][scorer_i] = value
     return scores
 
 
@@ -433,11 +460,13 @@ def evaluate_operation(ctx: JobContext) -> dict[str, Any]:
     if ctx.cancelled:
         raise JobCancelled()
 
-    ctx.progress(0.98, "Computing the scores")
+    status = "Computing the scores"
+    ctx.progress(0.98, status)
     results = run.results
     failures = [run.failures.get(i, (0, None))[1] for i in range(len(learners))]
     scorers = usable_scorers(results.domain)
-    scores = score_results(results, scorers)
+    report = JobProgress(ctx, status).progress(0.98, 0.99)
+    scores = score_results(results, scorers, ctx=ctx, report=report)
     ctx.check_cancelled()
     ctx.progress(0.99, "Measuring the results")
     what = f"{n_folds}-fold cross-validation" if test_data is None else "test on test data"

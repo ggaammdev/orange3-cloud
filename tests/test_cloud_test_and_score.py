@@ -22,7 +22,7 @@ from Orange.preprocess import ProjectPCA
 from Orange.regression import LinearRegressionLearner
 from Orange.widgets.evaluate.owconfusionmatrix import OWConfusionMatrix
 from Orange.widgets.evaluate.owrocanalysis import OWROCAnalysis
-from Orange.widgets.evaluate.owtestandscore import OWTestAndScore
+from Orange.widgets.evaluate.owtestandscore import OWTestAndScore, results_one_vs_rest
 from Orange.widgets.evaluate.utils import scorer_caller, usable_scorers
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 from step_widgets import StepWidgetTest
@@ -92,6 +92,35 @@ def test_failed_learners_and_memory(monkeypatch):
     monkeypatch.setattr(parts, "make_room", lambda ctx, asked: needed - 1)
     with pytest.raises(OperationError, match="predictions need about .* Use fewer learners"):
         evaluated(heart, good)
+
+
+@pytest.mark.parametrize("failed", [[False, False], [True, False]])
+@pytest.mark.parametrize("one_vs_rest", [True, False])
+def test_scores_side_by_side(monkeypatch, one_vs_rest, failed):
+    """They are the same, at their places, as those computed one after the other, which are
+    Orange's: for the average and each class, and also when a learner failed."""
+    _, results = evaluated(Table("iris"), [LogisticRegressionLearner(), NaiveBayesLearner()])
+    results.failed, said = failed, []
+    scorers = evaluate.usable_scorers(results.domain)
+    ctx = JobContext("j-2", "evaluate", {}, {}, {}, WorkerStore())
+
+    def scores(**job):
+        return evaluate.score_results(results, scorers, one_vs_rest=one_vs_rest, **job)
+
+    expected = scores()
+    assert list(expected) == ["", *results.domain.class_var.values]
+    assert [None in learner for learner in expected[""]] == failed
+    last = list(results.split_by_model())[-1]
+    for i, value in enumerate(results.domain.class_var.values):
+        of_class = (results_one_vs_rest(last, i), 1) if one_vs_rest else (last, i)
+        orange = [scorer_caller(scorer, *of_class)()[0] for scorer in scorers]
+        np.testing.assert_allclose(expected[value][-1], orange, rtol=1e-12)
+    job = {"ctx": ctx, "report": lambda done, n: said.append(done / n)}
+    assert scores(**job) == expected
+    assert not said  # few rows: at once
+    monkeypatch.setattr(evaluate, "SPLIT_SCORES_FROM", 1)
+    assert scores(**job) == expected
+    assert said and max(said) <= 1
 
 
 class TestCloudTestAndScore(base.WidgetTest):

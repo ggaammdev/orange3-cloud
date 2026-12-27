@@ -5,6 +5,8 @@ The changes in each release of orange3-cloud.
 ## Unreleased
 
 - **Feature Constructor is faster on large cloud tables.** The machine computes the new columns on all its cores instead of one, and only once instead of twice for categorical ones. On 3 million taxi trips it took a quarter of the time on 8 cores. The values are the same.
+- **Cloud Test & Score is faster on large tables.** Logistic Regression on data with categories trains without the zeros that they become, in a third of the time and less than half the memory, so more folds fit side by side, and the scores are computed on all cores. The taxi demo's two learners on 1.5 million trips, on 8 cores with little memory: 21 s instead of 84. Cloud Learner and Cloud Predictions gain from it too.
+- **Logistic Regression's numbers can differ slightly from Orange's** on such large tables, where it stops at its limit of 100 iterations: in our tests, the AUC by up to 0.0015, and probabilities by 0.003 on average, which is also how much Orange's own differ between a Mac and Linux. Single probabilities can differ much more. Other learners, tables of numbers and smaller tables give the same results as before.
 - **Cloud Learner says what to connect** when it has no data or no learner: a cloud table, and a learner from Orange's own Model section.
 
 ## 1.1.0

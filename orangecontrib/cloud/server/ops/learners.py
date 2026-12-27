@@ -7,6 +7,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+from orangecontrib.cloud.server.ops.sparse_rows import trained_sparse
+
 __all__ = [
     "inner_learners",
     "learner_name",
@@ -95,12 +97,18 @@ def use_all_cores(learner: Any, data: Any) -> None:
 
 def train(learner: Any, data: Any) -> Any:
     """The model of ``learner`` for ``data``."""
+    inside = list(_all_inside(learner, data))
+    with trained_sparse(inside):
+        return _trained(learner, data, inside)
+
+
+def _trained(learner: Any, data: Any, inside: list[Any]) -> Any:
     from threadpoolctl import threadpool_limits
 
     # Scoring Sheet multiplies matrices so small that NumPy's threads only wait for each
     # other: with 8 of them, it took a fifth longer and eight times the processors' time.
     sheet = "Orange.classification.scoringsheet"
-    if any(type(each).__module__ == sheet for each in _all_inside(learner, data)):
+    if any(type(each).__module__ == sheet for each in inside):
         with threadpool_limits(limits=1, user_api="blas"):
             return learner(data)
     return learner(data)
