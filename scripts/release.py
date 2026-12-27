@@ -19,7 +19,8 @@ changes files in place, so run it on a throwaway checkout:
 Either way, the README's relative links and images become absolute links to
 the repository at the tag ``vVERSION``, because PyPI shows the README
 without the repository's files, and the version's changelog section is
-written to ``--notes``.
+written to ``--notes``, with absolute links too: a GitHub release doesn't
+resolve relative ones.
 
 ``check-unpublished`` checks that neither PyPI nor the repository's GitHub
 releases have the version yet (the environment variable ``GITHUB_TOKEN``, if
@@ -75,17 +76,17 @@ class ReleaseError(Exception):
     """The checkout or the built packages can't be released; the message says why."""
 
 
-def readme_for_pypi(text: str, repository: str, tag: str) -> str:
+def absolute_links(text: str, repository: str, tag: str, page: str = "README.md") -> str:
     """``text`` with relative links pointing to ``repository`` on GitHub at
     ``tag``: images to their raw files, other links (and ``#anchors``, which
-    are the README's own) to GitHub's pages."""
+    are those of ``page``, the file that ``text`` is from) to GitHub's pages."""
 
     def absolute(match: re.Match) -> str:
         bang, label, target = match.groups()
         if _SCHEME.match(target):
             return match.group(0)
         if target.startswith("#"):
-            target = "README.md" + target
+            target = page + target
         if bang:
             base = f"https://raw.githubusercontent.com/{repository}/{tag}/"
         else:
@@ -141,8 +142,11 @@ def prepare(root: Path, version: str, publish: bool, repository: str = REPOSITOR
             raise ReleaseError(f"Not a normalized PEP 440 version: {version!r}.")
         pyproject_path.write_text(set_project_version(pyproject, version))
     readme = root / "README.md"
-    readme.write_text(readme_for_pypi(readme.read_text(), repository, f"v{version}"))
-    return notes or f"(CHANGELOG.md has no section for {version}.)"
+    tag = f"v{version}"
+    readme.write_text(absolute_links(readme.read_text(), repository, tag))
+    if not notes:
+        return f"(CHANGELOG.md has no section for {version}.)"
+    return absolute_links(notes, repository, tag, page="CHANGELOG.md")
 
 
 def http_status(url: str, token: str | None = None) -> int:

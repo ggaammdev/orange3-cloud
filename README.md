@@ -14,7 +14,7 @@ You build workflows in Orange on your own computer as usual. Data that is too la
 ## Requirements
 
 - **Orange 3** on **Python 3.10 or newer**. Every Orange from 3.39 on meets this. Older Orange versions on Python 3.9 can't install the add-on.
-- **macOS on Apple Silicon.** This is the platform that is tested. Windows and Linux should work, since the add-on is pure Python, but they aren't tested. Intel Macs aren't supported in 1.0.
+- **macOS on Apple Silicon.** This is the platform that is tested. Windows and Linux should work, since the add-on is pure Python, but they aren't tested. Intel Macs aren't supported.
 - **An account on one of three clouds,** with billing set up, and that cloud's **command-line tool** for signing in: a Google Cloud project and Google's `gcloud`, an AWS account and the AWS CLI, or an Azure subscription and the Azure CLI. Each has a setup guide; "[Choose a cloud](#choose-a-cloud)" below links them.
 - Optional: **Docker Desktop** or **OrbStack** to run the machine on your own computer instead ("local mode"), for trying the add-on without a cloud account.
 
@@ -207,7 +207,7 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 
 ## Supported platforms
 
-| Platform | Status in 1.0 |
+| Platform | Status |
 |---|---|
 | macOS on Apple Silicon | supported and tested |
 | Windows, Linux | should work, not tested |

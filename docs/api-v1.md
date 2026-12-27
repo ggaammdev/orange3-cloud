@@ -4,7 +4,7 @@ The add-on talks to its cloud machine only through this HTTP API. The machine ru
 
 The models named below are Pydantic models in [`orangecontrib/cloud/protocol/`](../orangecontrib/cloud/protocol/), which both the add-on and the server import: errors in `errors.py`, the machine's info in `machine.py`, uploads, tables and statistics in `tables.py`, jobs and stored objects in `jobs.py`, and the version, headers and content types in `wire.py`. The list of endpoints in `endpoints.py`, `ENDPOINTS`, is the reference; this page explains it.
 
-The table endpoints that replay recorded steps and compute statistics (`derive`, `stats`), and the inputs and options of each job kind, are subject to change before 1.0.
+The table endpoints that replay recorded steps and compute statistics (`derive`, `stats`), and the inputs and options of each job kind, can change in any release of the add-on. The add-on and the machine always run the same version, so only code that calls the API by itself has to follow.
 
 ## Conventions
 
@@ -295,7 +295,7 @@ Replays the steps that Orange's own data-changing widgets (Select Columns, Selec
   - A categorical column made by Feature Constructor must give, on all rows, only values in its list of values. Without a list, Feature Constructor took the values from the placeholder row. Otherwise: "'big' gives values that aren't in its list (no). List all values in Feature Constructor."
 - A malformed `steps` part gives `400 bad_request`.
 
-Subject to change before 1.0.
+Can change in any release.
 
 #### `POST /v1/tables/{id}/stats`
 
@@ -329,7 +329,7 @@ Computes statistics on all rows of the table, for the Cloud viewers, and returns
   - `missing` (Cloud Data Info): the missing values of whole parts of the table. The answer has `n_rows` and `parts`, a `dict` with `attributes`, `class_vars` and `metas`, each with `missing` (how many values are missing), `cells` (how many there are) and `sparse` (whether they are stored as a sparse matrix).
 - A column that doesn't exist, isn't numeric where it must be, or a `group_by` that isn't categorical gives `400 bad_request` with a message.
 
-Subject to change before 1.0.
+Can change in any release.
 
 #### `POST /v1/tables/{id}/file`
 
@@ -387,7 +387,7 @@ Example `spec` for cross-validation of two learners, with a pickle part `learner
 {"kind": "evaluate", "inputs": {"data": "t-1"}, "params": {"method": "cross_validation", "folds": 10, "stratified": true}, "parts": ["learners"]}
 ```
 
-Job kinds (`JobKind`). Inputs, options and outputs are indicative and subject to change before 1.0:
+Job kinds (`JobKind`). Inputs, options and outputs are indicative and can change in any release:
 
 | Kind | Inputs and parts | Result |
 |---|---|---|

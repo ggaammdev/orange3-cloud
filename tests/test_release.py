@@ -30,7 +30,7 @@ def test_readme_links_for_pypi(tmp_path):
     """PyPI shows the README without the repository: its relative links and
     images point to the repository at the version's tag."""
     text = "![Shot](docs/a.png) [Guide](docs/setup.md) [Up](#costs) [Orange](https://x.org)"
-    assert release.readme_for_pypi(text, "o/r", "v1.2.3") == (
+    assert release.absolute_links(text, "o/r", "v1.2.3") == (
         "![Shot](https://raw.githubusercontent.com/o/r/v1.2.3/docs/a.png) "
         "[Guide](https://github.com/o/r/blob/v1.2.3/docs/setup.md) "
         "[Up](https://github.com/o/r/blob/v1.2.3/README.md#costs) [Orange](https://x.org)"
@@ -55,9 +55,14 @@ def test_publishing_needs_the_committed_version_and_a_changelog(tmp_path):
     with pytest.raises(release.ReleaseError, match="no section"):
         release.prepare(tmp_path, "1.2.3", publish=True)
     (tmp_path / "CHANGELOG.md").write_text(
-        "# Changelog\n\n## [1.2.3] - 2026-12-01\n\n- New.\n\n## 1.2.2\n\n- Old.\n"
+        "# Changelog\n\n## [1.2.3] - 2026-12-01\n\n- New: [a](docs/a.md), [b](#122).\n\n"
+        "## 1.2.2\n\n- Old.\n"
     )
-    assert release.prepare(tmp_path, "1.2.3", publish=True) == "- New."
+    # A GitHub release doesn't resolve relative links, so the notes have none.
+    assert release.prepare(tmp_path, "1.2.3", publish=True, repository="o/r") == (
+        "- New: [a](https://github.com/o/r/blob/v1.2.3/docs/a.md), "
+        "[b](https://github.com/o/r/blob/v1.2.3/CHANGELOG.md#122)."
+    )
     assert 'version = "1.2.3"' in (tmp_path / "pyproject.toml").read_text()
 
 
