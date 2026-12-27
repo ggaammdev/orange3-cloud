@@ -81,7 +81,6 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 
@@ -96,6 +95,12 @@ from orangecontrib.cloud.protocol.recipes.template import TemplateColumns
 from orangecontrib.cloud.protocol.tables import DeriveRequest
 from orangecontrib.cloud.server.expressions import RANDOM_NAMES
 from orangecontrib.cloud.server.jobs import get_jobs, read_multipart
+from orangecontrib.cloud.server.ops.new_columns import (
+    check_categorical,
+    new_variables,
+    with_new_columns,
+)
+from orangecontrib.cloud.server.ops.parallel import JobProgress
 from orangecontrib.cloud.server.ops.parts import RecipeParts, free_memory, parallel_plan
 from orangecontrib.cloud.server.resources import worker_threads
 from orangecontrib.cloud.server.room import make_room
@@ -110,7 +115,6 @@ __all__ = [
     "NO_VALUES_MESSAGE",
     "SPLIT_MESSAGE",
     "UNSUPPORTED_MESSAGE",
-    "check_categorical",
     "check_fit_memory",
     "check_transform",
     "claim_kept",
@@ -121,7 +125,6 @@ __all__ = [
     "router",
 ]
 
-_MAPPING_CAST = "Orange.widgets.data.owfeatureconstructor.MappingTransformCast"
 _MAPPING_TRANSFORM = "Orange.preprocess.transformation.MappingTransform"
 _DISCRETIZER = "Orange.preprocess.discretize.Discretizer"
 _CREATE_CLASS = "Orange.widgets.data.owcreateclass"
@@ -184,12 +187,6 @@ DISCRETIZED_MESSAGE = (
     "placeholder row. On cloud data, use Cloud Discretize, or Discretize in "
     "Cloud Preprocess."
 )
-VALUES_MESSAGE = (
-    "'{name}' gives values that aren't in its list ({values}). "
-    "List all values in Feature Constructor."
-)
-#: Rows whose Feature Constructor values are checked at a time.
-CHECK_ROWS = 1_000_000
 
 TOO_LARGE_MESSAGE = (
     "{work} on {rows:,} rows needs at least {needed:.1f} GB of memory, but "
@@ -204,13 +201,6 @@ def _refuse(message: str) -> OperationError:
 # --------------------------------------------------------------------------
 # Checks
 # --------------------------------------------------------------------------
-
-
-def _new_variables(domain: Any, source: Any) -> Iterator[Any]:
-    """Variables of ``domain`` that ``source`` (a Domain) doesn't have."""
-    for var in domain.variables + domain.metas:
-        if var not in source:
-            yield var
 
 
 def _not_allowed(var: Any, compute_value: Any) -> OperationError:
@@ -260,40 +250,8 @@ def check_transform(domain: Any, source: Any) -> None:
     """Refuse a transform to ``domain`` from the ``source`` domain if a new
     column, or a column it is computed from, learned from data."""
     seen: set[int] = set()
-    for var in _new_variables(domain, source):
+    for var in new_variables(domain, source):
         _check_variable(var, source, seen)
-
-
-def _outside_values(var: Any, func: Any, table: Any) -> bool:
-    """Whether Feature Constructor's ``func`` gives values outside ``var``'s
-    list on any row of ``table``."""
-    if qualified_class_name(func.cast) == _MAPPING_CAST:
-        # No list was given, so Feature Constructor took the values that the
-        # expression gave on the placeholder row. Orange alone takes them from
-        # all rows: as text, the same way.
-        as_text = type(func)(func.expression, func.args, use_values=func.use_values)
-        found = {str(value) for value in as_text(table)}
-        return not found <= set(var.values)
-    for start in range(0, len(table), CHECK_ROWS):
-        # In parts: an expression makes Python objects for every row.
-        codes = np.asarray(func(table[start : start + CHECK_ROWS]), dtype=float)
-        codes = codes[np.isfinite(codes)]
-        valid = (codes >= 0) & (codes < len(var.values)) & (codes == np.round(codes))
-        if not valid.all():
-            return True
-    return False
-
-
-def check_categorical(domain: Any, table: Any) -> None:
-    """Refuse a transform of ``table`` to ``domain`` if a categorical column
-    made by Feature Constructor gives values that aren't in its list."""
-    for var in _new_variables(domain, table.domain):
-        func = var.compute_value
-        if not var.is_discrete or qualified_class_name(func) != FEATURE_FUNC:
-            continue
-        if _outside_values(var, func, table):
-            values = ", ".join(var.values)
-            raise _refuse(VALUES_MESSAGE.format(name=var.name, values=values))
 
 
 def _random_column(var: Any, source: Any) -> bool:
@@ -480,9 +438,11 @@ def replay(
     """``table`` after the steps, checked as the module describes.
     ``after_step(i, table)`` gets the table after each step but the last."""
     for i, (kind, value) in enumerate(steps):
+        report = None
         if ctx is not None:
-            ctx.check_cancelled()
-            ctx.progress(i / len(steps), f"Step {i + 1} of {len(steps)}: {describe(kind, value)}")
+            status = f"Step {i + 1} of {len(steps)}: {describe(kind, value)}"
+            report = JobProgress(ctx, status).progress(i / len(steps), (i + 1) / len(steps))
+            report(0, 1)
         if kind == "preprocess":
             if isinstance(value, TemplateColumns):
                 check_categorical(value.new_domain, table)
@@ -495,9 +455,8 @@ def replay(
             table = value(table)
         elif value != table.domain:
             check_transform(value, table.domain)
-            check_categorical(value, table)
             make_room(ctx, transform_bytes(table, value))
-            table = table.transform(value)
+            table = with_new_columns(table, value, ctx, report)
         if after_step is not None and i < len(steps) - 1:
             after_step(i, table)
     return table

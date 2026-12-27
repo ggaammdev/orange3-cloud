@@ -2,6 +2,10 @@
 
 The changes in each release of orange3-cloud.
 
+## Unreleased
+
+- **Feature Constructor is faster on large cloud tables.** The machine computes the new columns on all its cores instead of one, and only once instead of twice for categorical ones. On 3 million taxi trips it took a quarter of the time on 8 cores. The values are the same.
+
 ## 1.1.0
 
 **Every widget of Orange now has its place in a cloud workflow.** There are 46 new Cloud widgets, 66 in all. Where one of Orange's own widgets can't work on a cloud table, there is a Cloud widget with the same name and options, and it computes on all rows on the machine. The others work as they are, or on your computer. [docs/supported-widgets.md](docs/supported-widgets.md) lists all of them. Workflows from earlier versions open as before.
