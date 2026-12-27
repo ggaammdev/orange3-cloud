@@ -133,9 +133,11 @@ On every push to `main`, CI publishes the tested image to a **private** Artifact
 <region>-docker.pkg.dev/<project>/orange3-cloud/machine:dev-<sha>    # one commit (first 7 characters of its hash)
 ```
 
+The registry keeps the newest three images and deletes older ones by itself, within about a day (`KEEP_IMAGES` in `scripts/setup-dev-registry.sh`). For an older commit, build the image again from its checkout, as above.
+
 Development images contain unreleased code, so they never go to a public registry. Only amd64 is built, because the cloud machines are x86-64.
 
-CI signs in to Google Cloud without a stored key (Workload Identity Federation): GitHub's OIDC token is accepted only for pushes to `main` of this repository, and lets the workflow act as a service account that can push to that one repository and do nothing else. `scripts/setup-dev-registry.sh` sets this up once in the test project and can safely be run again. It reads the project, region and `gcloud` configuration from `.orange3-cloud-dev.env`, creates the Artifact Registry repository `orange3-cloud`, the service account, the workload identity pool and provider, and stores these GitHub Actions secrets and variable, which the workflow reads (the repository itself contains none of these values). The project's ID and number are secrets, so that the workflow's logs, which anyone can read in a public repository, show them masked:
+CI signs in to Google Cloud without a stored key (Workload Identity Federation): GitHub's OIDC token is accepted only for pushes to `main` of this repository, and lets the workflow act as a service account that can push to that one repository and do nothing else. `scripts/setup-dev-registry.sh` sets this up once in the test project and can safely be run again. It reads the project, region and `gcloud` configuration from `.orange3-cloud-dev.env`, creates the Artifact Registry repository `orange3-cloud` with its cleanup rule, the service account, the workload identity pool and provider, and stores these GitHub Actions secrets and variable, which the workflow reads (the repository itself contains none of these values). The project's ID and number are secrets, so that the workflow's logs, which anyone can read in a public repository, show them masked:
 
 | Name | Kind | Value |
 |---|---|---|
@@ -199,7 +201,7 @@ gh workflow run release.yml -f version=1.0.0rc1
 gh run download <run-id> -n dist -D /tmp/rc1
 ```
 
-An add-on whose version is a release runs the public image of that version, and for a release candidate such as `1.0.0rc1` that image doesn't exist (only `.dev` and local versions are development versions). To try a trial's wheel on a cloud, build a development image with it (see "Development images"), push it to the private registry with its own tag, for example `dev-1.0.0rc1`, and point the add-on at it with `ORANGE3_CLOUD_GCP_IMAGE`, `ORANGE3_CLOUD_AWS_IMAGE` or `ORANGE3_CLOUD_AZURE_IMAGE`.
+An add-on whose version is a release runs the public image of that version, and for a release candidate such as `1.0.0rc1` that image doesn't exist (only `.dev` and local versions are development versions). To try a trial's wheel on a cloud, build a development image with it (see "Development images"), push it to the private registry with its own tag, for example `dev-1.0.0rc1`, and point the add-on at it with `ORANGE3_CLOUD_GCP_IMAGE`, `ORANGE3_CLOUD_AWS_IMAGE` or `ORANGE3_CLOUD_AZURE_IMAGE`. The registry deletes it once three newer images are there, so don't push to `main` too often while you test, or push it again.
 
 ## Cloud test accounts
 

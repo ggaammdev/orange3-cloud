@@ -3,7 +3,8 @@
 #
 # In the Google Cloud test project (see scripts/setup-gcp-test-project.sh) it
 # creates:
-#   - the Artifact Registry Docker repository "orange3-cloud",
+#   - the Artifact Registry Docker repository "orange3-cloud", which keeps only
+#     the newest images (KEEP_IMAGES) and deletes older ones by itself,
 #   - a service account that may push to that repository, and nothing else,
 #   - read access to that repository for the project's default Compute Engine
 #     service account, which development machines run as,
@@ -32,6 +33,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/.orange3-cloud-dev.env"
 AR_REPO="orange3-cloud"
+KEEP_IMAGES=3  # every push to main adds one
 SA_NAME="orange3-cloud-dev-images"
 READER_NAME="orange3-cloud-image-reader"
 POOL="orange3-cloud-github"
@@ -47,7 +49,7 @@ APIS=(
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --github-repo) GITHUB_REPO="$2"; shift 2 ;;
-    -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -98,6 +100,28 @@ else
     --description="orange3-cloud development machine images (private)" \
     --labels=orange3-cloud=true >/dev/null
   did "created repository"
+fi
+# Google deletes what a Delete rule matches and no Keep rule does, about once a day.
+CLEANUP="$(printf '[
+  {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"tagState": "any"}},
+  {"name": "keep-newest", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": %d}}
+]' "$KEEP_IMAGES")"
+has_cleanup() {  # the repository's JSON on stdin; how many images it keeps
+  python3 -c 'import json, sys
+repository = json.load(sys.stdin)
+rules = {name: (rule["action"], rule.get("condition", {}).get("tagState"),
+                rule.get("mostRecentVersions", {}).get("keepCount"))
+         for name, rule in (repository.get("cleanupPolicies") or {}).items()}
+wanted = {"delete-old": ("DELETE", "ANY", None), "keep-newest": ("KEEP", None, int(sys.argv[1]))}
+sys.exit(bool(repository.get("cleanupPolicyDryRun")) or rules != wanted)' "$1"
+}
+if g artifacts repositories describe "$AR_REPO" --location="$REGION" --format=json 2>/dev/null |
+  has_cleanup "$KEEP_IMAGES"; then
+  ok "keeps the newest $KEEP_IMAGES images"
+else
+  g artifacts repositories set-cleanup-policies "$AR_REPO" --location="$REGION" \
+    --policy=<(printf '%s' "$CLEANUP") --no-dry-run >/dev/null
+  did "keeps the newest $KEEP_IMAGES images"
 fi
 
 say "3. Service account '$SA_NAME'"
