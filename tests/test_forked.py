@@ -191,6 +191,24 @@ def _in_thread(parts, name, errors):
     return thread
 
 
+def test_forgotten_memory_is_free():
+    """What the worker lets go of is free if the zygote forgot it when it started."""
+    size = 64 * 2**20
+    freed = []
+    for forgets in (False, True):
+        tables = {"large": np.ones(size // 8)}
+        parts = ForkedParts(work, forget=tables.clear if forgets else None)
+        parts.start()
+        try:
+            parts.run("one", ("sum", 10))  # it has started
+            before = parts.memory()
+            tables.clear()
+            freed.append(size - (parts.memory() - before))
+        finally:
+            parts.close()
+    assert freed[0] < size // 4 and freed[1] > size * 3 // 4
+
+
 def test_stop_and_close(parts):
     stop = threading.Event()
     started = time.monotonic()

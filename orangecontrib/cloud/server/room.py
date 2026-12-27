@@ -17,6 +17,13 @@ fits. While there is enough memory, nothing is dropped.
   waited for: a widget that just got its ID is about to use it.
 * A table that shares its arrays with one that stays (a slice of it, or its
   annotated rows) frees only its own arrays, and stays if it has none.
+* Work that can do with less, but is faster with more, calls :func:`drop_idle`:
+  tables go only if that frees all it asks for.
+
+The processes that the worker forks (:mod:`.forked`) have its tables too, and a
+table's memory is free only when they let go of it as well. So they forget at
+their start what :func:`idle_tables` gives, and :func:`drop_idle` leaves alone
+the others that they have (``ForkedParts.holds``).
 
 A widget whose table is gone gets ``not_found``. Its handle has the recorded
 steps, so it resolves them again and gets the same table under a new ID.
@@ -26,6 +33,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from collections.abc import Collection
 from typing import Any
 
 import numpy as np
@@ -34,7 +42,7 @@ from orangecontrib.cloud.protocol.memory import table_arrays
 from orangecontrib.cloud.server.resources import memory_budget
 from orangecontrib.cloud.server.worker import JobContext, WorkerStore
 
-__all__ = ["RECENT_SECONDS", "make_room"]
+__all__ = ["RECENT_SECONDS", "drop_idle", "idle_tables", "make_room"]
 
 #: Tables used this recently stay for the widget that got their ID: more than
 #: the time between its polls of a finished job, and between its requests.
@@ -55,11 +63,23 @@ def _blocks(table: Any) -> dict[int, int]:
     return blocks
 
 
-def _may_go(store: WorkerStore) -> dict[str, dict[int, int]]:
-    """The derived tables that nothing is using, in the order in which they
-    go, each with the blocks (:func:`_blocks`) that no table that stays holds.
+def _has_texts(table: Any) -> bool:
+    return any(array.size and array.dtype == object for array in table_arrays(table))
+
+
+def idle_tables(store: WorkerStore) -> list[str]:
+    """The derived tables that a forked process can let go of: nothing is using them,
+    and none has a column of texts. Letting go of texts writes to each of them, and so
+    copies their memory first, which the processes share with the worker."""
+    with store.lock:
+        return [i for i in store.droppable() if not _has_texts(store.tables[i])]
+
+
+def _may_go(store: WorkerStore, held: Collection[str] = ()) -> dict[str, dict[int, int]]:
+    """The derived tables that nothing is using, but for those ``held``, in the order in
+    which they go, each with the blocks (:func:`_blocks`) that no table that stays holds.
     Tables without such blocks are left out."""
-    ids = store.droppable()
+    ids = [i for i in store.droppable() if i not in held]
     going = set(ids)
     # Copies: jobs add tables and objects meanwhile.
     stay = [table for i, table in list(store.tables.items()) if i not in going]
@@ -75,24 +95,52 @@ def _may_go(store: WorkerStore) -> dict[str, dict[int, int]]:
     return may_go
 
 
+def _going(
+    may_go: dict[str, dict[int, int]], idle: list[str], shortage: int
+) -> tuple[list[str], int]:
+    """Which of the ``idle`` tables go so that ``shortage`` bytes are free, and how many
+    bytes are missing then (0 or less: none)."""
+    holders = Counter(block for blocks in may_go.values() for block in blocks)
+    going = []
+    for table_id in idle:
+        if shortage <= 0:
+            break
+        going.append(table_id)
+        for block, size in may_go[table_id].items():
+            holders[block] -= 1
+            if not holders[block]:
+                shortage -= size
+    return going, shortage
+
+
 def _drop(ctx: JobContext, shortage: int, used_before: float) -> tuple[bool, bool]:
     """Drop tables last used before ``used_before`` until ``shortage`` bytes
     are free. Returns whether any was dropped, and whether any is left."""
     with ctx.store.lock:
         may_go = _may_go(ctx.store)
         idle = [i for i in may_go if ctx.store.last_used[i] <= used_before]
-        holders = Counter(block for blocks in may_go.values() for block in blocks)
-        dropped = 0
-        for table_id in idle:
-            if shortage <= 0:
-                break
+        going, _ = _going(may_go, idle, shortage)
+        for table_id in going:
             ctx.release_table(table_id)
-            dropped += 1
-            for block, size in may_go[table_id].items():
-                holders[block] -= 1
-                if not holders[block]:
-                    shortage -= size
-        return dropped > 0, dropped < len(may_go)
+        return bool(going), len(going) < len(may_go)
+
+
+def drop_idle(
+    ctx: JobContext, needed: int, held: Collection[str] = (), partly: bool = False
+) -> bool:
+    """Drop derived tables that free ``needed`` more bytes, without waiting for those used
+    just now. If all that may go free less, none goes, or all of them if ``partly``. Those
+    ``held`` by processes stay. Returns whether any went."""
+    with ctx.store.lock:
+        may_go = _may_go(ctx.store, held)
+        used_before = time.monotonic() - RECENT_SECONDS
+        idle = [i for i in may_go if ctx.store.last_used[i] <= used_before]
+        going, missing = _going(may_go, idle, needed)
+        if missing > 0 and not partly:
+            return False
+        for table_id in going:
+            ctx.release_table(table_id)
+        return bool(going)
 
 
 def make_room(ctx: JobContext | None, needed: int) -> int:

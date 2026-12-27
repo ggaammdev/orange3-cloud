@@ -413,9 +413,9 @@ class TestRealTaxi(RealTaxi, base.WidgetTest):
         self.check_rows(widgets, report)
 
     def after_workflow(self, widgets, session, report):
-        """Each viewer's statistics once more, one at a time, on the tables
-        already derived: the time the machine takes to compute them on all
-        rows. (``smoothing`` doesn't change these statistics; another value
+        """Each viewer's table, which the machine makes again if it dropped it, and
+        its statistics once more, one at a time: the time the machine takes to
+        compute them on all rows. (``smoothing`` doesn't change these statistics; another value
         only keeps the machine from answering from its cache.)"""
         from orangecontrib.cloud.data.remote_table import resolve
         from orangecontrib.cloud.protocol.tables import StatsKind, StatsRequest
@@ -436,14 +436,16 @@ class TestRealTaxi(RealTaxi, base.WidgetTest):
 
         requests = dict(zip(VIEWERS, (distribution, density, boxes, boxes), strict=True))
         client, machine_id = session.client, session.handle.machine_id
-        report["viewer_seconds"] = {}
+        report["table_seconds"], report["viewer_seconds"] = {}, {}
         for title in VIEWERS:
             w = widgets[title]
+            t0 = time.monotonic()
             table_id = resolve(w.data, client, machine_id)
+            report["table_seconds"][title] = round(time.monotonic() - t0, 1)
             t0 = time.monotonic()
             client.stats(table_id, requests[title](w, w.data.domain))
             report["viewer_seconds"][title] = round(time.monotonic() - t0, 1)
-        print("Viewers:", report["viewer_seconds"])
+        print("Tables:", report["table_seconds"], "viewers:", report["viewer_seconds"])
 
 
 # ----------------------------------------------------------------------

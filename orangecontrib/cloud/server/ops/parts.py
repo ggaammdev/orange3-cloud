@@ -17,11 +17,17 @@ the worker's threads, and those that run go on to their end.
 **Memory.** A part starts only while the memory counted for the running
 parts and the new one fits in the budget: 0.9 × the worker's memory limit,
 less what the worker uses when the parts start, and at most what the machine
-has available then (derived tables go first when the parts need their memory,
-:mod:`..room`). The processes of other jobs that run now have their share of it
+has available then. The processes of other jobs that run now have their share of it
 (:func:`..forked.others_memory`), so two jobs don't both plan with all of it, and
 so do the predictions that the parts give the worker (:attr:`Run.result_bytes`).
 One part of each job always runs.
+
+Derived tables (:mod:`..room`) go for the predictions and for the first part, if they must.
+More of them go only if one more part can really run then: when it is known what it and those
+that run need, because a part of each of their learners is done, and the tables that may go
+free enough for it (:meth:`_PartRunner._after_making_room`). Otherwise they would be gone for
+nothing, and to make them again can take many minutes. They also go, as many as it takes,
+while a part that runs alone uses more than the budget.
 
 Each process's own memory (USS) is sampled while it runs. A learner's parts
 count with :data:`MIN_PART_MEMORY_FACTOR` × the tables until one of them uses
@@ -68,7 +74,7 @@ from orangecontrib.cloud.server.forked import (
 from orangecontrib.cloud.server.ops.learners import limit_cores
 from orangecontrib.cloud.server.ops.learners import train as train_model
 from orangecontrib.cloud.server.resources import LIMIT_SHARE, memory_limit, rss, worker_threads
-from orangecontrib.cloud.server.room import make_room
+from orangecontrib.cloud.server.room import drop_idle, idle_tables, make_room
 from orangecontrib.cloud.server.worker import (
     JobContext,
     OperationError,
@@ -124,6 +130,11 @@ def _all_processes_memory() -> int:
 def free_memory() -> int:
     """The memory for the processes of a job that starts now."""
     return max(0, _all_processes_memory() - forked.others_memory(None))
+
+
+def _least_memory(min_part_bytes: int) -> int:
+    """What is counted for a part that nothing is known about."""
+    return int((1 + MEMORY_MARGIN) * min_part_bytes)
 
 
 def parallel_plan(n_parts: int, threads: int, part_bytes: int, free_bytes: int) -> tuple[int, int]:
@@ -227,6 +238,27 @@ def run_part(job_id: str, fold: int, learner_i: int, n_jobs: int) -> str:
     return DONE
 
 
+def _start_processes(
+    work: Callable[[Any], Any],
+    shared: Sequence[Any] = (),
+    make_room: Callable[[int], int] | None = None,
+) -> ForkedParts:
+    """Started :class:`~..forked.ForkedParts`, which let go of the idle derived tables: when
+    the worker drops one, its memory is free."""
+    _trim_memory()  # so that the zygote doesn't keep freed memory
+    store = worker_store()
+    idle = idle_tables(store)
+
+    def forget() -> None:
+        for table_id in idle:
+            store.tables.pop(table_id, None)
+
+    parts = ForkedParts(work, shared, make_room, forget)
+    parts.start()
+    parts.holds = set(store.derived_from) - set(idle)
+    return parts
+
+
 class RecipeParts:
     """Runs ``work(i)`` for the parts of a recipe in processes of their own, each with
     ``n_jobs`` cores, which end at once when the job is cancelled. Only on Linux and in
@@ -246,11 +278,9 @@ class RecipeParts:
         self.part_bytes = part_bytes
         #: Which Dask worker this is: the threads that call :meth:`run` don't know it.
         self._context = contextvars.copy_context()
-        _trim_memory()  # so that the zygote doesn't keep freed memory
-        self.forked = ForkedParts(
+        self.forked = _start_processes(
             functools.partial(_with_cores, work, n_jobs), shared, self._make_room
         )
-        self.forked.start()
 
     def _make_room(self, needed: int) -> int:
         return self._context.copy().run(make_room, self.ctx, needed)
@@ -389,15 +419,14 @@ def _run_in_worker(ctx: JobContext, runner: _PartRunner, min_part_bytes: int) ->
     from distributed import worker_client
 
     run = runner.run
+    # The rest goes when it is known what the parts need. Now, so that no process has it.
+    make_room(ctx, run.result_bytes + _least_memory(min_part_bytes))
     if forked.available():
-        _trim_memory()  # so that the zygote doesn't keep freed memory
-        run.forked = ForkedParts(functools.partial(_fit_with_cores, run))
-        run.forked.start()
+        run.forked = _start_processes(functools.partial(_fit_with_cores, run))
     try:
         with worker_client() as client:
             runner.client = client
             try:
-                make_room(ctx, min_part_bytes)
                 runner.run_side_by_side(min_part_bytes)
             finally:
                 if runner.running:
@@ -416,13 +445,15 @@ class _PartRunner:
         self.done = 0
         self.todo = list(keys)
         self.threads = worker_threads()
-        #: Most parts at a time: fewer after one ran out of memory.
-        self.limit = min(self.threads, max_parallel or self.threads)
+        #: Most parts at a time, and as many as may run now: fewer after one ran out of memory.
+        self.limit = self.most = min(self.threads, max_parallel or self.threads)
         self.schedule = Schedule()
         self.running: dict[Any, Key] = {}
         self.started: dict[Key, float] = {}
         self.cores: dict[Key, int] = {}  #: of each part that was started
         self.sampled = 0.0
+        self.measured: set[Key] = set()  #: parts whose memory was sampled
+        self.known: set[int] = set()  #: learners with such a part that is done
         self.free = 0  #: for the processes of all jobs, when the parts start
         self.client: Any = None  #: the worker's Dask client
 
@@ -478,6 +509,8 @@ class _PartRunner:
                 self.todo.insert(0, key)
                 self.schedule.run_again += 1
             else:
+                if key in self.measured:
+                    self.known |= set(self.schedule.part_memory) if self.run.alike else {key[1]}
                 self.report(key)
 
     def _outcome(self, future: Any) -> str:
@@ -495,22 +528,19 @@ class _PartRunner:
     def run_side_by_side(self, min_part_bytes: int) -> None:
         """Run the parts, as many at a time as cores and memory allow."""
         schedule, todo = self.schedule, self.todo
-        floor = int((1 + MEMORY_MARGIN) * min_part_bytes)
+        floor = _least_memory(min_part_bytes)
         schedule.part_memory = {learner_i: floor for _, learner_i in todo}
-        possible = min(self.limit, len(todo))
-        make_room(self.ctx, floor * possible + self.run.result_bytes)
         self.free = _all_processes_memory() - self.run.result_bytes
         if self.run.forked is not None:
             self.free -= self.run.forked.memory()  # the zygote's
         while self.todo or self.running:
             with _PLANNING:
-                budget = self._budget()
-                while (key := self._startable(budget)) is not None:
-                    self.submit(key, self._cores_for(key, budget))
+                while (key := self._startable() or self._after_making_room()) is not None:
+                    self.submit(key, self._cores_for(key, self._budget()))
                 self._count_running()
             schedule.parallel = max(schedule.parallel, len(self.running))
             self.collect(0.5)
-            self._watch_processes(self._budget())
+            self._watch_processes()
 
     def _budget(self) -> int:
         """The memory for this job's parts: other jobs' processes have theirs."""
@@ -525,15 +555,49 @@ class _PartRunner:
         if self.run.forked is not None:
             self.run.forked.counted = self._counted()
 
-    def _startable(self, budget: float) -> Key | None:
+    def _startable(self) -> Key | None:
         """The next part that may start now, if any."""
         if not self.todo or len(self.running) >= self.limit:
             return None
-        part_memory, committed = self.schedule.part_memory, self._counted()
+        budget = self._budget()
         for key in self.todo:
-            if not self.running or committed + part_memory[key[1]] <= budget:
+            if not self.running or self._shortage(key, budget) <= 0:
                 return key
         return None
+
+    def _shortage(self, key: Key, budget: int) -> int:
+        """How much memory is missing for the part ``key`` besides those that run."""
+        return self._counted() + self.schedule.part_memory[key[1]] - budget
+
+    def _after_making_room(self) -> Key | None:
+        """The part that may start because derived tables went for it: the one that needs the
+        least, of the learners whose parts' memory is known. ``None`` if too few may go (then
+        none goes), or if a part runs that may still need more."""
+        if self.run.forked is None or len(self.running) >= self.most:
+            return None
+        known = [key for key in self.todo if key[1] in self.known]
+        if not known or any(learner_i not in self.known for _, learner_i in self.running.values()):
+            return None
+        key = min(known, key=lambda key: self.schedule.part_memory[key[1]])
+        shortage = self._shortage(key, self._budget())
+        if shortage <= 0:  # fewer run at a time since they used more than there is
+            return None
+        # A little less is enough: what is counted for a part has this margin.
+        if self._drop_tables(shortage) < (1 - MEMORY_MARGIN) * shortage:
+            return None
+        self.limit = max(self.limit, len(self.running) + 1)
+        return key
+
+    def _drop_tables(self, needed: int, partly: bool = False) -> int:
+        """Drop derived tables for the parts (:func:`~..room.drop_idle`). Returns how much
+        more memory the parts have then."""
+        before = _all_processes_memory()
+        if not drop_idle(self.ctx, needed, forked.held_tables(), partly):
+            return 0
+        _trim_memory()
+        freed = max(0, _all_processes_memory() - before)
+        self.free += freed
+        return freed
 
     def _cores_for(self, key: Key, budget: float) -> int:
         """The cores for the part ``key``, which starts now: its share if as many parts like
@@ -544,9 +608,10 @@ class _PartRunner:
         taken = sum(self.cores[k] for k in self.running.values())
         return max(1, min(cores, self.threads - taken))
 
-    def _watch_processes(self, budget: float) -> None:
+    def _watch_processes(self) -> None:
         """Sample the processes' memory: raise their learners' estimates, and
-        stop the part started last if they use more than the budget."""
+        stop the part started last if they use more than the budget. If only one
+        runs, derived tables go instead."""
         running = list(self.running.values())
         now = time.monotonic()
         if self.run.forked is None or not running or now - self.sampled < SAMPLE_SECONDS:
@@ -554,10 +619,16 @@ class _PartRunner:
         self.sampled = now
         part_memory = self.schedule.part_memory
         used = {key: self.run.forked.memory(_part_name(key)) for key in running}
+        self.measured |= {key for key, uss in used.items() if uss}
         for (_, learner_i), uss in used.items():
             for i in part_memory if self.run.alike else (learner_i,):
                 part_memory[i] = max(part_memory[i], int((1 + MEMORY_MARGIN) * uss))
-        if len(running) > 1 and sum(used.values()) > budget:
+        shortage = sum(used.values()) - self._budget()
+        if shortage <= 0:
+            return
+        if len(running) > 1:
             last = max(running, key=self.started.__getitem__)
             self.run.forked.stop(_part_name(last))
             self.limit = len(running) - 1
+        else:
+            self._drop_tables(shortage, partly=True)

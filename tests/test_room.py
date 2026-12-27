@@ -1,11 +1,12 @@
 """Derived tables are dropped when work needs their memory (``server/room.py``):
 which ones may go and in what order, and that widgets still get the right rows."""
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import pytest
-from Orange.data import ContinuousVariable, Domain, Table
+from Orange.data import ContinuousVariable, Domain, StringVariable, Table
 from Orange.data import filter as data_filter
 from Orange.data.filter import FilterContinuous, Values
 from Orange.preprocess import Impute, Normalize, PreprocessorList, Randomize, impute
@@ -25,7 +26,7 @@ from orangecontrib.cloud.protocol.recipes.selection import (
     SelectedRows,
 )
 from orangecontrib.cloud.server import room
-from orangecontrib.cloud.server.ops import derive
+from orangecontrib.cloud.server.ops import derive, parts
 from orangecontrib.cloud.server.worker import JobContext, OperationError, WorkerStore
 from orangecontrib.cloud.widgets.owclouddatatable import OWCloudDataTable
 
@@ -207,6 +208,50 @@ def test_shared_arrays_free_nothing(machine):
         pass
     machine.select(4)
     assert machine.has(part, annotated, parent, child, *others) == [1, 0, 0, 0, 1, 1, 1]
+
+
+def test_all_or_nothing(machine):
+    """What is only faster with more memory gets it only if enough can go. Forked processes
+    let go of idle tables without texts; what they still hold stays."""
+    ids = [machine.select(i) for i in range(4)]
+    size = room._blocks(machine.store.tables[ids[0]])
+    one = sum(size.values())
+    ctx = machine.job({})
+    assert not room.drop_idle(ctx, 5 * one) and all(machine.has(*ids))
+    assert room.drop_idle(ctx, one // 2, held={ids[0]}) and machine.has(*ids) == [1, 0, 1, 1]
+    assert machine.store.hold("j-queued", [ids[3]]) == []
+    assert room.idle_tables(machine.store) == [ids[0], ids[2]]
+    texts = Domain([], metas=[StringVariable("text")])
+    machine.store.tables[ids[0]] = Table.from_list(texts, [["a"], ["b"]])
+    assert room.idle_tables(machine.store) == [ids[2]]
+    assert room.drop_idle(ctx, 5 * one, partly=True) and machine.has("t0", *ids) == [1, 0, 0, 0, 1]
+
+
+def test_parts_make_room_for_one_more(machine, monkeypatch):
+    """Cross-validation drops tables only when it knows what its parts need, and only if
+    another one can run then."""
+    monkeypatch.setattr(parts, "_all_processes_memory", machine.budget)
+    monkeypatch.setattr(parts, "worker_threads", lambda: 8)
+    ids = [machine.select(i) for i in range(4)]
+    run = parts.Run(None, None, None, [], ["small", "large"])
+    run.forked = SimpleNamespace(memory=lambda name=None: 0)
+    runner = parts._PartRunner(machine.job({}), run, [(1, 0), (1, 1)], None)
+    runner.free, runner.limit = machine.budget(), 1
+    runner.schedule.part_memory = {0: int(1.5 * TABLE), 1: int(3.5 * TABLE)}
+
+    def starts(running, known):
+        runner.running, runner.known = {"future": (0, running)}, known
+        return runner._after_making_room()
+
+    assert starts(running=0, known=set()) is None  # nothing is known yet
+    assert starts(running=1, known={0}) is None  # the one that runs may need more
+    assert starts(running=1, known={0, 1}) is None and all(machine.has(*ids))  # it doesn't fit
+    runner.most = 1
+    assert starts(running=0, known={0, 1}) is None and all(machine.has(*ids))
+    runner.most = 8
+    assert starts(running=0, known={0, 1}) == (1, 0) and runner.limit == 2
+    assert machine.has("t0", *ids) == [1, 0, 0, 0, 1]  # as many as it takes
+    assert runner._shortage((1, 0), runner._budget()) <= 0
 
 
 class TestDroppedTables(CloudTableTest):

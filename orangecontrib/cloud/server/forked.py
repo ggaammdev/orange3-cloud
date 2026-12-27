@@ -48,6 +48,10 @@ worker's memory too, and Dask stops a worker that uses too much, with all its ta
 large result is read only if there is room for both (:class:`ResultTooLarge`), and one at a
 time.
 
+**What the worker lets go of** meanwhile, such as a table, stays in the memory as long as the
+zygote or a child has it too. So the zygote first forgets what the work doesn't need
+(``forget``), and :func:`held_tables` says which tables would free nothing.
+
 **Several jobs at once** share the machine's memory. A job that starts processes says how
 much it counts for them (:attr:`ForkedParts.counted`), and :func:`others_memory` tells the
 other jobs, because a process that has just started doesn't use it yet.
@@ -90,6 +94,7 @@ __all__ = [
     "PartStopped",
     "ResultTooLarge",
     "available",
+    "held_tables",
     "others_memory",
     "used_memory",
 ]
@@ -162,6 +167,11 @@ def others_memory(parts: ForkedParts | None) -> int:
     return sum(max(other.counted, other.memory()) for other in list(_STARTED) if other is not parts)
 
 
+def held_tables() -> set[str]:
+    """The IDs of the derived tables that forked processes of any job have too."""
+    return set().union(*(parts.holds for parts in list(_STARTED)))
+
+
 def _die_with_parent(parent: int) -> None:
     """Have the kernel kill this process when its parent ends."""
     ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
@@ -222,7 +232,7 @@ class ForkedParts:
     """Runs ``work(args)`` in children of a zygote forked by :meth:`start`. A result
     may refer to the objects ``shared``, which the children have too: they aren't pickled.
     ``make_room`` gets the bytes that reading a large result takes, and gives those that are
-    free then.
+    free then. The zygote calls ``forget`` before all else: it must not use a lock.
 
     :meth:`run` may be called from many threads at once; each call blocks
     until its child ends. Pieces of work are named (``name``, unique while
@@ -234,10 +244,14 @@ class ForkedParts:
         work: Callable[[Any], Any],
         shared: Sequence[Any] = (),
         make_room: Callable[[int], int] | None = None,
+        forget: Callable[[], None] | None = None,
     ):
         self.work = work
         self._refs = {"shared": shared} if shared else None
         self._make_room = make_room
+        self._forget = forget
+        #: The derived tables of the worker that the processes have too.
+        self.holds: set[str] = set()
         #: The memory that the job counts for the children that run now.
         self.counted = 0
         self.zygote: int | None = None  #: the zygote's process ID
@@ -466,6 +480,8 @@ class ForkedParts:
             f.write(_OOM_SCORE_ADJ)
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, signal.SIG_DFL)
+        if self._forget is not None:
+            self._forget()
         me, children = os.getpid(), {}
         while True:
             if requests.poll(POLL_SECONDS):
