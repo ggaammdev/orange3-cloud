@@ -32,6 +32,10 @@ from orangecontrib.cloud.widgets.training import OWCloudTrainingWidget
 
 __all__ = ["OWCloudLearner"]
 
+#: What to connect, while an input is missing.
+A_TABLE = "a cloud table, for example from Cloud File"
+A_LEARNER = "a learner from Orange's Model section, such as Random Forest"
+
 
 @summarize.register
 def summarize_cloud_model(model: CloudModel) -> PartialSummary:
@@ -227,8 +231,9 @@ class OWCloudLearner(OWCloudTrainingWidget):
         super().show_run()
         model = self.model
         if self.data is None or self.learner is None:
-            missing = [n for n, v in (("data", self.data), ("learner", self.learner)) if v is None]
-            text = "No " + " and no ".join(missing) + "."
+            inputs = ((A_TABLE, self.data), (A_LEARNER, self.learner))
+            missing = [what for what, value in inputs if value is None]
+            text = "Connect " + ",\nand ".join(missing) + "."
         elif self.running == "fit":
             text = f"Training on the cloud machine{self.takes and f', {self.takes}'}…"
         elif model is None:

@@ -5,6 +5,7 @@ The changes in each release of orange3-cloud.
 ## Unreleased
 
 - **Feature Constructor is faster on large cloud tables.** The machine computes the new columns on all its cores instead of one, and only once instead of twice for categorical ones. On 3 million taxi trips it took a quarter of the time on 8 cores. The values are the same.
+- **Cloud Learner says what to connect** when it has no data or no learner: a cloud table, and a learner from Orange's own Model section.
 
 ## 1.1.0
 

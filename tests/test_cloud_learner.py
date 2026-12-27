@@ -199,8 +199,14 @@ class TestCloudLearner(base.WidgetTest):
 
     def test_errors(self):
         w = self.create_widget(OWCloudLearner)
-        assert w.info_label.text() == "No data and no learner."
+        table = "a cloud table, for example from Cloud File"
+        learner = "a learner from Orange's Model section, such as Random Forest"
+        assert w.info_label.text() == f"Connect {table},\nand {learner}."
+        self.send_signal(w.Inputs.learner, TreeLearner(), widget=w)
+        assert w.info_label.text() == f"Connect {table}."
+        self.send_signal(w.Inputs.learner, None, widget=w)
         self.send_signal(w.Inputs.data, Table("iris"), widget=w)
+        assert w.info_label.text() == f"Connect {learner}."
         self.send_signal(w.Inputs.learner, TreeLearner(), widget=w)
         assert "local data, not a cloud table" in str(w.Error.cloud_error)
         assert w.task is None
