@@ -178,7 +178,7 @@ jobs:
       - name: Sign in to Google Cloud
         id: gcp
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ggaammdev/orange3-cloud'
-        uses: google-github-actions/auth@v3.0.0
+        uses: google-github-actions/auth@v3.1.0
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEV_IMAGES_SA }}
