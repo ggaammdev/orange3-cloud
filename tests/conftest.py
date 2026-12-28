@@ -28,9 +28,12 @@ SPEC = EnvironmentSpec(python_version="3.12.0", platform="darwin", machine="arm6
 
 @pytest.fixture(autouse=True)
 def _private_settings(tmp_path, monkeypatch):
-    """Never read or write the user's Orange settings or machine handle."""
+    """Never read or write the user's Orange settings or machine handle, and never send
+    usage statistics (their own tests use a collector of theirs)."""
     monkeypatch.setenv("ORANGE3_CLOUD_SETTINGS_FILE", str(tmp_path / "settings.ini"))
     monkeypatch.setenv("ORANGE3_CLOUD_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("DO_NOT_TRACK", "1")
+    monkeypatch.delenv("ORANGE3_CLOUD_USAGE_URL", raising=False)
 
 
 @pytest.fixture(autouse=True, scope="session")

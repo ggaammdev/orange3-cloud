@@ -85,6 +85,11 @@ class CloudTask:
         self.job_results: list[JobResult] = []
         #: Cloud tables whose rows the machine has counted (after a filter), and their number.
         self.counted: list[tuple[CloudRef, int]] = []
+        #: The rows of the largest cloud table that the task used or made, as far as known.
+        self.most_rows: int | None = None
+
+    def _saw_rows(self, *rows: int) -> None:
+        self.most_rows = max((*rows, self.most_rows or 0)) if rows else self.most_rows
 
     def is_cancelled(self) -> bool:
         """True once the user cancelled the task."""
@@ -180,6 +185,7 @@ class CloudTask:
 
         result = self.client.wait_for_job(job, report, self.is_cancelled, on_values=on_values)
         self.job_results.append(result)
+        self._saw_rows(*(table.n_rows for table in result.tables.values()))
         return result
 
     def cancel_lost_jobs(self) -> None:
@@ -245,6 +251,8 @@ class CloudTask:
         ``share`` of what is left of the progress bar."""
         if not is_cloud_table(data):
             return resolve(data, self.client)  # raises
+        if data.ref.n_rows is not None:
+            self._saw_rows(data.ref.n_rows)
         replaying, last = self._replaying(data.ref, share), None
 
         def wait(job: JobInfo) -> JobResult:

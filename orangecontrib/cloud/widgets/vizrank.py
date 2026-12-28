@@ -41,6 +41,7 @@ from Orange.data import Variable
 from Orange.widgets.utils.concurrent import TaskState
 from Orange.widgets.visualize.utils.vizrank import QueuedScore, Result, RunState
 
+from orangecontrib.cloud.client.errors import CloudError
 from orangecontrib.cloud.protocol.jobs import JobKind, PlotScoresParams
 from orangecontrib.cloud.widgets.task import CloudTask, run_again_if_gone
 
@@ -168,6 +169,7 @@ class JobRanking:
             result = Result(
                 queue=queue, scores=list(scores), completed_states=completed,
                 columns=columns, n_skipped=n_skipped, failed=failed, jobs=task.job_results,
+                most_rows=task.most_rows,
             )  # fmt: skip
             task.job_results = []
             if completed >= values["total"] or not values["scores"]:
@@ -207,7 +209,9 @@ class JobRanking:
 
     def on_partial_result(self, result: Result) -> None:
         """Add a job's scores to the ranking."""
-        self.parent().session.record_jobs(self._handle, result.jobs)
+        viewer = self.parent()
+        viewer.session.record_jobs(self._handle, result.jobs)
+        viewer.session.usage.count_result(type(viewer), result.most_rows)
         self.n_skipped, self.failed = result.n_skipped, result.failed
         if result.columns != self._columns:
             self._columns = result.columns
@@ -232,6 +236,8 @@ class JobRanking:
     def on_exception(self, ex: Exception) -> None:
         """Say what went wrong. "Continue" tries again, from the last scores on."""
         log.error("Scoring stopped: %s", ex, exc_info=ex)
+        if isinstance(ex, CloudError):
+            self.parent().session.usage.count_error(ex.code)
         self.progressBarFinished()
         self.set_run_state(RunState.Paused)
         self._show(getattr(ex, "message", "") or str(ex) or type(ex).__name__)

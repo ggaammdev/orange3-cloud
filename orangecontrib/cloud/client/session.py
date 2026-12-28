@@ -72,6 +72,8 @@ from orangecontrib.cloud.client.providers.base import (
     write_private,
 )
 from orangecontrib.cloud.client.providers.registry import get_provider
+from orangecontrib.cloud.client.stop_reasons import explain_stop, stop_kind
+from orangecontrib.cloud.client.usage import UsageStatistics
 from orangecontrib.cloud.env import EnvironmentSpec, collect_environment
 from orangecontrib.cloud.protocol.jobs import JobResult
 from orangecontrib.cloud.protocol.machine import InfoResponse
@@ -203,6 +205,8 @@ class CloudSession(QObject):
         self.costs = CostLog(lambda: self.store.path.parent)
         #: The machines' prices, and their costs recorded in :attr:`costs`.
         self.machine_costs = SessionCosts(self.costs, self._provider_for)
+        #: The anonymous usage statistics (the widgets count what they do in them, too).
+        self.usage = UsageStatistics()
         self._resolve_provider = resolve_provider
         self.heartbeat_interval = heartbeat_interval or self.HEARTBEAT_INTERVAL
         self.reconnect_delays = reconnect_delays or self.RECONNECT_DELAYS
@@ -394,6 +398,7 @@ class CloudSession(QObject):
                 provider.stop(handle)
                 provider.delete(handle)
                 self.machine_costs.record_session(handle, stopped, running=running)
+                self.usage.count_stop("user" if stopped is None else "other")
                 self.store.clear()
                 self._handle = None
                 self._set_state(SessionState.DISCONNECTED, "The machine was stopped.")
@@ -419,6 +424,7 @@ class CloudSession(QObject):
                         stopped = self._stopped_at(handle)
                         provider.delete(handle)
                         self.machine_costs.record_session(handle, stopped)
+                    self.usage.count_stop(stop_kind(status.message))
                     self.store.clear()
                     self._handle = None
                     self._set_state(SessionState.DISCONNECTED, status.message)
@@ -573,7 +579,10 @@ class CloudSession(QObject):
     def shutdown(self) -> None:
         """Stop the background work (when Orange quits). The machine keeps
         running and is reattached on the next start. What is being deleted on it gets
-        :data:`CLEAN_UP_WAIT` seconds."""
+        :data:`CLEAN_UP_WAIT` seconds, and the usage statistics a moment."""
+        if self._client is not None:
+            self.usage.count_stop("left_running")
+        self.usage.close()
         self._cancel.set()
         self.cancel_sign_in()
         if self._timer is not None:
@@ -581,6 +590,7 @@ class CloudSession(QObject):
         wait(self._clean_ups, CLEAN_UP_WAIT)
         for executor in (self._executor, self._sign_in_executor, self._clean_up_executor):
             executor.shutdown(wait=False, cancel_futures=True)
+        self.usage.wait()
 
     # ------------------------------------------------------------------
     # Internals (called with self._lock held, unless noted)
@@ -626,6 +636,7 @@ class CloudSession(QObject):
         self._handle, self._client, self._info = handle, client, info
         self._alive_at = _utc_now()
         self.store.save(handle)
+        self.usage.count_machine(handle, self._provider_for)
         self._set_state(SessionState.CONNECTED, f"Connected to {handle.name}")
         self.connected.emit()
         self.infoChanged.emit(info)
@@ -659,7 +670,7 @@ class CloudSession(QObject):
                 # Since the last /v1/info, which may be long ago after a sleep.
                 silent = (_utc_now() - self._alive_at).total_seconds() if self._alive_at else 0
                 window = 2 * self.heartbeat_interval + silent
-                reason = _explain_stop(status.message, self._info, window)
+                reason = explain_stop(status.message, self._info, window)
                 self._machine_gone(provider, handle, generation, reason)
                 return False
             if status is not None:
@@ -709,6 +720,7 @@ class CloudSession(QObject):
                 log.warning("Couldn't clean up %s: %s", handle.name, exc)
             else:
                 self.machine_costs.record_session(handle, stopped)
+            self.usage.count_stop(stop_kind(reason))
             message = reason or "The machine is gone."
             self._set_state(SessionState.DISCONNECTED, message)
         self.error.emit(message)
@@ -759,24 +771,3 @@ class CloudSession(QObject):
 
 def _utc_now() -> datetime.datetime:
     return datetime.datetime.now(datetime.UTC)
-
-
-def _explain_stop(message: str, info: InfoResponse | None, window: float) -> str:
-    """Add why a machine stopped by itself when its provider can't tell: the
-    last ``/v1/info`` shows that its idle timeout or maximum lifetime was
-    due within ``window`` seconds. (A Google Cloud VM's console, which has
-    the reason, is cleared when the VM powers off.) With jobs running, the
-    idle timeout was due after Orange had been silent for it twice: the
-    machine cancels the jobs, then stops when idle."""
-    if info is None or ":" in message:  # no info, or the reason is known
-        return message
-    silent = None
-    if info.idle_timeout_seconds and (info.jobs_running or info.jobs_queued):
-        silent = 2 * info.idle_timeout_seconds
-    reasons = [
-        (info.idle_time_left_seconds, "it was idle for longer than the idle timeout"),
-        (silent, "Orange hadn't been in touch for longer than its idle timeout"),
-        (info.lifetime_left_seconds, "its maximum lifetime ended"),
-    ]
-    due = [(left, why) for left, why in reasons if left is not None and left <= window]
-    return f"The machine stopped: {min(due)[1]}." if due else message

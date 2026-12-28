@@ -31,6 +31,8 @@
   reached (again), whether or not the session noticed that it was gone. Whatever ends a
   run without a result calls :meth:`~OWCloudBaseWidget.drop_results` first, so that the
   widget keeps nothing that belongs to other settings than its present ones;
+* the anonymous usage statistics (:mod:`~orangecontrib.cloud.client.usage`): which widget
+  showed a result, how large the largest table was, and the codes of errors;
 * **memory**: a widget whose jobs leave something on the machine says what it uses of it
   (:meth:`~OWCloudBaseWidget.still_used`), and the rest is deleted
   (:mod:`~orangecontrib.cloud.widgets.left_on_machine`).
@@ -217,6 +219,7 @@ class _Outcome:
     handle: MachineHandle | None
     job_results: list[JobResult] = field(default_factory=list)
     counted: list[tuple[CloudRef, int]] = field(default_factory=list)
+    most_rows: int | None = None  #: of the largest table, for the usage statistics
 
     @property
     def runtime_seconds(self) -> float | None:
@@ -268,6 +271,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         self._connect_session()
         self._update_connection_indicator()
         install_quit_question(self.session)
+        self.session.usage.widget_opened()
 
     # ------------------------------------------------------------------
     # GUI
@@ -506,7 +510,9 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
                 if used is not None:  # what a run left that ended just now, too
                     task.free(self._left.unused(machine_id, used))
                 value = run_again_if_gone(fn, task)
-            return _Outcome(value, callback, info, handle, task.job_results, task.counted)
+            return _Outcome(
+                value, callback, info, handle, task.job_results, task.counted, task.most_rows
+            )
 
         self.start(work)
         self.end_before_closing(self.task)
@@ -578,6 +584,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         )
         show_counted_rows(self, outcome.counted)
         outcome.callback(outcome.value)
+        self.session.usage.count_result(type(self), outcome.most_rows)
         self.delete_unused()
 
     def on_partial_result(self, result: Any) -> None:
@@ -585,6 +592,8 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
 
     def on_exception(self, ex: Exception) -> None:
         self._end_without_result(waits=isinstance(ex, CloudConnectionError))
+        if isinstance(ex, CloudError):
+            self.session.usage.count_error(ex.code)
         if isinstance(ex, CloudOutOfMemoryError):
             self._show_error(self.Error.out_of_memory, ex.message, ex.remote_traceback)
         elif isinstance(ex, CloudCancelled):

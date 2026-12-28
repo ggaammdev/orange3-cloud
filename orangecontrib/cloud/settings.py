@@ -9,6 +9,10 @@ Linux), **never in workflow (``.ows``) files**, and they hold no secrets: the
 token and certificate of a running machine are in the add-on's private folder
 (see :func:`~orangecontrib.cloud.client.providers.base.state_dir`).
 
+The choices about the anonymous usage statistics are apart, in :class:`UsageSettings`:
+the dialog saves all of :class:`CloudSettings`, as it read them when it opened, and must
+not turn on again what the user turned off meanwhile.
+
 ``ORANGE3_CLOUD_SETTINGS_FILE`` (an ``.ini`` path) uses another file instead,
 for tests and scripts that shouldn't touch the user's settings.
 """
@@ -31,6 +35,7 @@ __all__ = [
     "GROUP",
     "CloudSettings",
     "ProviderSettings",
+    "UsageSettings",
     "settings_store",
 ]
 
@@ -196,4 +201,36 @@ class CloudSettings:
                 store.remove(old)
         finally:
             store.endGroup()
+        store.sync()
+
+
+def _bool(value: object, default: bool) -> bool:
+    """``default`` for a missing value. An unreadable one is false, which sends nothing."""
+    return default if value is None else str(value).lower() in ("true", "1")
+
+
+@dataclass(frozen=True)
+class UsageSettings:
+    """Whether anonymous usage statistics may be sent (:mod:`~orangecontrib.cloud.client.
+    usage`): only if both are true."""
+
+    #: The user hasn't turned them off.
+    statistics: bool = True
+    #: The user was shown the notice that they are sent.
+    notice_shown: bool = False
+
+    @classmethod
+    def load(cls, store: QSettings | None = None) -> UsageSettings:
+        """The settings from Orange's settings store."""
+        store = store if store is not None else settings_store()
+        return cls(
+            statistics=_bool(store.value(f"{GROUP}/usage/statistics"), cls.statistics),
+            notice_shown=_bool(store.value(f"{GROUP}/usage/notice_shown"), cls.notice_shown),
+        )
+
+    def save(self, store: QSettings | None = None) -> None:
+        """Write the settings to Orange's settings store."""
+        store = store if store is not None else settings_store()
+        store.setValue(f"{GROUP}/usage/statistics", self.statistics)
+        store.setValue(f"{GROUP}/usage/notice_shown", self.notice_shown)
         store.sync()

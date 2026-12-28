@@ -34,7 +34,8 @@ orangecontrib/cloud/
                     machine_images.py (machines that get their settings as files), uploads.py (what the clouds'
                     storage of uploaded files shares), saving.py (files that the machine sends to storage
                     through links; <cloud>_saving.py), local Docker, Google Cloud (gcp*.py), AWS (aws*.py),
-                    Azure (azure*.py))
+                    Azure (azure*.py)), usage.py (the anonymous usage statistics: counting, the one guard, and
+                    sending) and stop_reasons.py (why a machine stopped)
     data/           RemoteTable, CloudModel, CloudDistances, local_table.py and local_model.py (a local
                     table and a local model on their way to the machine), viewer_data.py (a downloaded model
                     for Orange's viewers), memory estimates
