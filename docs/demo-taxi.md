@@ -65,14 +65,16 @@ Cloud: Medium on Google Cloud (`n2-standard-16`, 16 vCPUs, 64 GB) in `us-central
 
 On the cloud machine, starting it took 53 s and the whole workflow 44 minutes: every view of the 48.7 million trips, from Cloud File to the box plots, was ready after 10 minutes, and the cross-validation ended 34 minutes later. The machine ran for 46 minutes in all, about $0.61: Feature Constructor and Select Rows cost $0.10, k-Means $0.03, Test & Score $0.45, and each of the other steps about a cent or less. Each Cloud widget shows its own time and cost.
 
+**Since version 1.1.0, it is faster.** A run with the newer code on the same machine type took 12 minutes, and the machine ran for 13, about $0.17: Feature Constructor and Select Rows took 42 s, and Test & Score 7 min 33 s, at a peak of 41 of the 64 GB. Logistic Regression's AUC was the same, and the forest's 0.751: it draws its trees anew each time.
+
 Machines of the same type aren't always equally fast. An earlier run on the same machine type took 33 minutes, about $0.46 in all: most steps were 15 to 20 % faster, and Test & Score took 24 minutes.
 
 What this shows:
 
 - **The laptop can't hold the year.** Four months (15 million trips) already make the 16 GB Mac swap 5 GB, and the year runs out of memory before File has loaded it.
 - **The cloud machine looks at every trip in seconds.** It loads the year in 46 s, and its viewers compute on 43.5 million trips in 2–5 s each, about as fast as the laptop draws one month.
-- **Feature Constructor was a slow step on the machine.** Orange computes its expressions row by row in Python, and in this run the machine did so on one core, and computed the categorical columns twice to check their values. So the five new columns took 7 minutes. Since then, the machine computes them on all cores, and only once. The year hasn't been timed again. It runs once for all four branches of the workflow, and the machine keeps its table: a change in a viewer takes seconds, also after Test & Score.
-- **Cross-validation runs one part at a time on a Medium machine.** Each part (a learner on two thirds of the 30.2 million card trips) needed 23–27 GB of memory, so the six parts ran one after another; a machine with more memory runs them side by side. Logistic regression took 23 of the 34 minutes, the forest 3.5. Since then, logistic regression trains without the zeros that the categories become, several times faster and with less than half the memory, and the scores are computed on all cores. The year hasn't been timed again.
+- **Feature Constructor was a slow step on the machine.** Orange computes its expressions row by row in Python, and in this run the machine did so on one core, and computed the categorical columns twice to check their values. So the five new columns took 7 minutes. Since then, the machine computes them on all cores, and only once. It runs once for all four branches of the workflow, and the machine keeps its table: a change in a viewer takes seconds, also after Test & Score.
+- **Cross-validation runs one part at a time on a Medium machine.** Each part (a learner on two thirds of the 30.2 million card trips) needed 23–27 GB of memory, so the six parts ran one after another; a machine with more memory runs them side by side. Logistic regression took 23 of the 34 minutes, the forest 3.5. Since then, logistic regression needs a tenth of the steps and less than half the memory, so more folds fit side by side. The scores are computed on all cores.
 - **The year gives a better model.** Both learners reach an AUC of 0.75 on the whole year, against 0.71–0.72 on its first months.
 
 ## A second look: what is the line at $70?

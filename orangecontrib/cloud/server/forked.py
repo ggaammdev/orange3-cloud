@@ -106,6 +106,9 @@ POLL_SECONDS = 0.05
 
 _EXIT_OK, _EXIT_ERROR, _EXIT_MEMORY = 0, 1, 3
 _PR_SET_PDEATHSIG = 1
+#: glibc's names of its settings, and what children set them to (bytes).
+_M_TRIM_THRESHOLD, _M_MMAP_THRESHOLD = -1, -3
+_KEPT_FREE, _KEPT_ARRAY = 64 * 2**20, 32 * 2**20
 #: Children are killed first when the machine runs out of memory.
 _OOM_SCORE_ADJ = "1000"
 
@@ -177,6 +180,17 @@ def _die_with_parent(parent: int) -> None:
     ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
     if os.getppid() != parent:  # the parent ended before prctl
         os._exit(_EXIT_ERROR)
+
+
+def _reuse_memory() -> None:
+    """Have this process keep freed memory for its next arrays. Dask has its workers give it
+    back at once, so each step of a training would get new memory for each array above 128 KB,
+    page by page. A child ends after its part, so it can't keep memory for long. Larger arrays
+    than 32 MB (glibc's limit) are always given back."""
+    with contextlib.suppress(OSError, AttributeError):  # not glibc
+        libc = ctypes.CDLL("libc.so.6")
+        libc.mallopt(_M_MMAP_THRESHOLD, _KEPT_ARRAY)
+        libc.mallopt(_M_TRIM_THRESHOLD, _KEPT_FREE)
 
 
 def _signal_name(code: int) -> str:
@@ -509,6 +523,7 @@ class ForkedParts:
             for pipe in pipes:
                 pipe.close()
             _die_with_parent(zygote)
+            _reuse_memory()
             # Errors, and the traceback of a crash, go to a file for the worker.
             errors = open(self._path(name, "error"), "w", buffering=1, encoding="utf-8")  # noqa: SIM115
             faulthandler.enable(file=errors, all_threads=False)

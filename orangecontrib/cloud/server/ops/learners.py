@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from orangecontrib.cloud.server.ops.sparse_rows import trained_sparse
+from orangecontrib.cloud.server.ops.logistic import trained_large
 
 __all__ = [
     "inner_learners",
@@ -98,7 +98,7 @@ def use_all_cores(learner: Any, data: Any) -> None:
 def train(learner: Any, data: Any) -> Any:
     """The model of ``learner`` for ``data``."""
     inside = list(_all_inside(learner, data))
-    with trained_sparse(inside):
+    with trained_large(inside):
         return _trained(learner, data, inside)
 
 

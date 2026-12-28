@@ -1,42 +1,35 @@
-"""Logistic Regression on many rows with categories, trained on a sparse matrix.
+"""Tables whose categories become columns of zeros and ones, without the zeros.
 
-Orange's learner gives scikit-learn a column of zeros and ones for each value of a category,
-so with a few categories most of the matrix is zeros: four fifths of the taxi demo's. Each step
-of the training goes through all of them, on tens of gigabytes, and the memory's speed is the
-limit, not the cores. Without the zeros (:class:`SparseRows`) the training takes a third of the
-time on one core, and so little memory that several folds fit side by side.
-
-It is the same training: scikit-learn's own (solver ``lbfgs``), on the same numbers. But the sums
-are added up in another order, so their last digits differ. Where the training ends before it
-has settled, as it often does with Orange's 100 iterations and columns that aren't normalized,
-the coefficients then differ too, about as much as Orange's own on two kinds of computers.
-
-So it is only for large tables that are mostly zeros (:data:`LARGE_FROM`, :data:`MOST_FILLED`).
-All others are trained as Orange does, with the same result to the last digit, and so is every
-learner with other settings, whose solvers treat sparse data differently.
+Orange's learners give scikit-learn a column for each value of a category, so with a few
+categories most of the matrix is zeros: four fifths of the taxi demo's, and nearly all if a
+category has thousands of values. :class:`SparseRows` makes the rows that Orange's own
+preprocessors make, but doesn't write the zeros if that takes less memory. This is faster too,
+and more parts of a cross-validation fit side by side. For learners that can use such a matrix.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 from scipy import sparse
 
-__all__ = ["SparseRows", "trained_sparse"]
+__all__ = ["SparseRows", "is_large", "usual_steps"]
 
-#: Smaller matrices (rows × columns) are trained in seconds as they are.
-LARGE_FROM = 10_000_000
+#: Smaller matrices (rows × columns) are trained as Orange does.
+LARGE_FROM = 1_000_000
 #: The largest share of values that aren't zeros: each takes half as much memory again.
 MOST_FILLED = 0.5
-#: So many values (rows × columns) are prepared at a time, with the zeros: 40 MB.
-BLOCK_VALUES = 5_000_000
+
+
+def is_large(rows: int, columns: int) -> bool:
+    """Whether a matrix is so large that it is worth it to train in another way than Orange."""
+    return rows * columns >= LARGE_FROM
 
 
 class SparseRows:
-    """What Orange's preprocessors ``usual`` (:func:`_usual_steps`) make of a table, with its
+    """What Orange's preprocessors ``usual`` (:func:`usual_steps`) make of a table, with its
     zeros left out if that is worth it."""
 
     def __init__(self, usual: Sequence[Any]):
@@ -54,28 +47,59 @@ class SparseRows:
     def _sparse(self, data: Any, prepared: Sequence[Any]) -> Any:
         from Orange.data import Domain, Table
 
-        columns, rows = Domain(prepared), max(1, BLOCK_VALUES // len(prepared))
-        blocks, sums, known = [], np.zeros(len(prepared)), np.zeros(len(prepared))
-        for start in range(0, len(data), rows):
-            values = data[start : start + rows].transform(columns).X
-            sums += np.nansum(values, axis=0)
-            known += np.count_nonzero(~np.isnan(values), axis=0)
-            blocks.append(sparse.csr_matrix(values))  # missing values aren't zeros
-        matrix = sparse.vstack(blocks, format="csr")
-        del blocks
-        means = np.full(len(prepared), np.nan)
-        np.divide(sums, known, out=means, where=known > 0)
-        missing = np.isnan(matrix.data)
-        matrix.data[missing] = means[matrix.indices[missing]]
-        if not known.all():  # Orange leaves out columns without a value
-            matrix = matrix[:, known > 0]
+        matrix, means = _matrix(data)
         # The mean of a single row is the row. So Orange's own steps make the columns, which
-        # fill in the means, from a table of them.
-        filled = Table.from_numpy(columns, means[None])
+        # fill in the means, from a table of them. They leave out columns without a value.
+        filled = Table.from_numpy(Domain(prepared), means[None])
         for step in self.usual[1:]:
             filled = step(filled)
+        if np.isnan(means).any():
+            matrix = matrix[:, ~np.isnan(means)]
         domain = Domain(filled.domain.attributes, data.domain.class_vars, data.domain.metas)
         return Table.from_numpy(domain, matrix, data.Y, data.metas, data.W)
+
+
+def _matrix(data: Any) -> tuple[sparse.csr_matrix, np.ndarray]:
+    """The columns that Orange makes of those of ``data``, without the zeros and with the means
+    in place of missing values, and these means: a number stays as it is, and a category
+    becomes a column for each value, unless it has fewer than two."""
+    kept = [(i, var) for i, var in enumerate(data.domain.attributes) if _columns(var)]
+    sizes = [_columns(var) for _, var in kept]
+    starts = np.cumsum([0, *sizes])
+    shape = len(data), len(kept)  # each row has a value for each of them
+    values, places, means = np.ones(shape), np.empty(shape, dtype=np.int32), []
+    unknown = []
+    for k, ((i, var), start, size) in enumerate(zip(kept, starts, sizes, strict=False)):
+        column = data.X[:, i]
+        missing = np.isnan(column)
+        known = len(column) - np.count_nonzero(missing)
+        if var.is_discrete:
+            codes = np.where(missing, 0, column).astype(np.int32)
+            counts = np.bincount(codes[~missing], minlength=size)
+            mean = counts / known if known else np.full(size, np.nan)
+            places[:, k], values[missing, k] = start + codes, 0
+            if known < len(column):  # the mean of each of the category's columns
+                rows = np.flatnonzero(missing)
+                unknown.append((np.repeat(rows, size), start + np.arange(size), mean))
+        else:
+            mean = np.array([np.mean(column[~missing]) if known else np.nan])
+            places[:, k], values[:, k] = start, np.where(missing, mean, column)
+        means.append(mean)
+    whole = len(data), int(starts[-1])
+    ends = np.arange(len(data) + 1) * len(kept)
+    matrix = sparse.csr_matrix((values.ravel(), places.ravel(), ends), shape=whole)
+    for rows, columns, mean in unknown:
+        times = len(rows) // len(columns)
+        where = rows, np.tile(columns, times)
+        matrix = matrix + sparse.csr_matrix((np.tile(mean, times), where), shape=whole)
+    return matrix, np.concatenate(means)
+
+
+def _columns(var: Any) -> int:
+    """How many columns Orange makes of the column ``var``."""
+    if not var.is_discrete:
+        return 1
+    return len(var.values) if len(var.values) > 1 else 0
 
 
 def _worth_it(data: Any, columns: int) -> bool:
@@ -83,12 +107,13 @@ def _worth_it(data: Any, columns: int) -> bool:
     attributes = data.domain.attributes
     if hasattr(data.X, "tocsr") or any(var.sparse for var in attributes):
         return False
-    # Of a category's columns one isn't zero, and it has none if it has fewer than two values.
-    filled = sum(not var.is_discrete or len(var.values) > 1 for var in attributes)
-    return len(data) * columns >= LARGE_FROM and filled <= MOST_FILLED * columns
+    filled = sum(_columns(var) > 0 for var in attributes)  # one of a category's isn't zero
+    if not is_large(len(data), columns) or filled > MOST_FILLED * columns:
+        return False
+    return not np.isinf(data.X).any()  # scikit-learn refuses these, and says so
 
 
-def _usual_steps(learner: Any) -> tuple[list[Any], list[Any]] | None:
+def usual_steps(learner: Any) -> tuple[list[Any], list[Any]] | None:
     """The preprocessors of ``learner``: those of the user, and Orange's for scikit-learn's
     learners. ``None`` if these aren't the last ones, or have other settings."""
     from Orange.preprocess import Continuize, RemoveNaNColumns, SklImpute
@@ -100,35 +125,3 @@ def _usual_steps(learner: Any) -> tuple[list[Any], list[Any]] | None:
     if any(vars(step) != vars(type(step)()) for step in last):
         return None
     return steps[: -len(usual)], last
-
-
-def _same_when_sparse(learner: Any) -> bool:
-    """Whether ``learner`` does the same with a sparse matrix. The solvers of the L1 penalty
-    take other steps for the intercept then."""
-    from Orange.classification import LogisticRegressionLearner
-
-    if type(learner) is not LogisticRegressionLearner:
-        return False
-    solver, penalty = learner.params.get("solver"), learner.params.get("penalty")
-    return solver == "lbfgs" or (solver == "auto" and penalty != "l1")
-
-
-@contextmanager
-def trained_sparse(learners: Iterable[Any]) -> Iterator[None]:
-    """While this lasts, those of the ``learners`` that may prepare their rows with
-    :class:`SparseRows`."""
-    names, changed = ("preprocessors", "use_default_preprocessors"), []
-    try:
-        for learner in filter(_same_when_sparse, learners):
-            if (steps := _usual_steps(learner)) is None:
-                continue
-            first, usual = steps
-            changed.append((learner, {k: v for k, v in vars(learner).items() if k in names}))
-            learner.preprocessors = (*first, SparseRows(usual))
-            learner.use_default_preprocessors = False
-        yield
-    finally:
-        for learner, before in changed:
-            for name in names:
-                vars(learner).pop(name, None)
-            vars(learner).update(before)

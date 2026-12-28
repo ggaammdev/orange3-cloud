@@ -1,27 +1,24 @@
-"""Logistic Regression trained on a sparse matrix (``server/ops/sparse_rows.py``), against Orange's
-own training, which gets a column of zeros and ones for each value of a category."""
+"""Tables without the zeros that categories become (``server/ops/sparse_rows.py``), against those
+that Orange's own preprocessors make."""
 
 import numpy as np
 import pytest
 from Orange.classification import LogisticRegressionLearner, NaiveBayesLearner
-from Orange.classification.calibration import CalibratedLearner
 from Orange.data import ContinuousVariable, DiscreteVariable, Domain, StringVariable, Table
 from Orange.modelling import SklTreeLearner
 from Orange.preprocess import Continuize, Normalize, RemoveNaNColumns, SklImpute
 from scipy import sparse
 
 from orangecontrib.cloud.server.ops import sparse_rows
-from orangecontrib.cloud.server.ops.learners import train
-from orangecontrib.cloud.server.ops.sparse_rows import SparseRows, trained_sparse
+from orangecontrib.cloud.server.ops.logistic import trained_large
 
 ROWS = 1_003
 
 
 @pytest.fixture(autouse=True)
 def every_table(monkeypatch):
-    """Small tables count as large, and are prepared in blocks of 100 rows or fewer."""
+    """Small tables count as large."""
     monkeypatch.setattr(sparse_rows, "LARGE_FROM", 1)
-    monkeypatch.setattr(sparse_rows, "BLOCK_VALUES", 1_200)
 
 
 @pytest.fixture
@@ -52,7 +49,7 @@ def table():
 
 
 def prepared(learner, table):
-    with trained_sparse([learner]):
+    with trained_large([learner]):
         return learner.preprocess(table)
 
 
@@ -86,27 +83,6 @@ def test_rows_are_those_of_orange(table):
         np.testing.assert_allclose(new.X, same.X, rtol=1e-12, atol=1e-15)
 
 
-def test_model_is_that_of_orange_when_it_has_settled(table):
-    for learner in (
-        LogisticRegressionLearner(),
-        LogisticRegressionLearner(class_weight="balanced"),
-    ):
-        model, expected = train(learner, table), learner(table)
-        assert model.skl_model.n_iter_[0] < 100
-        assert type(model) is type(expected)
-        np.testing.assert_allclose(model.coefficients, expected.coefficients, atol=1e-9)
-        np.testing.assert_allclose(model(table, 1), expected(table, 1), atol=1e-9)
-        assert model.original_domain is table.domain
-
-
-def test_learners_inside_of_others(table, monkeypatch):
-    """Calibrated Learner trains its own on the folds of a cross-validation."""
-    made, prepare = [], SparseRows._sparse
-    monkeypatch.setattr(SparseRows, "_sparse", lambda *args: made.append(1) or prepare(*args))
-    train(CalibratedLearner(LogisticRegressionLearner()), table)
-    assert made
-
-
 @pytest.mark.parametrize(
     "learner",
     [
@@ -127,7 +103,7 @@ def test_other_learners_get_the_rows_of_orange(learner, table):
     np.testing.assert_array_equal(rows.X, expected.X)
 
 
-def test_other_tables_give_the_model_of_orange(table, monkeypatch):
+def test_other_tables_are_those_of_orange(table, monkeypatch):
     """Few rows, few zeros, and tables that are sparse already."""
     learner = LogisticRegressionLearner()
     numbers = table[:, ["x", "few", "two", "y"]]
@@ -136,4 +112,3 @@ def test_other_tables_give_the_model_of_orange(table, monkeypatch):
     assert type(prepared(learner, already).X) is type(learner.preprocess(already).X)
     monkeypatch.setattr(sparse_rows, "LARGE_FROM", ROWS * 15 + 1)
     assert not sparse.issparse(prepared(learner, table).X)
-    np.testing.assert_array_equal(train(learner, table).coefficients, learner(table).coefficients)

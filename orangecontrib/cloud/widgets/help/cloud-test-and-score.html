@@ -17,7 +17,7 @@
 <p class="common">Like every Cloud widget, it has a <b>Cloud</b> box at the top: whether a machine is connected, <b>Cloud settings…</b> and <b>Stop machine</b>, and what the last job ran with, how long it took and what it cost. See <a href="index.html">Cloud widgets</a>.</p>
 <h2>How to use it</h2>
 <ul>
-<li><b>Cross validation</b>: 2 to 20 folds, stratified or not. The folds are the same as in Orange's Test and Score, so the scores are the same as Orange's on the same rows. Only those of Logistic Regression can differ slightly, on large tables with categories, where it stops at its limit of iterations before it has settled.</li>
+<li><b>Cross validation</b>: 2 to 20 folds, stratified or not. The folds are the same as in Orange's Test and Score, so the scores are the same as Orange's on the same rows. Only those of Logistic Regression differ a little on large tables, because the machine's training gets closer to the best coefficients than Orange's, which often stops before. The difference is large where Orange's stops much too early, for example with a column of dates and times.</li>
 <li><b>Test on test data</b>: train on Data and test on Test Data.</li>
 <li><b>Target class</b>: the class that the scores are computed for, or the average over classes.</li>
 </ul>

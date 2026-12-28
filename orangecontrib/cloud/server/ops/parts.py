@@ -34,9 +34,11 @@ count with :data:`MIN_PART_MEMORY_FACTOR` × the tables until one of them uses
 more, then with the most that one used, plus :data:`MEMORY_MARGIN` (learners that are
 :attr:`Run.alike` count with the most that any of them used). When the
 processes together use more than the budget, the part started last is stopped
-and runs again later, and from then on no more processes run at a time than
-were left. A part that the system's OOM killer stops runs again in the same
-way; if it ran alone, the job fails with ``out_of_memory``. In threads, the
+and runs again later. No more processes run at a time than were left, until
+:data:`PAUSE_SECONDS` have passed, and twice as long after each further stop: what
+the parts need is known better by then, and as many start as fit. A part that the
+system's OOM killer stops runs again too, but then no more run at a time to the job's end;
+if it ran alone, the job fails with ``out_of_memory``. In threads, the
 parts always count with that floor.
 
 **Cores.** Each part's learner gets ``threads // parallel`` cores (``n_jobs``
@@ -55,6 +57,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import functools
+import math
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -103,6 +106,10 @@ MEMORY_MARGIN = 0.1
 
 #: The forked processes' memory is sampled this often (seconds).
 SAMPLE_SECONDS = 1.0
+
+#: After a part was stopped for memory, no more run at a time for so long, and twice as long after
+#: each further one.
+PAUSE_SECONDS = 20.0
 
 #: Outcomes of :func:`run_part`: done; the job is gone (cancelled); stopped
 #: to run again later; killed by the system's OOM killer.
@@ -447,6 +454,8 @@ class _PartRunner:
         self.threads = worker_threads()
         #: Most parts at a time, and as many as may run now: fewer after one ran out of memory.
         self.limit = self.most = min(self.threads, max_parallel or self.threads)
+        #: When more than :attr:`limit` may run, and how long that takes after the next stop.
+        self.more_at, self.pause = 0.0, PAUSE_SECONDS
         self.schedule = Schedule()
         self.running: dict[Any, Key] = {}
         self.started: dict[Key, float] = {}
@@ -521,7 +530,7 @@ class _PartRunner:
         if outcome == KILLED:  # by the OOM killer: again, with fewer processes
             if self.limit <= 1:
                 raise MemoryError("A part ran out of memory on its own.")
-            self.limit = max(1, len(self.running))
+            self.limit, self.more_at = max(1, len(self.running)), math.inf
             return AGAIN
         return outcome
 
@@ -557,11 +566,14 @@ class _PartRunner:
 
     def _startable(self) -> Key | None:
         """The next part that may start now, if any."""
-        if not self.todo or len(self.running) >= self.limit:
+        if not self.todo or len(self.running) >= self.most:
+            return None
+        if len(self.running) >= self.limit and time.monotonic() < self.more_at:
             return None
         budget = self._budget()
         for key in self.todo:
             if not self.running or self._shortage(key, budget) <= 0:
+                self.limit = max(self.limit, len(self.running) + 1)
                 return key
         return None
 
@@ -630,5 +642,7 @@ class _PartRunner:
             last = max(running, key=self.started.__getitem__)
             self.run.forked.stop(_part_name(last))
             self.limit = len(running) - 1
+            self.more_at = max(self.more_at, now + self.pause)
+            self.pause *= 2
         else:
             self._drop_tables(shortage, partly=True)

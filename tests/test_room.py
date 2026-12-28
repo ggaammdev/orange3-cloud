@@ -254,6 +254,40 @@ def test_parts_make_room_for_one_more(machine, monkeypatch):
     assert runner._shortage((1, 0), runner._budget()) <= 0
 
 
+def test_parts_start_again_after_a_pause(monkeypatch):
+    """After a part was stopped for memory, more run at a time again only some time later,
+    longer after each stop, and only if they fit by what is known then."""
+    now, stopped = [100.0], []
+    monkeypatch.setattr(parts.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(parts, "worker_threads", lambda: 8)
+    ctx = JobContext("j-1", "evaluate", {}, {}, {}, WorkerStore())
+    run = parts.Run(None, None, None, [], ["learner"])
+    run.forked = SimpleNamespace(memory=lambda name=None: 60, stop=stopped.append)
+    runner = parts._PartRunner(ctx, run, [(2, 0)], None)
+    runner.free = 100
+
+    for pause in (parts.PAUSE_SECONDS, 2 * parts.PAUSE_SECONDS):
+        runner.running, runner.started = {"a": (0, 0), "b": (1, 0)}, {(0, 0): 1.0, (1, 0): 2.0}
+        now[0] += 10
+        runner.schedule.part_memory = {0: 1}
+        runner._watch_processes()  # both use 60 of 100
+        assert stopped.pop() == "1-0" and runner.schedule.part_memory[0] >= 60
+        del runner.running["b"]
+        now[0] += pause
+        assert runner._startable() is None  # it is known that a second one doesn't fit
+        runner.schedule.part_memory[0] = 50
+        now[0] -= 1
+        assert runner._startable() is None and runner.limit == 1
+        now[0] += 1
+        assert runner._startable() == (2, 0) and runner.limit == 2
+
+    # Once the system itself stopped a part, no more run at a time than were left.
+    killed = SimpleNamespace(result=lambda: parts.KILLED)
+    assert runner._outcome(killed) == parts.AGAIN
+    now[0] += 1e6
+    assert runner._startable() is None and runner.limit == 1
+
+
 class TestDroppedTables(CloudTableTest):
     __test__ = True
 
