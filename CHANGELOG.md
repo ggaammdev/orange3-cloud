@@ -2,7 +2,7 @@
 
 The changes in each release of orange3-cloud.
 
-## Unreleased
+## 1.2.0
 
 **Large tables are changed and modelled much faster.** The [taxi demo](docs/demo-taxi.md)'s year of 48.7 million trips takes 11 minutes on a Medium machine instead of 34, and costs about $0.17.
 

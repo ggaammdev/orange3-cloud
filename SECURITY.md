@@ -4,10 +4,10 @@
 
 | Version | Security fixes |
 |---|---|
-| 1.1.x | yes |
+| 1.2.x | yes |
 | older | no |
 
-Fixes come out as a new 1.1.x release. Update the add-on in Orange (**Options → Add-ons…**); the next machine you start then runs the fixed version too, because the machine always runs the same version as the add-on.
+Fixes come out as a new 1.2.x release. Update the add-on in Orange (**Options → Add-ons…**); the next machine you start then runs the fixed version too, because the machine always runs the same version as the add-on.
 
 ## Reporting a vulnerability
 
