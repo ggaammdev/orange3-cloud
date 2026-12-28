@@ -111,12 +111,22 @@ else
   fi
   quiet g logging sinks update _Default \
     --add-exclusion="^|^name=$EXCLUSION|description=Request logs hold IP addresses|filter=$EXCLUSION_FILTER"
-  did "added exclusion '$EXCLUSION'; waiting 10 minutes"
-  # Google applies it everywhere only after some minutes: 4 minutes after it was
-  # added, one request in 14 was still logged.
-  sleep 600
+  did "added exclusion '$EXCLUSION'"
 fi
 excluded || { echo "The exclusion of request logs isn't in place, so nothing is deployed." >&2; exit 1; }
+# Google applies it everywhere only after some minutes: 4 minutes after it was
+# added, one request in 14 was still logged. Counted from the sink's last change,
+# so that a run after an interrupted one waits too.
+SINK_CHANGED="$(g logging sinks describe _Default --format='value(updateTime)')"
+WAIT="$(python3 -c '
+import sys
+from datetime import datetime, timezone
+changed = datetime.strptime(sys.argv[1][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+print(max(0, 600 - int((datetime.now(timezone.utc) - changed).total_seconds())))' "$SINK_CHANGED")"
+if [[ $WAIT -gt 0 ]]; then
+  say "  waiting $WAIT seconds, until Google applies the exclusion everywhere"
+  sleep "$WAIT"
+fi
 
 say "3. BigQuery dataset '$DATASET'"
 if b show --dataset "$DATASET" >/dev/null 2>&1; then
