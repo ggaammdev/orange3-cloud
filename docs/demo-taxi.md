@@ -2,7 +2,7 @@
 
 `examples/taxi-demo.ows` explores and models every yellow taxi trip in New York City in 2025, about 48.7 million of them, on a cloud machine: when people tip and how much, how distance and fare go together, what kinds of trips there are, and whether a trip paid by card gets a tip. Orange's own widgets change the data (Feature Constructor, Select Rows, Select Columns), and Cloud widgets look at it and compute on it, all on all rows.
 
-The data is the trip records of the [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) (TLC): twelve monthly Parquet files, 0.8 GB together. Orange's File widget can't read Parquet; as CSV, the year is 4.2 GB, and Orange on a laptop with 16 GB of memory can't load it. On a Medium cloud machine the whole workflow takes 35 to 45 minutes and costs $0.45 to $0.60.
+The data is the trip records of the [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) (TLC): twelve monthly Parquet files, 0.8 GB together. Orange's File widget can't read Parquet; as CSV, the year is 4.2 GB, and Orange on a laptop with 16 GB of memory can't load it. On a Medium cloud machine the whole workflow took 11 minutes and cost about $0.17.
 
 A second, smaller workflow, `examples/taxi-flat-fare.ows`, follows up something odd in one of the plots. It takes about two minutes on the smallest machine, for about a cent: see [below](#a-second-look-what-is-the-line-at-70).
 
@@ -41,40 +41,40 @@ Cloud File keeps its column settings (the codes made categorical, the skipped co
 
 ![Cloud Test & Score on 30.2 million card trips](images/taxi-cloud-test-and-score.png)
 
+(This picture is from version 1.1.0, which took 34 minutes for it. Version 1.2.0 took 7.)
+
 The zones stay numbers (as categories): the TLC's [zone lookup table](https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv) has their names and boroughs, and Orange's own widgets could add them on cloud data (Edit Domain renames categories, Feature Constructor can map a zone to its borough), but 265 names by hand would make the workflow hard to read.
 
 ## Timings
 
 Laptop: MacBook Pro M1 (8 cores), 16 GB, macOS 26, Orange 3.41.0, with other apps open as usual. The laptop numbers are what Orange's own widgets do with the same settings: File reads a CSV of the first months (Orange can't read Parquet; the CSV has Orange's three header rows, so the zones and codes are categorical, as one would set them in File, and the skipped columns aren't in it), and Feature Constructor, Select Rows, Distributions, Scatter Plot, Select Columns, k-Means, Box Plot and Test & Score run one after the other in one Orange process, each keeping its data, as in Orange's canvas. A run counts as out of memory when the system's swap grows by more than 8 GB; a step that took over an hour would be stopped.
 
-Cloud: Medium on Google Cloud (`n2-standard-16`, 16 vCPUs, 64 GB) in `us-central1`, at $0.80 an hour, running the workflow above on all of 2025, as a user does. The times are how long each step computed on the machine.
+Cloud: Medium on Google Cloud (`n2-standard-16`, 16 vCPUs, 64 GB) in `us-central1`, at $0.80 an hour, running the workflow above on all of 2025, as a user does, with the code of version 1.2.0. The times are how long each step computed on the machine.
 
 | | Laptop, January | Laptop, 2 months | Laptop, 4 months | Laptop, the year | Cloud, Medium, the year |
 |---|---:|---:|---:|---:|---:|
 | Trips | 3.5M | 7.1M | 15.2M | 48.7M | 48.7M |
-| Load (File, Cloud File) | 49 s | 1 min 40 s | 4 min 20 s | **out of memory**: stopped after 7 min | 46 s |
-| Feature Constructor and Select Rows | 10 s | 18 s | 40 s | – | 7 min 10 s |
-| Distributions | 3 s | 6 s | 13 s | – | 3.0 s |
-| Scatter Plot | 27 s | 55 s | 2 min 15 s | – | 5.2 s |
-| k-Means | 6 s | 10 s | 21 s | – | 1 min 55 s |
-| Card Trips and the Box Plots | 2 s | 4 s | 10 s | – | 10 s |
-| Test & Score (3 folds) | 1 min 44 s | 3 min 25 s | 9 min 8 s | – | 34 min 2 s |
-| All steps | 3 min 23 s | 6 min 42 s | 17 min 11 s | – | 44 min 22 s |
-| Memory | no swap | no swap | 5.1 GB of swap | 8.7 GB of swap | 49 of 64 GB |
-| AUC: logistic regression / forest | 0.715 / 0.719 | 0.713 / 0.718 | 0.711 / 0.715 | – | 0.749 / 0.752 |
+| Load (File, Cloud File) | 49 s | 1 min 40 s | 4 min 20 s | **out of memory**: stopped after 7 min | 51 s |
+| Feature Constructor and Select Rows | 10 s | 18 s | 40 s | – | 43 s |
+| Distributions | 3 s | 6 s | 13 s | – | 3.3 s |
+| Scatter Plot | 27 s | 55 s | 2 min 15 s | – | 4.4 s |
+| k-Means | 6 s | 10 s | 21 s | – | 1 min 57 s |
+| Card Trips and the Box Plots | 2 s | 4 s | 10 s | – | 8 s |
+| Test & Score (3 folds) | 1 min 44 s | 3 min 25 s | 9 min 8 s | – | 6 min 48 s |
+| All steps | 3 min 23 s | 6 min 42 s | 17 min 11 s | – | 10 min 53 s |
+| Memory | no swap | no swap | 5.1 GB of swap | 8.7 GB of swap | 40 of 64 GB |
+| AUC: logistic regression / forest | 0.715 / 0.719 | 0.713 / 0.718 | 0.711 / 0.715 | – | 0.749 / 0.751 |
 
-On the cloud machine, starting it took 53 s and the whole workflow 44 minutes: every view of the 48.7 million trips, from Cloud File to the box plots, was ready after 10 minutes, and the cross-validation ended 34 minutes later. The machine ran for 46 minutes in all, about $0.61: Feature Constructor and Select Rows cost $0.10, k-Means $0.03, Test & Score $0.45, and each of the other steps about a cent or less. Each Cloud widget shows its own time and cost.
+On the cloud machine, starting it took 58 s and the whole workflow 11 minutes: every view of the 48.7 million trips, from Cloud File to the box plots, was ready after 4 minutes, and the cross-validation ended 7 minutes later. The machine ran for about 13 minutes in all, about $0.17: Test & Score cost $0.09, k-Means $0.03, and each of the other steps about a cent or less. Each Cloud widget shows its own time and cost.
 
-**Since version 1.1.0, it is faster.** A run with the newer code on the same machine type took 12 minutes, and the machine ran for 13, about $0.17: Feature Constructor and Select Rows took 42 s, and Test & Score 7 min 33 s, at a peak of 41 of the 64 GB. Logistic Regression's AUC was the same, and the forest's 0.751: it draws its trees anew each time.
-
-Machines of the same type aren't always equally fast. An earlier run on the same machine type took 33 minutes, about $0.46 in all: most steps were 15 to 20 % faster, and Test & Score took 24 minutes.
+**Version 1.1.0 took 33 to 44 minutes** for the same workflow on the same machine type. Feature Constructor and Select Rows took 5½ to 7 minutes, and Test & Score 24 to 34. The scores are the same but for the last digits: the forest draws its trees anew each time. Machines of the same type aren't always equally fast, so your run may take longer than this one.
 
 What this shows:
 
 - **The laptop can't hold the year.** Four months (15 million trips) already make the 16 GB Mac swap 5 GB, and the year runs out of memory before File has loaded it.
-- **The cloud machine looks at every trip in seconds.** It loads the year in 46 s, and its viewers compute on 43.5 million trips in 2–5 s each, about as fast as the laptop draws one month.
-- **Feature Constructor was a slow step on the machine.** Orange computes its expressions row by row in Python, and in this run the machine did so on one core, and computed the categorical columns twice to check their values. So the five new columns took 7 minutes. Since then, the machine computes them on all cores, and only once. It runs once for all four branches of the workflow, and the machine keeps its table: a change in a viewer takes seconds, also after Test & Score.
-- **Cross-validation runs one part at a time on a Medium machine.** Each part (a learner on two thirds of the 30.2 million card trips) needed 23–27 GB of memory, so the six parts ran one after another; a machine with more memory runs them side by side. Logistic regression took 23 of the 34 minutes, the forest 3.5. Since then, logistic regression needs a tenth of the steps and less than half the memory, so more folds fit side by side. The scores are computed on all cores.
+- **The cloud machine looks at every trip in seconds.** It loads the year in 51 s, and its viewers compute on 43.5 million trips in 2–5 s each, about as fast as the laptop draws one month.
+- **Feature Constructor uses all cores.** Orange computes its expressions row by row in Python. The machine does so for many blocks of rows side by side. It runs once for all four branches of the workflow, and the machine keeps its table while there is room for it: a change in a viewer then takes seconds.
+- **Cross-validation runs up to five of its six parts at a time.** Each part is a learner on two thirds of the 30.2 million card trips. One of logistic regression needs about 11 GB of memory, and one of the forest 27 GB. If they need more than there is, the machine stops one and runs it again later, which happened three times in this run. A machine with more memory saves that time.
 - **The year gives a better model.** Both learners reach an AUC of 0.75 on the whole year, against 0.71–0.72 on its first months.
 
 ## A second look: what is the line at $70?

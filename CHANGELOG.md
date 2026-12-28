@@ -4,10 +4,12 @@ The changes in each release of orange3-cloud.
 
 ## Unreleased
 
+**Large tables are changed and modelled much faster.** The [taxi demo](docs/demo-taxi.md)'s year of 48.7 million trips takes 11 minutes on a Medium machine instead of 34, and costs about $0.17.
+
 - **Feature Constructor is faster on large cloud tables.** The machine computes the new columns on all its cores instead of one, and only once instead of twice for categorical ones. On the taxi demo's year (48.7 million trips) on a Medium machine, it and Select Rows took 43 seconds instead of five and a half minutes. The values are the same.
 - **Logistic Regression trains much faster on large tables**, in Cloud Test & Score, Cloud Learner and the other widgets that train. Orange's solver often needs hundreds or thousands of steps, mostly when columns have different sizes or come from categories. The machine changes the variables first and then needs tens, on all its cores, with any columns and any number of target values. On 3 million rows it took 2 to 11 seconds where Orange's own training took 12 to more than 72. Training with the L1 penalty is as before.
 - **Its results differ a little from Orange's** on tables with a million values or more, because it gets closer to the best coefficients, where Orange's training stops before. On the taxi demo's trips, the AUC differed by 0.0001 and probabilities by 0.0004 on average, 0.04 at most. The difference is large where Orange's stops much too early, for example with a column of dates and times: there Orange's model is of little use, and the machine's is better. Smaller tables give the same results as before, and so do other learners.
-- **Cloud Test & Score is faster on large tables.** Logistic Regression also needs less than half the memory if there are many categories, so more folds fit side by side, and the scores are computed on all cores, also in Cloud Predictions. On the taxi demo's year on a Medium machine it took 7½ minutes instead of 26, and the whole workflow 12 instead of 34.
+- **Cloud Test & Score is faster on large tables.** Logistic Regression also needs less than half the memory if there are many categories, so more folds fit side by side, and the scores are computed on all cores, also in Cloud Predictions. On the taxi demo's year on a Medium machine it took 7 minutes instead of 26.
 - **Cross-validation uses the machine's memory better.** After it had to stop a part for memory, it kept running fewer at a time to the end. Now it starts more again when there is room for them.
 - **Cloud Learner says what to connect** when it has no data or no learner: a cloud table, and a learner from Orange's own Model section.
 
