@@ -32,5 +32,6 @@ In scope:
 Not in scope:
 
 - What a holder of the token can do. The token is the machine's password: the add-on and the machine exchange Python pickles, so anyone with the token can run code on that machine, by design.
+- What a compromised machine can do to the computer that is connected to it. The add-on reads the machine's answers as pickles too, without limiting what they contain, so whoever controls the machine can run code on your computer, with your user's rights, while Orange is connected to it. That includes anyone with the token, and people who can manage the machines in your cloud account. If you suspect that a machine was compromised, quit Orange and delete the machine in your cloud's console. A way to take over a machine without its token or access to your cloud account is in scope.
 - Vulnerabilities in Orange, the clouds' services and command-line tools, or other packages. Please report those to their projects, and tell us if the add-on uses them in an unsafe way.
 - Settings of your own cloud account that the add-on didn't make.
