@@ -107,6 +107,13 @@ from orangecontrib.cloud.protocol.tables import (
     UploadInfo,
     UploadParams,
 )
+from orangecontrib.cloud.protocol.usage import (
+    DayMessage,
+    ErrorCount,
+    MachineSize,
+    StopCount,
+    SummaryMessage,
+)
 from orangecontrib.cloud.protocol.wire import API_PREFIX
 
 NOW = datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
@@ -290,6 +297,33 @@ EXAMPLES: list[BaseModel] = [
         objects={"results": OBJECT},
         values={"scores": {"CA": [0.9, 0.8]}},
         runtime_seconds=3.2,
+    ),
+    DayMessage(
+        kind="day",
+        format=1,
+        test=True,
+        new_installation=False,
+        first_this_week=True,
+        first_this_month=False,
+        addon_version="1.3.0",
+        orange_version="3.41.0",
+        python_version="3.12",
+        os="linux",
+        os_version=None,
+    ),
+    MachineSize(cloud="azure", size="Standard_E96s_v6"),
+    StopCount(how="idle", count=1),
+    ErrorCount(code="out_of_memory", count=2),
+    SummaryMessage(
+        kind="summary",
+        format=1,
+        test=True,
+        addon_version="1.3.0",
+        widgets=["OWCloudFile"],
+        machines=[MachineSize(cloud="aws", size="m7i.4xlarge")],
+        largest_table="under_100k",
+        stops=[StopCount(how="user", count=1)],
+        errors=[ErrorCount(code="internal", count=1)],
     ),
 ]
 

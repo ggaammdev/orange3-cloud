@@ -16,6 +16,9 @@ no Qt.
 * :mod:`.recipes`: the add-on's own recipes, which the machine fits on all
   rows, a module per family (the only modules that need Orange).
 
+Not part of the API: :mod:`.usage`, the messages of the anonymous usage
+statistics, which the add-on shares with their collector (``collector/``).
+
 The models depend only on Pydantic and the standard library, so the add-on
 can use them without the server's dependencies. The full description, with
 every endpoint, is in ``docs/api-v1.md``. In short:

@@ -1,0 +1,6 @@
+# The build context is an allowlist, as in the repository's .dockerignore.
+*
+!collector/app.py
+!collector/bigquery.py
+!collector/requirements.txt
+!orangecontrib/cloud/protocol/usage.py

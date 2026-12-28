@@ -1,0 +1,6 @@
+# What the collector imports. After a change, write requirements.txt again (README.md).
+fastapi
+google-auth
+pydantic
+requests
+uvicorn

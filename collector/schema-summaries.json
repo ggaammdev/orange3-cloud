@@ -1,0 +1,20 @@
+[
+  {"name": "date", "type": "DATE", "mode": "REQUIRED", "description": "UTC, added by the collector"},
+  {"name": "format", "type": "INTEGER", "mode": "REQUIRED"},
+  {"name": "test", "type": "BOOLEAN", "mode": "REQUIRED"},
+  {"name": "addon_version", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "widgets", "type": "STRING", "mode": "REPEATED"},
+  {"name": "machines", "type": "RECORD", "mode": "REPEATED", "fields": [
+    {"name": "cloud", "type": "STRING", "mode": "REQUIRED"},
+    {"name": "size", "type": "STRING", "mode": "REQUIRED"}
+  ]},
+  {"name": "largest_table", "type": "STRING", "mode": "NULLABLE"},
+  {"name": "stops", "type": "RECORD", "mode": "REPEATED", "fields": [
+    {"name": "how", "type": "STRING", "mode": "REQUIRED"},
+    {"name": "count", "type": "INTEGER", "mode": "REQUIRED"}
+  ]},
+  {"name": "errors", "type": "RECORD", "mode": "REPEATED", "fields": [
+    {"name": "code", "type": "STRING", "mode": "REQUIRED"},
+    {"name": "count", "type": "INTEGER", "mode": "REQUIRED"}
+  ]}
+]

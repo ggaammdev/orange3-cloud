@@ -1,0 +1,13 @@
+[
+  {"name": "date", "type": "DATE", "mode": "REQUIRED", "description": "UTC, added by the collector"},
+  {"name": "format", "type": "INTEGER", "mode": "REQUIRED"},
+  {"name": "test", "type": "BOOLEAN", "mode": "REQUIRED"},
+  {"name": "new_installation", "type": "BOOLEAN", "mode": "REQUIRED"},
+  {"name": "first_this_week", "type": "BOOLEAN", "mode": "REQUIRED"},
+  {"name": "first_this_month", "type": "BOOLEAN", "mode": "REQUIRED"},
+  {"name": "addon_version", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "orange_version", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "python_version", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "os", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "os_version", "type": "INTEGER", "mode": "NULLABLE"}
+]

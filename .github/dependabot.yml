@@ -15,8 +15,17 @@ updates:
     schedule:
       interval: weekly
 
-  # The machine image's Debian base (pinned by digest) and uv.
+  # The usage statistics' collector, whose packages are pinned.
+  - package-ecosystem: pip
+    directory: /collector
+    schedule:
+      interval: weekly
+    groups:
+      collector:
+        patterns: ["*"]
+
+  # The Debian base (pinned by digest) and uv of the machine's and the collector's images.
   - package-ecosystem: docker
-    directory: /docker
+    directories: [/docker, /collector]
     schedule:
       interval: weekly
