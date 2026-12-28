@@ -3,7 +3,6 @@ when, with a collector on this computer that accepts only the messages of the pr
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -11,7 +10,6 @@ import threading
 import time
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -23,10 +21,8 @@ from step_widgets import StepWidgetTest
 
 from orangecontrib.cloud.client import usage
 from orangecontrib.cloud.client.errors import CloudConnectionError, CloudOutOfMemoryError
-from orangecontrib.cloud.client.providers import local_docker
 from orangecontrib.cloud.client.providers.base import MachineHandle, state_dir
 from orangecontrib.cloud.client.providers.registry import get_provider
-from orangecontrib.cloud.client.stop_reasons import stop_kind
 from orangecontrib.cloud.client.usage import QUIT_WAIT, UsageStatistics, marks, rows_range
 from orangecontrib.cloud.protocol.errors import ErrorCode
 from orangecontrib.cloud.protocol.usage import USAGE_MESSAGE, USAGE_PATH
@@ -146,7 +142,6 @@ def test_what_a_session_sends(collector):
         statistics.count_error(ErrorCode.OUT_OF_MEMORY)
         statistics.count_error(ErrorCode.OUT_OF_MEMORY)
         statistics.count_error(None)
-        statistics.count_stop("idle")
         collector.wait_for(1)  # the day is sent at once, the summary when Orange quits
 
     session(use=use)
@@ -162,7 +157,6 @@ def test_what_a_session_sends(collector):
         "kind": "summary", "format": 1, "test": True, "addon_version": day["addon_version"],
         "widgets": ["OWCloudFile"], "largest_table": "1m_to_10m",
         "machines": [{"cloud": "gcp", "size": s} for s in ("n2-standard-16", "other")],
-        "stops": [{"how": "idle", "count": 1}],
         "errors": [{"code": "out_of_memory", "count": 2}],
     }  # fmt: skip
     for headers in collector.headers:
@@ -211,17 +205,6 @@ def test_an_orange_left_open_over_night(collector):
     statistics.close()
     collector.wait_for(3)
     assert collector.kinds() == ["day", "day", "summary"]
-
-
-def test_why_machines_stopped():
-    """The words that the providers and the machine tell the user are understood."""
-    spec = importlib.util.spec_from_file_location(
-        "boot_reasons", Path(__file__).parents[1] / "docker" / "bootstrap.py"
-    )
-    texts = re.findall(r'^    [34]: "(.*)",$', Path(spec.origin).read_text(), re.MULTILINE)
-    assert [stop_kind(text) for text in texts] == ["idle", "lifetime"]
-    reasons = {code: stop_kind(text) for code, text in local_docker.EXIT_REASONS.items()}
-    assert reasons == {0: "other", 3: "idle", 4: "lifetime", 137: "other", 143: "other"}
 
 
 # When nothing is sent
@@ -458,7 +441,6 @@ class TestWorkflow(StepWidgetTest):
             "kind": "summary", "format": 1, "test": True, "machines": [],
             "widgets": ["OWCloudDataInfo", "OWCloudSieveDiagram", "OWCloudUpload"],
             "largest_table": "under_100k",
-            "stops": [{"how": "left_running", "count": 1}],
             "errors": [{"code": "out_of_memory", "count": 2}],
         }  # fmt: skip
 
@@ -468,7 +450,6 @@ class TestWorkflow(StepWidgetTest):
         self.session.usage = SimpleNamespace(
             widget_opened=lambda: None,
             count_result=lambda widget, n: rows.append(n),
-            count_stop=lambda how: None,
             close=lambda: None,
             wait=lambda: None,
         )

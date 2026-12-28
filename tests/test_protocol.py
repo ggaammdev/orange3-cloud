@@ -111,7 +111,6 @@ from orangecontrib.cloud.protocol.usage import (
     DayMessage,
     ErrorCount,
     MachineSize,
-    StopCount,
     SummaryMessage,
 )
 from orangecontrib.cloud.protocol.wire import API_PREFIX
@@ -312,7 +311,6 @@ EXAMPLES: list[BaseModel] = [
         os_version=None,
     ),
     MachineSize(cloud="azure", size="Standard_E96s_v6"),
-    StopCount(how="idle", count=1),
     ErrorCount(code="out_of_memory", count=2),
     SummaryMessage(
         kind="summary",
@@ -322,7 +320,6 @@ EXAMPLES: list[BaseModel] = [
         widgets=["OWCloudFile"],
         machines=[MachineSize(cloud="aws", size="m7i.4xlarge")],
         largest_table="under_100k",
-        stops=[StopCount(how="user", count=1)],
         errors=[ErrorCount(code="internal", count=1)],
     ),
 ]

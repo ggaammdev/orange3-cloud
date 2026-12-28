@@ -9,10 +9,6 @@
     {"name": "size", "type": "STRING", "mode": "REQUIRED"}
   ]},
   {"name": "largest_table", "type": "STRING", "mode": "NULLABLE"},
-  {"name": "stops", "type": "RECORD", "mode": "REPEATED", "fields": [
-    {"name": "how", "type": "STRING", "mode": "REQUIRED"},
-    {"name": "count", "type": "INTEGER", "mode": "REQUIRED"}
-  ]},
   {"name": "errors", "type": "RECORD", "mode": "REPEATED", "fields": [
     {"name": "code", "type": "STRING", "mode": "REQUIRED"},
     {"name": "count", "type": "INTEGER", "mode": "REQUIRED"}

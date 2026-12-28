@@ -78,27 +78,8 @@ def test_connect_info_reattach_and_machine_gone(fake, tmp_path):
     assert session.state is SessionState.DISCONNECTED
     assert ("disconnected",) in events and events[-1][0] == "error"
     assert session.store.load() is None
-    assert sum(session.usage._used.stops.values()) == 1 and not again.usage._used.stops
     # Nothing to reattach to now.
     assert make_session(fake, tmp_path).reattach(wait=True) is None
-
-
-def test_stops_are_counted(fake, tmp_path):
-    """For the usage statistics: the user's Stop, a machine that runs on when Orange quits,
-    and one that stopped while Orange was closed."""
-    session = make_session(fake, tmp_path)
-    session.start_machine(spec=SPEC, wait=True)
-    session.stop_machine(wait=True)
-    assert session.usage._used.stops == {"user": 1}
-    session.start_machine(spec=SPEC, wait=True)
-    session.shutdown()
-    assert session.usage._used.stops == {"user": 1, "left_running": 1}
-    fake.stop()
-    again = make_session(fake, tmp_path)
-    assert again.reattach(wait=True) is None
-    assert again.usage._used.stops == {"other": 1}
-    again.shutdown()
-    assert again.usage._used.stops == {"other": 1}
 
 
 def test_background_calls_and_heartbeat_in_qt(fake, tmp_path):
@@ -197,7 +178,7 @@ def test_local_docker_machine(tmp_path, monkeypatch):
 def test_stop_reason_from_the_last_info():
     """A machine that stopped without saying why (a powered-off GCP VM) is
     explained by its last /v1/info: its idle timeout or lifetime was due."""
-    from orangecontrib.cloud.client.stop_reasons import explain_stop
+    from orangecontrib.cloud.client.session import _explain_stop
 
     def info(idle_left, lifetime_left, jobs=0):
         return InfoResponse.model_construct(
@@ -208,20 +189,20 @@ def test_stop_reason_from_the_last_info():
         )
 
     stopped = "The machine stopped."
-    assert "idle" in explain_stop(stopped, info(12.0, 4000.0), 60)
-    assert "lifetime" in explain_stop(stopped, info(None, 20.0), 60)
-    assert explain_stop(stopped, info(500.0, 4000.0), 60) == stopped
-    assert explain_stop(stopped, None, 60) == stopped
+    assert "idle" in _explain_stop(stopped, info(12.0, 4000.0), 60)
+    assert "lifetime" in _explain_stop(stopped, info(None, 20.0), 60)
+    assert _explain_stop(stopped, info(500.0, 4000.0), 60) == stopped
+    assert _explain_stop(stopped, None, 60) == stopped
     known = "The machine stopped: it was asked to stop."
-    assert explain_stop(known, info(12.0, None), 60) == known
+    assert _explain_stop(known, info(12.0, None), 60) == known
     # Asleep for two hours (the window is the time since the last info):
     # idle, or with a job running, out of touch for the idle timeout twice.
-    assert "idle" in explain_stop(stopped, info(1700.0, 40000.0), 7260)
-    assert explain_stop(stopped, info(None, 40000.0, jobs=1), 7260) == (
+    assert "idle" in _explain_stop(stopped, info(1700.0, 40000.0), 7260)
+    assert _explain_stop(stopped, info(None, 40000.0, jobs=1), 7260) == (
         "The machine stopped: Orange hadn't been in touch for longer than its idle timeout."
     )
-    assert explain_stop(stopped, info(None, 40000.0, jobs=1), 3000) == stopped
-    assert "lifetime" in explain_stop(stopped, info(None, 3000.0, jobs=1), 7260)
+    assert _explain_stop(stopped, info(None, 40000.0, jobs=1), 3000) == stopped
+    assert "lifetime" in _explain_stop(stopped, info(None, 3000.0, jobs=1), 7260)
 
 
 def test_local_docker_image_of_installed_addon(tmp_path, monkeypatch):

@@ -42,7 +42,6 @@ SUMMARY = {
     "widgets": ["OWCloudFile", "OWCloudTestAndScore"],
     "machines": [{"cloud": "gcp", "size": "n2-standard-16"}],
     "largest_table": "1m_to_10m",
-    "stops": [{"how": "user", "count": 1}],
     "errors": [{"code": "out_of_memory", "count": 2}],
 }
 

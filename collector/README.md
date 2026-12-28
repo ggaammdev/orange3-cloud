@@ -9,7 +9,7 @@ A small web service that takes orange3-cloud's anonymous usage statistics and ad
 `POST /v1/usage` takes one JSON message of at most 16 kB. There are two kinds, defined in [`orangecontrib/cloud/protocol/usage.py`](../orangecontrib/cloud/protocol/usage.py), the file that the add-on uses too:
 
 - `day`: that the add-on was used on a day, whether for the first time this week, this month or ever, with the versions of the add-on, Orange, Python and the operating system.
-- `summary`: what one Orange session used: which Cloud widgets, clouds and machine sizes, the size of the largest table as a range, how machines stopped, and the error codes that came.
+- `summary`: what one Orange session used: which Cloud widgets, clouds and machine sizes, the size of the largest table as a range, and the error codes that came.
 
 There is no ID in them, and nothing that connects two messages. The collector refuses unknown fields, and names that don't fit a strict pattern, so that no file name, path or other text gets in.
 

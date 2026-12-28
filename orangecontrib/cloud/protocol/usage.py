@@ -28,7 +28,6 @@ __all__ = [
     "DayMessage",
     "ErrorCount",
     "MachineSize",
-    "StopCount",
     "SummaryMessage",
     "TableRows",
 ]
@@ -102,17 +101,6 @@ class MachineSize(BaseModel):
     size: SizeName
 
 
-class StopCount(BaseModel):
-    """How often machines stopped in one way."""
-
-    model_config = _STRICT
-
-    #: ``user``: with Stop. ``idle`` and ``lifetime``: by itself, after its idle
-    #: timeout or maximum lifetime. ``left_running``: it ran when Orange quit.
-    how: Literal["user", "idle", "lifetime", "left_running", "other"]
-    count: Count
-
-
 class ErrorCount(BaseModel):
     """How often an error of the API came."""
 
@@ -135,7 +123,6 @@ class SummaryMessage(BaseModel):
     widgets: Annotated[list[WidgetClass], Field(max_length=200)]
     machines: Annotated[list[MachineSize], Field(max_length=50)]  #: each once
     largest_table: TableRows | None  #: ``None``: no table
-    stops: Annotated[list[StopCount], Field(max_length=5)]
     errors: Annotated[list[ErrorCount], Field(max_length=50)]
 
 

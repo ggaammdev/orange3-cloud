@@ -10,7 +10,7 @@ collector (``collector/`` in the repository):
   computer. A day that couldn't be sent isn't sent later, because the collector adds the
   date: the next one has its marks.
 * ``summary``, when Orange quits: the Cloud widgets that showed a result, clouds and machine
-  sizes, the largest table as a range, how machines stopped, and the error codes.
+  sizes, the largest table as a range, and the error codes.
 
 **Nothing is sent** (:meth:`UsageStatistics._allowed`, the one guard) if the user turned the
 statistics off, with ``DO_NOT_TRACK=1`` or ``CI`` set, or before the user was shown the
@@ -69,7 +69,6 @@ from orangecontrib.cloud.protocol.usage import (
     DayMessage,
     ErrorCount,
     MachineSize,
-    StopCount,
     SummaryMessage,
     TableRows,
 )
@@ -158,7 +157,6 @@ class _Used:
     widgets: set[str] = field(default_factory=set)
     machines: set[tuple[str, str]] = field(default_factory=set)
     rows: int | None = None
-    stops: Counter[str] = field(default_factory=Counter)
     errors: Counter[str] = field(default_factory=Counter)
 
     def summary(self, addon_version: str, test: bool) -> Message:
@@ -171,7 +169,6 @@ class _Used:
             widgets=sorted(self.widgets),
             machines=[MachineSize(cloud=c, size=s) for c, s in sorted(self.machines)],
             largest_table=None if self.rows is None else rows_range(self.rows),
-            stops=[StopCount(how=h, count=min(n, MAX_COUNT)) for h, n in self.stops.items()],
             errors=[ErrorCount(code=c, count=min(n, MAX_COUNT)) for c, n in self.errors.items()],
         ).model_dump(mode="json")
 
@@ -271,12 +268,6 @@ class UsageStatistics:
             size = "other"
         with self._lock:
             self._used.machines.add((cloud, size))
-        self._note()
-
-    def count_stop(self, how: str) -> None:
-        """A machine stopped (``StopCount.how``), or runs on when Orange quits."""
-        with self._lock:
-            self._used.stops[how] += 1
         self._note()
 
     def _note(self) -> None:
