@@ -228,7 +228,7 @@ class Ec2:
         (CloudWatch); ``None`` if it has no values."""
         if self.cloudwatch is None:
             return None
-        start = since.astimezone(datetime.timezone.utc).replace(second=0, microsecond=0)
+        start = since.astimezone(datetime.UTC).replace(second=0, microsecond=0)
         start -= datetime.timedelta(minutes=start.minute % 5)  # whole periods
         cpu = {
             "Namespace": "AWS/EC2",
@@ -246,7 +246,7 @@ class Ec2:
                 }
             ],
             StartTime=start,
-            EndTime=datetime.datetime.now(datetime.timezone.utc),
+            EndTime=datetime.datetime.now(datetime.UTC),
             ScanBy="TimestampDescending",
         )
         results = reply.get("MetricDataResults") or [{}]
@@ -254,4 +254,4 @@ class Ec2:
         if not times:
             return None
         end = times[0] + datetime.timedelta(seconds=METRICS_PERIOD)
-        return end.astimezone(datetime.timezone.utc)
+        return end.astimezone(datetime.UTC)

@@ -71,7 +71,7 @@ def machine_seconds(handle: MachineHandle, now: datetime.datetime | None = None)
     created = utc_time(handle.created_at)
     if created is None:
         return None
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+    now = now or datetime.datetime.now(datetime.UTC)
     return max(0.0, (now - created).total_seconds())
 
 
@@ -109,7 +109,7 @@ def format_price(per_hour: float | None) -> str:
 
 
 def _now() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)
@@ -162,13 +162,13 @@ def session_entry(
     created = utc_time(handle.created_at)
     if price is None or created is None:
         return None
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+    now = now or datetime.datetime.now(datetime.UTC)
     approximate = False
     if stopped_at is None and not running:
         latest = latest_stop(handle)
         stopped_at = min(now, latest) if latest else now
         approximate = True
-    stop = min(max(stopped_at or now, created), now).astimezone(datetime.timezone.utc)
+    stop = min(max(stopped_at or now, created), now).astimezone(datetime.UTC)
     if stopped_price is None:
         stopped_price, approximate = price, approximate or stop < now
     seconds = round(max(0.0, (stop - created).total_seconds()), 1)

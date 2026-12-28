@@ -180,7 +180,7 @@ def test_cost_log_and_session(tmp_path):
         def stopped_price_per_hour(self, handle):
             return 0.36  # e.g. its disk: $0.0001 per second
 
-    created = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+    created = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)
     handle = MachineHandle(
         "priced",
         "m1",
@@ -276,7 +276,7 @@ def test_machine_stopped_while_orange_closed(tmp_path):
     """Orange opens again and finds its machine stopped: the session deletes
     it and records its running time at the full price and its stopped time
     at the stopped price. Leftovers deleted from the dialog too."""
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     hours = lambda n: datetime.timedelta(hours=n)  # noqa: E731
     handle = stopped_handle("vm-1", now - hours(3), max_lifetime="43200")
     store = HandleStore(tmp_path / "machine.json")
@@ -305,7 +305,7 @@ def test_unknown_stop_time():
     """Without a stop time from the cloud, a machine counts as running until
     it is deleted, but no longer than its maximum lifetime; the entry says
     it's approximate."""
-    now = datetime.datetime(2026, 11, 23, 12, tzinfo=datetime.timezone.utc)
+    now = datetime.datetime(2026, 11, 23, 12, tzinfo=datetime.UTC)
     created = now - datetime.timedelta(hours=20)
     handle = stopped_handle("vm-1", created, max_lifetime="36000", boot_seconds="100")
     entry = session_entry(handle, (7.2, 0.36), None, now=now)

@@ -209,7 +209,7 @@ class OWCloudProjectionWidget(OWCloudPointsViewer, OWProjectionWidgetBase, openc
             own.attr_shape, own.attr_size, own.attr_label, plot.label_only_selected,
             plot.point_width, plot.alpha_value, plot.jitter_size,
         ]  # fmt: skip
-        if hasattr(self, "cb_aggregate_points"):  # not in Orange 3.39
+        if hasattr(self, "cb_aggregate_points"):  # not in Orange 3.40
             self._point_controls.append(self.cb_aggregate_points)
         self.gui.box_zoom_select(self.buttonsArea)
         self.selection_label = gui.widgetLabel(self.buttonsArea, "No rows selected")

@@ -278,7 +278,7 @@ def normalized(name: str) -> str:
 
 
 def _source_version(src: Path) -> str | None:
-    import tomllib  # here, so the unit tests can import this file on Python 3.10
+    import tomllib
 
     try:
         project = tomllib.loads((src / "pyproject.toml").read_text())["project"]

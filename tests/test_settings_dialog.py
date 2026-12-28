@@ -68,7 +68,7 @@ def test_dialog_starts_and_stops_the_machine(fake, tmp_path):
     session.machine_costs.prices.clear()
     # Running for: since the machine was created, the start the cost counts from.
     created = session.handle.created_at
-    two_hours_ago = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=2)
+    two_hours_ago = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=2)
     session.handle.created_at = two_hours_ago.isoformat()
     dialog._update_times()
     assert dialog.detail_labels["uptime"].text() == "2 h 0 min"

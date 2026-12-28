@@ -42,7 +42,7 @@ class TestCloudGroupBy(TransformTest):
     __test__ = True
 
     def assert_same(self, cloud, local):
-        """To the last digit, and with the same dates or times. Orange 3.39 cuts spans
+        """To the last digit, and with the same dates or times. Orange 3.40 cuts spans
         and deviations of times off to microseconds."""
         got = self.rows(cloud)
         if orange_version() >= FOLLOWS:

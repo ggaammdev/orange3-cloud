@@ -6,12 +6,10 @@ column per value found on all rows, as Orange's Split does (adapted from Orange
 
 The new columns hold Orange's own formulas, so a model trained on them on the
 machine works on local data, and the other way round. The classes of these
-formulas are in Orange's widget module, which needs Qt, and which older versions
-of Orange don't have. So pickles name them
-(:data:`~orangecontrib.cloud.protocol.pickles.BY_NAME_CLASSES`), and where they
-can't be imported, on the machine and in an older Orange, the classes defined here
-take their place. They give the same values, but look at each row once instead of
-once for each new column.
+formulas are in Orange's widget module, which needs Qt. So pickles name them
+(:data:`~orangecontrib.cloud.protocol.pickles.BY_NAME_CLASSES`), and on the
+machine, which has no Qt, the classes defined here take their place. They give
+the same values, but look at each row once instead of once for each new column.
 """
 
 from __future__ import annotations

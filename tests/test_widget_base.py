@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
@@ -282,7 +282,7 @@ class TestCloudBaseWidget(base.WidgetTest):
         self.connect()
         w = self.create_widget(OWCloudSleepTest)
         model = ObjectInfo(
-            id="o", kind=ObjectKind.MODEL, type="Model", created_at=datetime.now(timezone.utc)
+            id="o", kind=ObjectKind.MODEL, type="Model", created_at=datetime.now(UTC)
         )
         w._left.add("m1", JobResult(job_id="j", kind="fit", objects={"model": model}))
         with (

@@ -140,7 +140,7 @@ class TestCloudTranspose(TransformTest):
         def configure(w):
             w.feature_type = w.GENERIC if column is None else w.FROM_VAR
             w.feature_names_column = None if column is None else w.data.domain[column]
-            settings.setdefault("output_column_name", "Feature name")  # Orange 3.39 has no other
+            settings.setdefault("output_column_name", "Feature name")  # Orange 3.40 has no other
             for name, value in settings.items():
                 setattr(w, name, value)
 

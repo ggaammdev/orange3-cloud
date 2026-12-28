@@ -159,7 +159,7 @@ class SilhouettePlotTest(StepWidgetTest):
         assert self.messages(w) == {"\n".join(str(m) for m in orange.Warning.active)} - {""}
 
     def assert_same_average(self, w, orange):
-        if hasattr(orange, "avg_silhouette_label"):  # Orange 3.39 has none
+        if hasattr(orange, "avg_silhouette_label"):  # Orange 3.40 has none
             assert w.average_label.text() == orange.avg_silhouette_label.text()
 
     def test_same_as_orange(self):

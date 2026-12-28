@@ -301,7 +301,7 @@ class AWSProvider(ClusterProvider):
         found = stop_time(instance)
         if found is None and isinstance(launched, datetime.datetime):
             found = ec2.metrics_end(instance_id, launched)
-        return min(found, datetime.datetime.now(datetime.timezone.utc)) if found else None
+        return min(found, datetime.datetime.now(datetime.UTC)) if found else None
 
     def start(
         self,

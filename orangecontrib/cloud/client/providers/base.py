@@ -188,9 +188,7 @@ class MachineHandle:
     server_hostname: str | None = None
     machine_type: str | None = None
     created_at: str = field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat(
-            timespec="seconds"
-        )
+        default_factory=lambda: datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
     )
     #: Provider-specific details, e.g. a GCP project and zone.
     extra: dict[str, str] = field(default_factory=dict)
@@ -420,7 +418,7 @@ def utc_time(text: str | None) -> datetime.datetime | None:
         parsed = datetime.datetime.fromisoformat(f"{day}T{clock}{micro}{zone}")
     except ValueError:
         return None
-    return parsed.astimezone(datetime.timezone.utc)
+    return parsed.astimezone(datetime.UTC)
 
 
 # --------------------------------------------------------------------------
@@ -452,7 +450,7 @@ def self_signed_certificate(
     key = ec.generate_private_key(ec.SECP256R1())
     common_name = hostnames[0] if hostnames else ips[0]
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     alt_names: list[x509.GeneralName] = [x509.DNSName(h) for h in hostnames]
     alt_names += [x509.IPAddress(ipaddress.ip_address(ip)) for ip in ips]
     cert = (

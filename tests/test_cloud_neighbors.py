@@ -36,7 +36,7 @@ from orangecontrib.cloud.widgets.owclouddistances import (
 )
 from orangecontrib.cloud.widgets.owcloudneighbors import OWCloudNeighbors
 
-#: Orange 3.39 has fewer options, and learns from the reference rows too.
+#: Orange 3.40 has fewer options, and learns from the reference rows too.
 AS_FOLLOWED = hasattr(OWNeighbors, "metric_id")
 
 

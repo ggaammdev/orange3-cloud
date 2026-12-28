@@ -303,7 +303,7 @@ CHECKS: dict[str, Check] = {
         "data.oweditdomain.OWEditDomain", _edit_domain(_merge_red_green(3))
     ),
     "Edit Domain: merge all": Check("data.oweditdomain.OWEditDomain", _edit_domain(_merge_all(3))),
-    # Not "as text" here: Orange 3.39 can't compare its domain (test_value_mappings.py).
+    # Not "as text" here: Orange 3.40 can't compare its domain (test_value_mappings.py).
     "Edit Domain: as numeric": Check(
         "data.oweditdomain.OWEditDomain", _edit_domain(_as_type(3, "AsContinuous"))
     ),

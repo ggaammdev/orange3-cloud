@@ -106,7 +106,7 @@ class DensityGraph:
         self.update_selection_colors()
         if self.label_only_selected:
             self.update_labels()
-        if hasattr(self, "set_aggregation"):  # not in Orange 3.39
+        if hasattr(self, "set_aggregation"):  # not in Orange 3.40
             self.set_aggregation()
 
     def clear(self) -> None:

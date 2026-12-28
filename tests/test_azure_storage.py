@@ -297,7 +297,7 @@ class _Client:
 
     def _store(self, data):
         self.fake.blobs[self.key] = bytes(data)
-        self.fake.modified[self.key] = datetime.datetime.now(datetime.timezone.utc)
+        self.fake.modified[self.key] = datetime.datetime.now(datetime.UTC)
         self.fake.blocks.pop(self.key, None)
 
     def _get_blob_properties(self, **options):
@@ -529,7 +529,7 @@ def test_provider_stages_and_signs(azure, tmp_path):
     assert link.startswith(f"{blobs.web_url}/{name}/orange3-cloud/uploads/")
     assert query["sp"] == ["r"] and query["skoid"] == [USER] and query["spr"] == ["https"]
     expiry = datetime.datetime.fromisoformat(query["se"][0].replace("Z", "+00:00"))
-    left = expiry - datetime.datetime.now(datetime.timezone.utc)
+    left = expiry - datetime.datetime.now(datetime.UTC)
     assert datetime.timedelta(minutes=59) < left <= datetime.timedelta(hours=1)
     assert urllib.request.urlopen(link).read() == path.read_bytes()
     provider.machine_location(uri, handle)  # a new link at each load, with the same key

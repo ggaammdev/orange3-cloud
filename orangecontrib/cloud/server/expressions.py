@@ -10,7 +10,7 @@ and Create Class its substring rules in ``ValueFromStringSubstring`` or
 no Qt. So :mod:`orangecontrib.cloud.protocol` pickles them by name, and on
 the machine these stand-ins take their place: they compute the same values
 as Orange's own classes (adapted from Orange 3.41, GPL-3.0-or-later; Create
-Class's are the same in 3.39), and they pickle as Orange's classes again, so
+Class's are the same in 3.40), and they pickle as Orange's classes again, so
 the add-on gets Orange's own objects back.
 """
 

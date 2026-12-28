@@ -612,7 +612,7 @@ class AzureStorage:
 
         target = parse_az_uri(uri)
         self.head(uri)
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         sas = generate_blob_sas(
             target.account,
             target.container,

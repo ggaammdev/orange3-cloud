@@ -54,7 +54,6 @@ what :func:`.parallel.in_processes` does.
 
 from __future__ import annotations
 
-import asyncio
 import contextvars
 import functools
 import math
@@ -509,7 +508,7 @@ class _PartRunner:
 
         try:
             finished = wait(list(self.running), timeout=timeout, return_when="FIRST_COMPLETED").done
-        except (TimeoutError, asyncio.TimeoutError):  # different before Python 3.11
+        except TimeoutError:
             finished = set()
         self.ctx.check_cancelled()
         for future in finished:

@@ -88,9 +88,7 @@ def test_finds_the_add_on_whatever_its_name_case(bootstrap, monkeypatch, tmp_pat
     assert bootstrap._bundled_wheel("1.0.0").name.startswith("orange3_cloud-1.0.0-")
     assert bootstrap._bundled_wheel("1.0") is None
     assert bootstrap.normalized("Orange3_Cloud") == bootstrap.SELF_NAME
-    if sys.version_info >= (3, 11):  # tomllib; the image's Python is 3.13
-        root = BOOTSTRAP.parents[1]
-        assert bootstrap._source_version(root) == version("orange3-cloud")
+    assert bootstrap._source_version(BOOTSTRAP.parents[1]) == version("orange3-cloud")
 
 
 def test_platforms(bootstrap, platforms, monkeypatch, tmp_path):

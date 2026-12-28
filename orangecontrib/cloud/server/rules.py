@@ -6,8 +6,7 @@ CN2 Rule Induction's learner is ``CustomRuleLearner``, which makes a
 :mod:`orangecontrib.cloud.protocol` pickles them by name, and on the machine these
 stand-ins take their place. They find the same rules, with the same code of
 ``Orange.classification.rules`` (adapted from Orange 3.41, GPL-3.0-or-later; the same in
-3.39 but for one more option there), and pickle as Orange's classes again, so CN2 Rule
-Viewer gets Orange's own model.
+3.40), and pickle as Orange's classes again, so CN2 Rule Viewer gets Orange's own model.
 
 * **Memory.** Orange's rules keep a mark for each row, and so do the up to five shorter
   rules that each comes from: 3 GB for 100,000 rows with 20,000 rules, and nothing uses them

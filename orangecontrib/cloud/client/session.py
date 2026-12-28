@@ -758,7 +758,7 @@ class CloudSession(QObject):
 
 
 def _utc_now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc)
+    return datetime.datetime.now(datetime.UTC)
 
 
 def _explain_stop(message: str, info: InfoResponse | None, window: float) -> str:

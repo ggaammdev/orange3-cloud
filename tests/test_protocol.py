@@ -6,7 +6,7 @@ import pkgutil
 import subprocess
 import sys
 import textwrap
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -109,7 +109,7 @@ from orangecontrib.cloud.protocol.tables import (
 )
 from orangecontrib.cloud.protocol.wire import API_PREFIX
 
-NOW = datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
 
 TABLE = TableInfo(
     id="t-1",

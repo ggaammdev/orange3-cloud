@@ -30,8 +30,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           # The oldest Python the add-on supports, so code that needs a newer
-          # one fails here. pip then installs the newest Orange that runs on it.
-          python-version: "3.10"
+          # one fails here. The oldest Orange is below.
+          python-version: "3.11"
           activate-environment: true
           enable-cache: true
           cache-dependency-glob: pyproject.toml
@@ -44,7 +44,7 @@ jobs:
             libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
 
       - name: Install Orange, PyQt6 and the add-on
-        run: uv pip install orange3 PyQt6 -e ".[dev,server]"
+        run: uv pip install orange3==3.40.0 PyQt6 -e ".[dev,server]"
 
       - name: Versions
         run: python -c "import platform; from importlib.metadata import version as v; print('Python', platform.python_version(), '/ Orange', v('orange3'))"

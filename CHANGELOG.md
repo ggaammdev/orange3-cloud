@@ -2,6 +2,11 @@
 
 The changes in each release of orange3-cloud.
 
+## Unreleased
+
+- **The add-on now needs Orange 3.40 or newer, Python 3.11 or newer, and SciPy 1.16.2 or newer.** With SciPy 1.15.0 to 1.16.1 or NumPy 2.2.0 to 2.2.5, the machine could lose all its tables: the matrix library in them can crash after Cloud k-Means ran at the same time as another job. Installing the add-on updates SciPy and NumPy where needed.
+- **The machine keeps using all its cores after two jobs ran at the same time.** After two Cloud k-Means jobs that overlapped, its matrix calculations, such as those of Cloud PCA, ran on one core until it stopped.
+
 ## 1.2.0
 
 **Large tables are changed and modelled much faster.** The [taxi demo](docs/demo-taxi.md)'s year of 48.7 million trips takes 11 minutes on a Medium machine instead of 34, and costs about $0.17.

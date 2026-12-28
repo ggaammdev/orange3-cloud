@@ -197,7 +197,7 @@ class FakeS3:
     def create_bucket(self, region, Bucket, CreateBucketConfiguration, ObjectOwnership):
         location = CreateBucketConfiguration.get("LocationConstraint", "us-east-1")
         assert location == region
-        created = datetime.datetime.now(datetime.timezone.utc)
+        created = datetime.datetime.now(datetime.UTC)
         self.buckets[Bucket] = {
             "region": region,
             "tags": CreateBucketConfiguration.get("Tags"),
@@ -238,7 +238,7 @@ class FakeS3:
 
     def _store(self, bucket, key, data):
         bucket["objects"][key] = data
-        bucket["modified"][key] = datetime.datetime.now(datetime.timezone.utc)
+        bucket["modified"][key] = datetime.datetime.now(datetime.UTC)
 
     def head_object(self, region, Bucket, Key):
         objects = self._bucket(region, Bucket, "HeadObject")["objects"]

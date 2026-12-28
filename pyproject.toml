@@ -9,7 +9,7 @@ description = "Orange add-on that runs heavy computation on a machine in your ow
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["orange3 add-on", "orange", "data mining", "cloud", "google cloud", "aws", "azure"]
 classifiers = [
     "Environment :: Plugins",
@@ -19,7 +19,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
 ]
 dependencies = [
-    "Orange3",
+    "Orange3>=3.40",
     "azure-identity",
     "azure-mgmt-compute",
     "azure-mgmt-resource>=26",  # 26 moved the subscriptions to a package of their own
@@ -31,9 +31,12 @@ dependencies = [
     "google-cloud-compute",
     "google-cloud-resource-manager",
     "httpx",
+    # Not the versions with OpenBLAS 0.3.28, which can crash the machine's worker (docs/dev.md).
+    "numpy!=2.2.0,!=2.2.1,!=2.2.2,!=2.2.3,!=2.2.4,!=2.2.5",
     "packaging",
     "pydantic>=2.5",
     "requests",
+    "scipy>=1.16.2",  # as for numpy
 ]
 
 [project.optional-dependencies]
@@ -83,7 +86,7 @@ namespaces = true
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 # The machine's bootstrap runs on the image's own Python 3.13.
 per-file-target-version = { "docker/*.py" = "py313" }
 
@@ -91,6 +94,8 @@ per-file-target-version = { "docker/*.py" = "py313" }
 # C90 and PLR0913 keep functions small, BLE and S110 keep errors from being
 # swallowed (see the architecture rules in AGENTS.md).
 select = ["E", "F", "I", "UP", "B", "C90", "SIM", "BLE", "S110", "PLR0913"]
+# StrEnum's members have another text than those of (str, Enum), which the API uses.
+ignore = ["UP042"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 12

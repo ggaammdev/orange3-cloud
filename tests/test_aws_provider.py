@@ -198,7 +198,7 @@ class FakeAws:
             "State": {"Name": "running"},
             "PublicIpAddress": "127.0.0.1",
             "Tags": tags,
-            "LaunchTime": datetime.datetime.now(datetime.timezone.utc),
+            "LaunchTime": datetime.datetime.now(datetime.UTC),
             "Groups": request["NetworkInterfaces"][0]["Groups"],
             "Console": "",
         }
@@ -453,7 +453,7 @@ def test_stop_time_and_stopped_price(fake):
     the end of the last 5-minute period of its CPU metric. Stopped, it costs
     its volume (its public address is gone)."""
     provider = provider_for(fake)
-    utc = datetime.timezone.utc
+    utc = datetime.UTC
     fake.instances["i-1"] = {  # as EC2 describes one that powered itself off
         "InstanceId": "i-1",
         "State": {"Code": 80, "Name": "stopped"},

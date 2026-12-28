@@ -270,7 +270,7 @@ def test_stop_time_and_stopped_price(compute):
         "disks": [{"boot": True, "diskSizeGb": "200"}],
     }
     handle = provider._listed_handle(PROJECT, compute.instances["vm"])
-    utc = datetime.timezone.utc
+    utc = datetime.UTC
     stopped = datetime.datetime(2026, 11, 20, 8, 13, 22, 656000, tzinfo=utc)
     assert provider.stopped_at(handle) == stopped
     disk = load_prices().disk_per_hour(200, "europe-west1")

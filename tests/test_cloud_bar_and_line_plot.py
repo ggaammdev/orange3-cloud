@@ -456,7 +456,7 @@ class TestLinePlot(PlotTest):
             orange, expected = self.run_widget(OWLinePlot, change(self.local))
             assert self.messages(w) == self.messages(orange)
             assert outputs == [None, None] and not w.profiles
-            assert expected[0] is None and not expected[1]  # Orange 3.39: without rows
+            assert expected[0] is None and not expected[1]
         w, _ = self.run_widget(OWCloudLinePlot, self.cloud, show_range=False, show_mean=False)
         assert self.messages(w) == {"No display option is selected."}
         w.controls.show_range.click()

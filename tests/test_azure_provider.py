@@ -446,7 +446,7 @@ def test_stop_time_and_stopped_price(fake):
     fake.resources[f"{GROUP}/providers/Microsoft.Compute/virtualMachines/vm"] = vm
     fake.power["vm"], fake.provisioned["vm"] = "deallocated", "2026-11-20T08:19:02.6156023+00:00"
     handle = provider._listed_handle(SUBSCRIPTION, vm)
-    utc = datetime.timezone.utc
+    utc = datetime.UTC
     assert provider.stopped_at(handle) == datetime.datetime(2026, 11, 20, 8, 19, 2, 615602, utc)
     stopped = (
         azure_prices.disk_per_hour(200, REGION)

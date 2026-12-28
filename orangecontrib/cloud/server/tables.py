@@ -12,7 +12,7 @@ import re
 import shutil
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -67,7 +67,7 @@ _UPLOAD_ID = re.compile(r"^u-[0-9a-f]{12}$")
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @operation(JobKind.LOAD_TABLE, public=False)

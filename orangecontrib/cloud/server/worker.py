@@ -39,7 +39,7 @@ import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -53,6 +53,7 @@ from orangecontrib.cloud.protocol.tables import TableFormat, TableInfo
 # Registers the stand-ins for the classes of Feature Constructor, Preprocess and CN2 Rule
 # Induction (and split those for Split's), which need Qt, before the worker unpickles any part.
 from orangecontrib.cloud.server import expressions, preprocessors, rules  # noqa: F401
+from orangecontrib.cloud.server.blas_threads import all_threads_afterwards
 
 __all__ = [
     "EVENT_TOPIC",
@@ -79,7 +80,7 @@ FINISHED_JOBS = 1000
 
 def utc_now() -> datetime:
     """The current time, in UTC."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def new_id(prefix: str) -> str:
@@ -584,7 +585,8 @@ def run_operation(
         unpickled = {name: loads(data, refs) for name, data in parts.items()}
         del parts
         ctx = JobContext(job_id, kind, inputs, params, unpickled, store)
-        values = func(ctx) or {}
+        with all_threads_afterwards():
+            values = func(ctx) or {}
         if not store.finish(job_id, ctx.outputs()):
             raise JobCancelled()
         return {

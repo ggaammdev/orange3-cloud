@@ -143,7 +143,7 @@ class TestCloudConcatenate(CloudTableTest):
             ("part", ("data",), {"ignore_names": True}),
         ]
         if orange_version() < FOLLOWS:
-            # Orange 3.39's own widget stops with an error there.
+            # Orange 3.40's own widget stops with an error there.
             cases = [c for c in cases if c[2] != {"ignore_names": True, **sources}]
         shown = set()
         for primary, names, settings in cases:

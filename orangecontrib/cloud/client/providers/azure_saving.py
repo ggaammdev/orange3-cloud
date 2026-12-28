@@ -109,7 +109,7 @@ class AzureSave(FileSave):
         from azure.storage.blob import BlobSasPermissions, generate_blob_sas
 
         target = self.target
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         sas = generate_blob_sas(
             target.account,
             target.container,

@@ -222,8 +222,7 @@ class TestSieveDiagram(CellsTest):
                 name = name.removesuffix("...")
                 whole = any(text.startswith(name) for text in shown)
                 assert whole or name.startswith(cut_off), (name, shown)
-            if hasattr(orange.Warning, "cochran"):  # Orange 3.39 has no such warning
-                assert self.messages(w) == self.messages(orange)
+            assert self.messages(w) == self.messages(orange)
         self.choose(w, orange, "kind", "a")
         kinds, bins = (column.values for column in w.columns)
         places = {(kinds[x], bins[y]): r for r in orange.areas for x, y in [r.value_pair]}

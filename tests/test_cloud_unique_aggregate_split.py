@@ -10,6 +10,7 @@ import pytest
 from Orange.classification import LogisticRegressionLearner
 from Orange.data import ContinuousVariable, Domain, StringVariable, Table
 from Orange.widgets.data.owaggregatecolumns import OWAggregateColumns
+from Orange.widgets.data.owsplit import OWSplit
 from Orange.widgets.data.owunique import OWUnique
 from Orange.widgets.utils.signals import AttributeList
 from step_widgets import TransformTest, small_table
@@ -34,10 +35,6 @@ from orangecontrib.cloud.widgets.owcloudsplit import OWCloudSplit
 from orangecontrib.cloud.widgets.owcloudunique import OWCloudUnique
 
 SPLIT = "Orange.widgets.data.owsplit"
-try:
-    from Orange.widgets.data.owsplit import OWSplit
-except ImportError:
-    OWSplit = None  # Orange 3.39 has no Split
 
 
 class ModelTest(TransformTest):
@@ -186,13 +183,9 @@ class TestCloudAggregateColumns(ModelTest):
         assert not np.allclose(model(other, 1), here(with_column, 1), atol=1e-3)
 
 
-has_split = pytest.mark.skipif(OWSplit is None, reason="this Orange has no Split")
-
-
 class TestCloudSplit(ModelTest):
     __test__ = True
 
-    @has_split
     def test_same_as_orange(self):
         for column, delimiter in (
             ("tags", ";"),
@@ -214,7 +207,6 @@ class TestCloudSplit(ModelTest):
                     spaces = (column, delimiter) == ("kind", ";")
                     assert w.Warning.spaces.is_shown() == spaces and not w.Error.active
 
-    @has_split
     def test_model_works_on_other_data(self):
         """On local data without the new columns: it makes them itself."""
         other = self.without_infinity()
@@ -230,7 +222,6 @@ class TestCloudSplit(ModelTest):
         assert model.domain == here.domain
         np.testing.assert_allclose(model(other, 1), here(other, 1), atol=1e-3)
 
-    @has_split
     def test_oranges_split_is_refused(self):
         w, (out,) = self.run_widget(OWSplit, self.data)  # of a categorical column
         with pytest.raises(CloudUnsupportedStepError, match="use Cloud Split"):
@@ -262,11 +253,11 @@ class TestCloudSplit(ModelTest):
 
 
 def test_split_without_qt(monkeypatch):
-    """The machine has no Qt and an older Orange no Split: the add-on's classes
+    """The machine has no Qt: the add-on's classes
     give the same columns as Orange's, and pickle as Orange's."""
     data, other = small_table(6000), small_table(30, seed=1)
     steps = [SplitColumn(c, ";", kind) for c in ("tags", "kind") for kind in OutputType]
-    expected = [step(data) for step in steps] if OWSplit else []
+    expected = [step(data) for step in steps]
     original = sys.modules.get(SPLIT)
     monkeypatch.setitem(sys.modules, SPLIT, None)  # import fails
     results = [step(data) for step in steps]
@@ -277,8 +268,6 @@ def test_split_without_qt(monkeypatch):
     for table, domain in zip(results, domains, strict=True):
         assert domain == table.domain
         np.testing.assert_array_equal(data.transform(domain).X, table.X)
-    if OWSplit is None:
-        return
     pickles = [dumps(domain) for domain in domains]
     monkeypatch.setitem(sys.modules, SPLIT, original)
     for table, here, pickled in zip(results, expected, pickles, strict=True):

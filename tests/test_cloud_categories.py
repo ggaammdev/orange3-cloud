@@ -18,6 +18,7 @@ from Orange.widgets.data.owfeatureconstructor import (
 )
 from Orange.widgets.tests import base  # not WidgetTest itself: pytest would collect it
 from test_derive import CloudTableTest
+from test_orange_copies import FOLLOWS, orange_version
 
 from orangecontrib.cloud.data.remote_table import LOCAL_DATA, resolve
 from orangecontrib.cloud.protocol.recipes.categories import ColumnCategories, Merge
@@ -35,6 +36,9 @@ DIALOG = {
     Merge.ALL_BUT: ("n_values_radio", "n_values_spin"),
 }
 VECTORS = {"discrete": "CategoricalVector", "continuous": "RealVector", "string": "StringVector"}
+#: Orange 3.40's Edit Domain calls the same number "2" in one place and "2.0" in another, so
+#: it can't merge them.
+NUMBERS_AS_CATEGORIES = orange_version() >= FOLLOWS
 
 
 def edit_domain_transforms(table, var, merge=Merge.NONE, amount=0, selected=(), name="other"):
@@ -99,6 +103,8 @@ class TestRecipe(base.WidgetTest):
             (Merge.ALL_BUT, 0),
         ]
         for var in (*table.domain.attributes, *table.domain.metas):
+            if var.is_continuous and not NUMBERS_AS_CATEGORIES:
+                continue
             for merge, amount in cases:
                 transforms = edit_domain_transforms(table, var, merge, amount)
                 expected = edit_domain.apply_transform(var, table, transforms)
@@ -199,6 +205,8 @@ class TestCloudCategories(CloudTableTest):
             ("k", {"merge": Merge.FEWER_THAN, "fewer_than": 100}, Merge.FEWER_THAN, 100),
         ]
         for name, settings, merge, amount in cases:
+            if name == "k" and not NUMBERS_AS_CATEGORIES:
+                continue
             w, cloud = self.categories(cloud_data, name, {"as_categorical": True, **settings})
             var = full.domain[name]
             if merge is None:  # merged into "few" instead of "other"

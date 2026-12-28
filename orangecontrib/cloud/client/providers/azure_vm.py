@@ -417,7 +417,7 @@ def stop_time(vm: dict[str, Any]) -> datetime.datetime | None:
     time."""
     power = vm_states(vm)[1]
     if power == "stopped":
-        return datetime.datetime.now(datetime.timezone.utc)
+        return datetime.datetime.now(datetime.UTC)
     if power != "deallocated":
         return None
     statuses = (vm.get("properties", {}).get("instanceView") or {}).get("statuses") or []

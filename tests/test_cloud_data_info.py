@@ -48,7 +48,7 @@ class TestCloudDataInfo(StepWidgetTest):
         for old, new in (
             ("<br/>", " "),
             ("{', '.join(sparseness)}", "features"),  # Orange 3.41 forgot an "f"
-            ("~", ""),  # Orange 3.39 shows it until it has counted the rows
+            ("~", ""),  # Orange 3.40 shows it until it has counted the rows
         ):
             theirs = {name: text.replace(old, new) for name, text in theirs.items()}
         return w, ours, theirs
