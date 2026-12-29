@@ -43,7 +43,8 @@ orangecontrib/cloud/
                     clouds' pages: gcp_page.py, aws_page.py, azure_page.py), size picker, relay.py (results from
                     background threads), stop_machine.py (Stop: when it can, its question, the machine's cost),
                     downloads.py (the question before a large download), quit_question.py (the question when
-                    Orange quits with a cloud machine running)
+                    Orange quits with a cloud machine running), usage_notice.py (the notice about the usage
+                    statistics), usage_box.py (their box in Cloud settings)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
     widgets/        Cloud widgets; sections.py has their sections in Orange's toolbox, base.py is their
                     base class, summaries.py what the status bar says about a cloud table, task.py what its background work gets, left_on_machine.py what its jobs left on the machine and when that is deleted, step.py the

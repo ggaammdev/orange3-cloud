@@ -15,6 +15,9 @@ the session's signals, so the GUI never waits.
 The choices are saved in Orange's settings
 (:class:`~orangecontrib.cloud.settings.CloudSettings`) as soon as they
 change, never in workflow files. The machine's token is never shown.
+
+The box about the anonymous usage statistics is
+:class:`~orangecontrib.cloud.gui.usage_box.UsageBox`.
 """
 
 from __future__ import annotations
@@ -59,6 +62,7 @@ from orangecontrib.cloud.gui.fit_screen import FitScroll, fit_to_screen
 from orangecontrib.cloud.gui.provider_page import ProviderPage, make_page
 from orangecontrib.cloud.gui.relay import receiver
 from orangecontrib.cloud.gui.stop_machine import can_stop, cost_so_far, session_machine
+from orangecontrib.cloud.gui.usage_box import UsageBox
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.settings import CloudSettings
 
@@ -166,6 +170,8 @@ class CloudSettingsDialog(QDialog):
         boxes.addWidget(limits)
         boxes.addWidget(self._machine_box())
         boxes.addWidget(self._versions_box())
+        self.usage_box = UsageBox(self.session)
+        boxes.addWidget(self.usage_box)
         boxes.addStretch(1)
         self.scroll = FitScroll(widgetResizable=True, frameShape=FitScroll.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)

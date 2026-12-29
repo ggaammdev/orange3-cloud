@@ -32,6 +32,9 @@ from orangecontrib.cloud.widgets.owcloudfile import OWCloudFile
 from orangecontrib.cloud.widgets.owcloudsievediagram import OWCloudSieveDiagram
 
 MONDAY = date(2026, 12, 28)
+#: Seconds to wait for an answer when Orange quits, here: a busy computer's comes late, and
+#: a message without one counts as sent.
+PATIENCE = 20.0
 
 
 class FakeCollector(ThreadingHTTPServer):
@@ -95,6 +98,7 @@ def collector(monkeypatch):
     server = FakeCollector()
     for name, value in allow(server.url).items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setattr(usage, "QUIT_WAIT", PATIENCE)
     UsageSettings(notice_shown=True).save()
     yield server
     server.close()
@@ -278,6 +282,37 @@ def test_turned_off_and_on_again(collector):
     assert summary["widgets"] == ["OWCloudDataInfo"] and summary["errors"] == []
 
 
+@pytest.mark.parametrize("answer", [204, 503])
+def test_turned_off_and_on_while_a_message_is_on_its_way(collector, answer):
+    """The summaries that waited are deleted: they aren't sent, nor kept again."""
+    collector.status = 503
+    for _ in range(2):
+        session(use=lambda s: s.count_result(OWCloudFile, 10))
+    settle(lambda: len(kept()["waiting"]) == 2)
+    collector.messages.clear()
+    collector.status, collector.delay = answer, 0.5
+    statistics = session(quits=False)
+    collector.wait_for(1)
+    statistics.turn(False)
+    statistics.turn(True)
+    collector.wait_for(2)  # the day again, as for a new installation
+    settle(lambda: statistics._sending is None)
+    assert collector.kinds() == ["day", "day"] and kept()["waiting"] == []
+
+
+def test_turned_off_when_the_file_cannot_be_deleted(collector):
+    """It is off without an error, and what was left is deleted with the next choice."""
+    collector.status = 503
+    session()
+    settle(lambda: len(kept()["waiting"]) == 1)
+    statistics = session(quits=False)
+    with patch.object(type(state_dir()), "unlink", side_effect=PermissionError("in use")):
+        statistics.turn(False)
+    assert not UsageSettings.load().statistics and kept() is not None
+    statistics.turn(True)
+    settle(lambda: kept() is not None and kept()["waiting"] == [])
+
+
 # When the collector doesn't answer
 
 
@@ -314,8 +349,9 @@ def test_refused_messages_are_not_sent_again(collector):
     assert kept()["waiting"] == []
 
 
-def test_a_collector_that_hangs(collector):
+def test_a_collector_that_hangs(collector, monkeypatch):
     """Orange doesn't wait for it, and what it got isn't sent a second time."""
+    monkeypatch.setattr(usage, "QUIT_WAIT", QUIT_WAIT)
     collector.delay = 5
     statistics = session(quits=False)
     began = time.monotonic()
@@ -354,10 +390,10 @@ def test_quitting_while_the_day_is_on_its_way(collector):
     sending = threading.Event()
     send = UsageStatistics._send
 
-    def slowly(self, message):
+    def slowly(self, *args):
         sending.set()
         time.sleep(0.3)
-        return send(self, message)
+        return send(self, *args)
 
     with patch.object(UsageStatistics, "_send", slowly):
         statistics = session(quits=False)
@@ -373,13 +409,13 @@ def test_the_day_arrives_just_when_orange_quits(collector):
     sending, go_on = threading.Event(), threading.Event()
     send, update = UsageStatistics._send, UsageStatistics._update
 
-    def held_up(self, message):
+    def held_up(self, *args):
         sending.set()
         assert go_on.wait(10)
-        return send(self, message)
+        return send(self, *args)
 
-    def arrives_after(self, change):
-        kept = update(self, change)
+    def arrives_after(self, change, choice):
+        kept = update(self, change, choice)
         if change == self._end_session:
             go_on.set()
             settle(lambda: self._sending is None)
@@ -449,6 +485,8 @@ class TestWorkflow(StepWidgetTest):
         rows = []
         self.session.usage = SimpleNamespace(
             widget_opened=lambda: None,
+            opened_before=False,
+            needs_notice=lambda: False,
             count_result=lambda widget, n: rows.append(n),
             close=lambda: None,
             wait=lambda: None,

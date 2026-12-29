@@ -32,7 +32,8 @@
   run without a result calls :meth:`~OWCloudBaseWidget.drop_results` first, so that the
   widget keeps nothing that belongs to other settings than its present ones;
 * the anonymous usage statistics (:mod:`~orangecontrib.cloud.client.usage`): which widget
-  showed a result, how large the largest table was, and the codes of errors;
+  showed a result, how large the largest table was, and the codes of errors; and the notice
+  about them (:mod:`~orangecontrib.cloud.gui.usage_notice`);
 * **memory**: a widget whose jobs leave something on the machine says what it uses of it
   (:meth:`~OWCloudBaseWidget.still_used`), and the rest is deleted
   (:mod:`~orangecontrib.cloud.widgets.left_on_machine`).
@@ -110,6 +111,7 @@ from orangecontrib.cloud.gui.quit_question import install_quit_question
 from orangecontrib.cloud.gui.relay import receiver
 from orangecontrib.cloud.gui.settings_dialog import show_settings_dialog
 from orangecontrib.cloud.gui.stop_machine import can_stop, confirm_stop
+from orangecontrib.cloud.gui.usage_notice import usage_notice
 from orangecontrib.cloud.protocol.jobs import JobResult
 from orangecontrib.cloud.protocol.machine import InfoResponse
 from orangecontrib.cloud.widgets.left_on_machine import LeftOnMachine
@@ -272,6 +274,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         self._update_connection_indicator()
         install_quit_question(self.session)
         self.session.usage.widget_opened()
+        usage_notice(self.session).widget_opened(self)
 
     # ------------------------------------------------------------------
     # GUI
@@ -585,6 +588,7 @@ class OWCloudBaseWidget(OWWidget, ConcurrentWidgetMixin, openclass=True):
         show_counted_rows(self, outcome.counted)
         outcome.callback(outcome.value)
         self.session.usage.count_result(type(self), outcome.most_rows)
+        usage_notice(self.session).result_shown(self)
         self.delete_unused()
 
     def on_partial_result(self, result: Any) -> None:

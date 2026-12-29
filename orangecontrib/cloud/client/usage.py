@@ -14,8 +14,10 @@ collector (``collector/`` in the repository):
 
 **Nothing is sent** (:meth:`UsageStatistics._allowed`, the one guard) if the user turned the
 statistics off, with ``DO_NOT_TRACK=1`` or ``CI`` set, or before the user was shown the
-notice about them. Until then nothing is written to a file either. In the session that first
-shows the notice, everything waits until Orange quits, so that the user can turn it off
+notice about them (:mod:`~orangecontrib.cloud.gui.usage_notice`). Until then nothing is
+written to a file either; Orange's settings only say that a Cloud widget was opened, because
+then a later session shows the notice without waiting for a result. In the session that
+first shows it, everything waits until Orange quits, so that the user can turn it off
 before. Development versions send nothing unless :data:`URL_VARIABLE` names a collector, and
 then their messages are marked as tests.
 
@@ -29,9 +31,9 @@ the collector first, which takes some seconds, and it then stores the message al
 nobody waits any more. Sending it again would count it twice. A summary that wasn't sent is
 kept for the next start, the last :data:`MAX_WAITING` of them.
 
-``usage.json`` in the add-on's private folder keeps the last day, the summaries that wait and
-the present session's, which waits too if Orange crashes. Two Oranges at the same time share
-the file, so one may send the other's unfinished summary.
+``usage.json`` in the add-on's private folder keeps the last day with its message, the
+summaries that wait and the present session's, which waits too if Orange crashes. Two
+Oranges at the same time share the file, so one may send the other's unfinished summary.
 """
 
 from __future__ import annotations
@@ -47,7 +49,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -74,7 +76,15 @@ from orangecontrib.cloud.protocol.usage import (
 )
 from orangecontrib.cloud.settings import UsageSettings
 
-__all__ = ["COLLECTOR_URL", "QUIT_WAIT", "URL_VARIABLE", "UsageStatistics", "marks", "rows_range"]
+__all__ = [
+    "COLLECTOR_URL",
+    "QUIT_WAIT",
+    "URL_VARIABLE",
+    "Messages",
+    "UsageStatistics",
+    "marks",
+    "rows_range",
+]
 
 log = logging.getLogger(__name__)
 
@@ -141,6 +151,11 @@ def _set(variable: str) -> bool:
     return os.environ.get(variable, "").strip().lower() not in ("", "0", "false", "no")
 
 
+def _change_settings(**changes: bool) -> None:
+    """Change some of the settings, with the lock of :class:`UsageStatistics`."""
+    replace(UsageSettings.load(), **changes).save()
+
+
 @contextlib.contextmanager
 def _undisturbed(doing: str) -> Iterator[None]:
     """The boundary of everything here: an error ends what is in the block, and no more."""
@@ -148,6 +163,16 @@ def _undisturbed(doing: str) -> Iterator[None]:
         yield
     except Exception as exc:  # noqa: BLE001 - not worth an error message to the user
         log.debug("Usage statistics: %s failed: %s: %s", doing, type(exc).__name__, exc)
+
+
+@dataclass(frozen=True)
+class Messages:
+    """The messages exactly as they are sent, or would be if that isn't allowed."""
+
+    day: Message
+    day_sent: bool  #: today's was sent
+    summary: Message  #: of the present session, so far
+    waiting: list[Message]  #: summaries of earlier sessions that weren't sent yet
 
 
 @dataclass
@@ -178,6 +203,7 @@ class _Kept:
     """What ``usage.json`` keeps."""
 
     last_day: str | None = None  #: ISO date of the last ``day`` message
+    day: Message | None = None  #: that message
     waiting: list[Message] = field(default_factory=list)  #: summaries, the oldest first
     session: Message | None = None  #: the present session's summary so far
 
@@ -189,7 +215,7 @@ class _Kept:
             last_day = values["last_day"]
             if last_day is not None:
                 datetime.date.fromisoformat(last_day)
-            return cls(last_day, list(values["waiting"]), values["session"])
+            return cls(last_day, values["day"], list(values["waiting"]), values["session"])
         except FileNotFoundError:
             return cls()
         except (ValueError, LookupError, TypeError) as exc:
@@ -213,10 +239,14 @@ class UsageStatistics:
         self._test = bool(url)
         #: The collector's address; ``None``: this version sends nothing.
         self._url = url or (COLLECTOR_URL if is_release(self._version) else None)
+        settings = UsageSettings() if self._url is None else UsageSettings.load()
         #: Whether the user knew of the statistics before this session.
-        self._known_before = self._url is not None and UsageSettings.load().notice_shown
+        self._known_before = settings.notice_shown
+        #: Whether an earlier session had a Cloud widget, and didn't show the notice.
+        self.opened_before = settings.opened and not settings.notice_shown
         self._lock = threading.Lock()  # for all below, and for the file
         self._used = _Used()
+        self._choice = 0  # how often the user turned them on or off
         self._opened = False  # whether there was a Cloud widget
         self._adopted = False  # whether the summary of a crashed session was looked for
         self._closed = False
@@ -234,6 +264,9 @@ class UsageStatistics:
 
     def widget_opened(self) -> None:
         """There is a Cloud widget."""
+        if not self._opened and self.needs_notice():
+            with self._lock:
+                _change_settings(opened=True)
         self._opened = True
         self._note()
 
@@ -284,25 +317,70 @@ class UsageStatistics:
         self._changed.set()
 
     # ------------------------------------------------------------------
-    # The user's choice
+    # The notice and the user's choice
+
+    def needs_notice(self) -> bool:
+        """Whether the user has to be shown the notice before anything is sent. It isn't
+        needed if nothing would be sent after it."""
+        if self.never_sends() is not None:
+            return False
+        settings = UsageSettings.load()
+        return settings.statistics and not settings.notice_shown
+
+    def notice_shown(self) -> None:
+        """The user is shown the notice: this session sends when Orange quits."""
+        with self._lock:
+            _change_settings(notice_shown=True)
+        self._note()
 
     def turn(self, on: bool) -> None:
         """Turn the statistics on or off, at once. Turning them off deletes what is kept
         and what waits. What was used before the choice isn't sent."""
         with self._lock:
-            shown = UsageSettings.load().notice_shown
-            UsageSettings(statistics=on, notice_shown=shown).save()
+            was_on = UsageSettings.load().statistics
+            _change_settings(statistics=on)
             self._used, self._tried = _Used(), None
-            if not on:
-                self._path().unlink(missing_ok=True)
+            self._choice += 1
+            if not (on and was_on):  # also when turned on, if deleting failed before
+                with _undisturbed("deleting what is kept"):
+                    self._path().unlink(missing_ok=True)
         self._note()
+
+    def never_sends(self) -> str | None:
+        """Why nothing is sent, whatever the user chooses (``None``: that decides)."""
+        if self._url is None:
+            return "this is a development version of the add-on"
+        for variable in ("DO_NOT_TRACK", "CI"):
+            if _set(variable):
+                return f"{variable} is set"
+        return None
 
     def _allowed(self) -> bool:
         """Whether anything may be sent, or written to the file, now."""
-        if self._over or self._url is None or _set("DO_NOT_TRACK") or _set("CI"):
+        if self._over or self.never_sends() is not None:
             return False
         settings = UsageSettings.load()
         return settings.statistics and settings.notice_shown
+
+    # ------------------------------------------------------------------
+    # What is sent
+
+    @property
+    def collector(self) -> str:
+        """The address that the messages go to."""
+        return self._url or COLLECTOR_URL
+
+    def messages(self) -> Messages:
+        """What is sent, to show it to the user."""
+        with self._lock:
+            kept = _Kept.read(self._path())
+            day = self._day(kept)
+            return Messages(
+                day=kept.day if day is None else day,
+                day_sent=day is None,
+                summary=self._summary(),
+                waiting=kept.waiting,
+            )
 
     # ------------------------------------------------------------------
     # Keeping
@@ -311,10 +389,11 @@ class UsageStatistics:
     def _path() -> Path:
         return state_dir() / "usage.json"
 
-    def _update(self, change: Callable[[_Kept], None]) -> _Kept | None:
-        """``change`` what the file keeps, and return it; ``None`` if that isn't allowed."""
+    def _update(self, change: Callable[[_Kept], None], choice: int) -> _Kept | None:
+        """``change`` what the file keeps, and return it; ``None`` if that isn't allowed, or
+        the user made another choice after ``choice`` (what was kept then is deleted)."""
         with self._lock:
-            if not self._allowed():
+            if choice != self._choice or not self._allowed():
                 return None
             kept = _Kept.read(self._path())
             before = asdict(kept)
@@ -362,22 +441,23 @@ class UsageStatistics:
             self._changed.wait()
             self._changed.clear()
             with _undisturbed("keeping or sending them"):
-                kept = self._update(self._keep_summary)
+                choice = self._choice
+                kept = self._update(self._keep_summary, choice)
                 today = self._today()
                 if kept is None or not self._known_before or self._tried == today:
                     continue
                 self._tried = today
                 for message in filter(None, [self._day(kept), *kept.waiting]):
-                    if not self._send_unless_closed(message):
+                    if not self._send_unless_closed(message, choice):
                         break  # the others would fail too
 
-    def _send_unless_closed(self, message: Message) -> bool:
+    def _send_unless_closed(self, message: Message, choice: int) -> bool:
         with self._lock:
             if self._closed:
                 return False
             self._sending = message["kind"]
         try:
-            return self._send(message)
+            return self._send(message, choice)
         finally:
             self._sending = None
 
@@ -387,7 +467,8 @@ class UsageStatistics:
             if self._closed or not self._opened:
                 return
             self._wait_until = time.monotonic() + QUIT_WAIT
-            kept = self._update(self._end_session)
+            choice = self._choice
+            kept = self._update(self._end_session, choice)
             self._closed = True
             self._changed.set()  # ends the thread
             if kept is None:
@@ -397,7 +478,9 @@ class UsageStatistics:
             day = None if self._sending_at_end == "day" else self._day(kept)
             for message in filter(None, [day, kept.waiting[-1]]):
                 # Side by side: the collector may need seconds for the first answer.
-                thread = threading.Thread(target=self._send_last, args=(message,), daemon=True)
+                thread = threading.Thread(
+                    target=self._send_last, args=(message, choice), daemon=True
+                )
                 thread.start()
                 self._last_sends.append(thread)
 
@@ -416,19 +499,20 @@ class UsageStatistics:
         with self._lock:  # what a thread is just writing ends first
             self._over = True
 
-    def _send_last(self, message: Message) -> None:
+    def _send_last(self, message: Message, choice: int) -> None:
         with _undisturbed("sending a message"):
-            self._send(message)
+            self._send(message, choice)
 
-    def _send(self, message: Message) -> bool:
-        """Send ``message``, the only place that does; whether to go on with others."""
-        if not self._allowed():
+    def _send(self, message: Message, choice: int) -> bool:
+        """Send ``message``, the only place that does; whether to go on with others.
+        ``choice``: the user's when it was read, because a later one deletes it."""
+        if choice != self._choice or not self._allowed():
             return False
         taken_back: list[Callable[[_Kept], None]] = []
 
         def on_event(event: str, _: Any) -> None:
             if event.endswith("send_request_body.complete"):
-                taken_back.append(self._mark_sent(message))
+                taken_back.append(self._mark_sent(message, choice))
 
         try:
             headers = {"User-Agent": "orange3-cloud"}  # without versions
@@ -444,20 +528,21 @@ class UsageStatistics:
         log.debug("Usage statistics: the collector answered %s", answer.status_code)
         if answer.status_code not in (413, 422):  # those would be refused again
             for take_back in taken_back:
-                self._update(take_back)
+                self._update(take_back, choice)
         return False
 
-    def _mark_sent(self, message: Message) -> Callable[[_Kept], None]:
+    def _mark_sent(self, message: Message, choice: int) -> Callable[[_Kept], None]:
         """Note that the collector has got ``message``; returns what takes that back."""
         if message["kind"] == "day":
-            last_day: list[str | None] = []
+            before: list[tuple[str | None, Message | None]] = []
 
             def sent(kept: _Kept) -> None:
-                last_day.append(kept.last_day)
-                kept.last_day = self._today().isoformat()
+                before.append((kept.last_day, kept.day))
+                kept.last_day, kept.day = self._today().isoformat(), message
 
             def take_back(kept: _Kept) -> None:
-                kept.last_day = last_day[0] if last_day else kept.last_day
+                if before:
+                    kept.last_day, kept.day = before[0]
 
         else:
 
@@ -468,5 +553,5 @@ class UsageStatistics:
             def take_back(kept: _Kept) -> None:
                 kept.wait(message)
 
-        self._update(sent)
+        self._update(sent, choice)
         return take_back

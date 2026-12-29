@@ -212,12 +212,14 @@ def _bool(value: object, default: bool) -> bool:
 @dataclass(frozen=True)
 class UsageSettings:
     """Whether anonymous usage statistics may be sent (:mod:`~orangecontrib.cloud.client.
-    usage`): only if both are true."""
+    usage`): only if they are on and the notice was shown."""
 
     #: The user hasn't turned them off.
     statistics: bool = True
     #: The user was shown the notice that they are sent.
     notice_shown: bool = False
+    #: There was a Cloud widget before the user was shown the notice.
+    opened: bool = False
 
     @classmethod
     def load(cls, store: QSettings | None = None) -> UsageSettings:
@@ -226,6 +228,7 @@ class UsageSettings:
         return cls(
             statistics=_bool(store.value(f"{GROUP}/usage/statistics"), cls.statistics),
             notice_shown=_bool(store.value(f"{GROUP}/usage/notice_shown"), cls.notice_shown),
+            opened=_bool(store.value(f"{GROUP}/usage/opened"), cls.opened),
         )
 
     def save(self, store: QSettings | None = None) -> None:
@@ -233,4 +236,5 @@ class UsageSettings:
         store = store if store is not None else settings_store()
         store.setValue(f"{GROUP}/usage/statistics", self.statistics)
         store.setValue(f"{GROUP}/usage/notice_shown", self.notice_shown)
+        store.setValue(f"{GROUP}/usage/opened", self.opened)
         store.sync()
