@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from AnyQt.QtCore import QObject, Qt, QTimer
 from AnyQt.QtCore import pyqtSignal as Signal
+from AnyQt.QtGui import QKeySequence
 from AnyQt.QtTest import QTest
 from AnyQt.QtWidgets import QApplication, QLabel
 from pydantic import SecretStr
@@ -337,17 +338,35 @@ def open_it(window) -> None:
 
 
 def still_open(window) -> None:
-    """Then quit while Claude is answering."""
-    from fake_claude import FakeClaude, is_silent, wait_until
+    """Then draw a workflow, and quit while Claude is answering."""
+    from fake_claude import FakeClaude, draws, is_silent, wait_until
 
     from orangecontrib.cloud.client import claude
+    from orangecontrib.cloud.client.session import CloudSession, SessionState
 
-    panel = dock_of(window).panel
+    panel, document = dock_of(window).panel, window.current_document()
     assert panel.isVisible()
     assert "anthropic" not in sys.modules  # it would hold up Orange's start
-    with FakeClaude(is_silent) as api:
+    cloud = draws("file: Cloud File, table: Cloud Data Table", "file.Data > table.Data")
+    with FakeClaude(cloud, is_silent) as api:
         claude.API_URL = api.url
         panel.account.claude = claude.Claude(SecretStr("made-up"))
+        panel.setFocus()
+        QTest.keyClicks(panel.box, "Show me my table.")
+        press(panel, Qt.Key.Key_Return)
+        wait_until(lambda: QTest.qWait(10) or not panel.is_waiting, 60)
+        assert panel.conversation.entries[-1].text.startswith("2 widgets added")
+        scheme = document.scheme()
+        made = [type(scheme.widget_for_node(node)).__name__ for node in scheme.nodes]
+        assert made == ["OWCloudFile", "OWCloudDataTable"] and len(scheme.links) == 1
+        assert [w for w in QApplication.topLevelWidgets() if w.isVisible()] == [window]
+        assert CloudSession.instance().state is SessionState.DISCONNECTED
+        assert QApplication.focusWidget() is panel.box  # where Undo takes it back too
+        QTest.keySequence(panel.box, QKeySequence(QKeySequence.StandardKey.Undo))
+        assert scheme.nodes == []
+        QTest.keySequence(panel.box, QKeySequence(QKeySequence.StandardKey.Redo))
+        assert len(scheme.nodes) == 2 and len(scheme.links) == 1
+
         panel.box.setPlainText("Hello")
         panel.send_button.click()
         wait_until(lambda: QTest.qWait(10) or api.is_holding.is_set(), 20)

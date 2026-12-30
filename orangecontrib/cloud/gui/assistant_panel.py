@@ -33,11 +33,12 @@ from AnyQt.QtWidgets import (
     QWidget,
 )
 
-from orangecontrib.cloud.gui.assistant import Assistant, Reply, ReplyKind, Turn
+from orangecontrib.cloud.gui.assistant import Assistant, Choice, Reply, ReplyKind, Turn
 from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
 from orangecontrib.cloud.gui.assistant_examples import HINT, fitting_examples
 from orangecontrib.cloud.gui.assistant_parts import (
+    ChoiceBar,
     ConversationView,
     EntryKind,
     ExampleButton,
@@ -53,8 +54,8 @@ __all__ = ["AssistantPanel"]
 log = logging.getLogger(__name__)
 
 INTRODUCTION = (
-    "Describe what you want to do. Claude, an AI model by Anthropic, tells you which widgets to "
-    "connect. It can't draw the workflow yet."
+    "Describe what you want to do. Claude, an AI model by Anthropic, draws the workflow on the "
+    "canvas, changes the one that is there, or answers your question."
 )
 PLACEHOLDER = "What do you want to do?"
 PLACEHOLDER_ANSWER = "Your answer"
@@ -108,6 +109,7 @@ class AssistantPanel(QWidget):
         self.account = account
         self._settings_open = False
         self._turn: Turn | None = None
+        self._is_asked = False
         self._showing_error = False
 
         self.new_button = QPushButton("New conversation", autoDefault=False)
@@ -131,6 +133,8 @@ class AssistantPanel(QWidget):
         self.pages.addWidget(self.setup)
 
         self.status = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.choice = ChoiceBar()
+        self.choice.decided.connect(self._on_decided)
         self.box = MessageBox()
         self.box.setPlaceholderText(PLACEHOLDER)
         self.box.textChanged.connect(self._update_send)
@@ -158,6 +162,7 @@ class AssistantPanel(QWidget):
         layout.addWidget(self.top_bar)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.status)
+        layout.addWidget(self.choice)
         layout.addWidget(self.box)
         layout.addLayout(bottom)
         canvas.changed.connect(self._update)
@@ -209,7 +214,8 @@ class AssistantPanel(QWidget):
             widget.setVisible(not settings)
         self.done_button.setVisible(settings and self.account.has_key)
         self.setFocusProxy(self.setup.field if settings else self.box)
-        self.status.setVisible(self.is_waiting)
+        self.status.setVisible(self.is_waiting and not self._is_asked)
+        self.choice.setVisible(self._is_asked and not settings)
         self.stop_button.setVisible(self.is_waiting)
         self._update_send()
 
@@ -224,6 +230,8 @@ class AssistantPanel(QWidget):
             self.examples_button,
             *self.examples.buttons,
             self.conversation,
+            self.choice.no_button,
+            self.choice.yes_button,
             self.box,
             self.settings_button,
             self.stop_button,
@@ -288,6 +296,7 @@ class AssistantPanel(QWidget):
             return
         self._turn = turn = Turn(message)
         turn.progressed.connect(self.status.setText)
+        turn.asked.connect(self._on_asked)
         turn.ended.connect(self._on_ended)
         self.status.setText(WAITING)
         self.box.clear()
@@ -302,6 +311,28 @@ class AssistantPanel(QWidget):
 
     @Slot(object)
     @shows_errors
+    def _on_asked(self, choice: Choice) -> None:
+        """The user has to decide something before the answer: Stop takes the message back."""
+        self.choice.put(*choice)
+        self._is_asked = True
+        self._update()
+        # Not while they write: a key would press the button.
+        if self.box.hasFocus() and not self.box.message():
+            self.choice.no_button.setFocus()
+
+    @Slot(bool)
+    @shows_errors
+    def _on_decided(self, yes: bool) -> None:
+        turn = self._turn
+        if self.choice.no_button.hasFocus() or self.choice.yes_button.hasFocus():
+            self.box.setFocus()  # the buttons go
+        self._is_asked = False
+        self._update()
+        if turn is not None:
+            turn.decide(yes)
+
+    @Slot(object)
+    @shows_errors
     def _on_ended(self, reply: Reply) -> None:
         turn, self._turn = self._turn, None
         text = reply.text
@@ -309,7 +340,11 @@ class AssistantPanel(QWidget):
             text = f"{text}\n{GIVEN_BACK}"
         if reply.kind is ReplyKind.QUESTION:
             self.box.setPlaceholderText(PLACEHOLDER_ANSWER)
-        self._add(_ENTRY_KINDS[reply.kind], text)
+        if text:
+            self._add(_ENTRY_KINDS[reply.kind], text)
+        if reply.note:
+            self._add(EntryKind.NOTE, reply.note)
+        self._update()
 
     @Slot()
     @shows_errors
@@ -318,6 +353,7 @@ class AssistantPanel(QWidget):
         turn, self._turn = self._turn, None
         if turn is None:
             return
+        self._is_asked = False
         turn.cancel()
         text = f"Stopped. {GIVEN_BACK}" if self.box.give_back(turn.message) else "Stopped."
         self._add(EntryKind.NOTE, text)
@@ -329,6 +365,7 @@ class AssistantPanel(QWidget):
     def new_conversation(self) -> None:
         """Start again with an empty conversation. What is in the box and on the canvas stays."""
         turn, self._turn = self._turn, None
+        self._is_asked = False
         self.conversation.forget()
         self.box.setPlaceholderText(PLACEHOLDER)
         self._update()

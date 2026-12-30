@@ -542,7 +542,7 @@ The assistant's panel is a dock on the right side of each of Orange's windows, c
 
 **Errors never reach Orange.** If the panel can't be made, its dock says why. If the dock can't be added, Orange's log says why, and Orange and the Cloud widgets work without it. The panel's methods that Qt calls have the decorator `shows_errors`, which shows an error in the conversation and logs it.
 
-**What the panel talks to** (`gui/assistant.py`): each window's panel has one `Assistant`, made by `make_assistant(window)` in `gui/assistant_dock.py`. The panel gives it each message as a `Turn` and shows what the assistant reports on it:
+**What the panel talks to** (`gui/assistant.py`): each window's panel has one `Assistant`, made by `make_assistant(canvas)` in `gui/assistant_dock.py`. The panel gives it each message as a `Turn` and shows what the assistant reports on it:
 
 | Call | Meaning |
 |---|---|
@@ -550,15 +550,81 @@ The assistant's panel is a dock on the right side of each of Orange's windows, c
 | `Assistant.stop()` | The user doesn't wait any more: Stop, New conversation, or the window closed |
 | `Assistant.new_conversation()` | Forget the messages so far |
 | `Turn.progress(text)` | What the assistant is doing |
-| `Turn.answer(text)`, `Turn.ask(text)`, `Turn.fail(text)` | The turn is over: with an answer, a question to the user, or an error |
+| `Turn.confirm(choice, on_decided)` | The user decides something with one of two buttons, and then the turn goes on |
+| `Turn.answer(text, note)`, `Turn.ask(text)`, `Turn.fail(text)` | The turn is over: with an answer and a remark of the add-on's own, a question to the user, or an error |
 
 All of it runs in the GUI thread. Another thread reports through `receiver()` in `gui/relay.py`, for example `receiver(turn, Turn.answer)`. After Stop, reports are ignored. A message that failed or was stopped isn't part of the conversation: the panel puts it back into the box, to send it again. All texts are shown as they are, never as HTML.
 
-**The assistant that answers** is `ClaudeAssistant` (`gui/assistant_claude.py`), with Claude and the user's own Anthropic API key. It has the instructions for Claude and the form of its answers, and runs each request with `run_in_background()` (`client/background.py`), whose future `stop()` cancels. The key and the choice of model are in one `ClaudeAccount` for all of Orange's windows (`gui/assistant_account.py`), and the page for them is `gui/assistant_setup.py`. It also has the one text that says what is sent (`WHAT_IS_SENT`). Without a key, the panel shows only that page.
+**The assistant that answers** is `ClaudeAssistant` (`gui/assistant_claude.py`), with Claude and the user's own Anthropic API key: see [How a message becomes a workflow](#how-a-message-becomes-a-workflow). The key and the choice of model are in one `ClaudeAccount` for all of Orange's windows (`gui/assistant_account.py`), and the page for them is `gui/assistant_setup.py`. It also has the one text that says what is sent (`WHAT_IS_SENT`). Without a key, the panel shows only that page.
 
 **The examples** are in `gui/assistant_examples.py`, each with a function that says whether it fits what is on the canvas (`CanvasContents`, from `gui/assistant_canvas.py`). The panel shows those that fit while the conversation is empty, and when the user clicks **Examples**.
 
 **Tests** (`tests/test_assistant_panel.py`): give `AssistantPanel` an `Assistant` that keeps its turns, and end them in the test. What concerns Orange's windows runs in the real Orange, in another process with a home folder of its own, so it never touches your settings. The daily check runs these tests too, so it notices when a newer Orange changes its windows.
+
+## How a message becomes a workflow
+
+`ClaudeAssistant` (`gui/assistant_claude.py`) takes each message through these steps. Requests run in the background with `run_in_background()` (`client/background.py`), whose future `stop()` cancels. Everything else runs in the GUI thread.
+
+1. **What Claude gets** (`gui/assistant_instructions.py`). When a conversation starts, the instructions are made from the rules and the list of widgets, and the form of the answers from the same list, so Claude can only name widgets that exist. Both stay the same for the whole conversation. Each message has what is on the canvas before the user's text: the widgets with their ids, and the links between them. **Never add titles, texts on the canvas, settings, file names or columns**, which can hold private words. If something else has to be sent, `WHAT_IS_SENT` has to say so first.
+   - **The widgets** (`gui/assistant_widgets.py`) come from the registry of the Orange that runs, in the user's language and with those of other add-ons. Sections that the toolbox doesn't show are left out. Of two widgets with the same name, one gets its section's name behind it.
+   - **The ids** (`WidgetIds` in `gui/assistant_canvas.py`) stay the same during a conversation. Widgets that Claude drew keep Claude's own ids, and those that the user added get one from the widget's name, such as `box_plot_2`.
+   - A widget that isn't in the list is called "(another widget)", and a link that the user turned off is marked. If Claude leaves these out, they stay.
+2. **What changes** (`gui/assistant_plan.py`). Claude answers with a kind (a workflow, an answer, a question, or that it isn't possible) and a short text. A workflow is always the whole one, as it should be afterwards. `change_to()` compares it with the canvas that Claude saw, so all else stays as it is.
+3. **The check** (`problems_of()`). Orange's own `Scheme` decides whether a link fits, on a trial workflow that is on no canvas. `gui/assistant_cloud_data.py` knows which widgets work on cloud tables. It is the one place in the code for that, and a test compares it with [supported-widgets.md](supported-widgets.md). Only what the change adds is checked. What is wrong goes back to Claude once, and Claude's correction is checked again. If it is still wrong, the user reads why, and nothing is drawn.
+4. **What the user did meanwhile** (`rebased()`). The change is fitted to the canvas as it is by then. If it doesn't fit any more, or another workflow is open, the user reads why, and nothing is drawn. While the user drags something on the canvas or a dialog is open, the drawing waits.
+5. **The question.** If a widget would go that the user didn't ask to remove, the panel asks first. Claude says in the form which widgets go, and whether the user asked for it. A widget that is just missing counts as not asked for.
+6. **The drawing** (`gui/assistant_drawing.py`), with the functions that Orange's own editor uses, in one step to undo. If anything goes wrong in the middle, that step is taken back. `gui/assistant_layout.py` finds the places of the new widgets: from left to right, near what they are linked to, with no link behind a widget. It needs no Qt, and widgets that are there never move.
+
+A message belongs to the conversation only when all of this went well.
+
+**Tests:** `tests/test_assistant_drawing.py` has all these steps on Orange's real canvas with a fake Claude. `tests/test_assistant_panel.py` draws once in the real Orange.
+
+**To try new instructions with the real Claude**, run this with your change. It prints what Claude would draw. `anthropic.AsyncAnthropic()` without arguments takes the sign-in of `ant auth login` or `ANTHROPIC_API_KEY`. The first request costs about 4 cents, and each one after it 1 to 3 cents. Try each description several times, and read the texts too. The descriptions that count are your users' own words: long, vague, in other languages, and with wishes that Orange can't fulfil.
+
+```python
+import asyncio
+
+import anthropic
+from AnyQt.QtWidgets import QApplication
+from Orange.canvas.config import Config
+from orangecanvas.registry.qt import QtRegistryHandler, QtWidgetRegistry
+from orangecanvas.scheme import Scheme
+
+from orangecontrib.cloud.client.claude import SONNET, Claude, Conversation
+from orangecontrib.cloud.gui.assistant_canvas import Snapshot
+from orangecontrib.cloud.gui.assistant_instructions import (
+    answer_form,
+    canvas_message,
+    instructions,
+)
+from orangecontrib.cloud.gui.assistant_plan import Plan, change_to, problems_of
+from orangecontrib.cloud.gui.assistant_widgets import offered_widgets
+
+TEXTS = [
+    "Which of my customers will leave? I have a table of them, with who left last year.",
+    "Show me the 30 million orders in our bucket by region.",
+]
+
+
+async def main():
+    registry, orange = QtWidgetRegistry(), Config()
+    orange.widget_discovery(QtRegistryHandler(registry=registry)).run(orange.widgets_entry_points())
+    widgets, empty = offered_widgets(registry), Snapshot(Scheme(), {}, {})
+    start = Conversation(instructions(widgets), answer_form(widgets))
+    claude = Claude(client=anthropic.AsyncAnthropic())
+    for text in TEXTS:
+        answer = await start.send(claude, canvas_message(empty, widgets, text), SONNET)
+        content = answer.content
+        print(f"\n{text}\n{content['kind']}, ${answer.usd:.4f}: {content['reply']}")
+        for link in content["connections"]:
+            print(f"  {link['from']}.{link['output']} > {link['to']}.{link['input']}")
+        change, wrong = change_to(Plan.from_answer(content), empty, widgets)
+        print("  wrong:", wrong or problems_of(change, empty, str))
+
+
+app = QApplication([])
+asyncio.run(main())
+```
 
 ## Claude
 
@@ -577,26 +643,7 @@ With Orange's log level 5 (`-l 5`), the library logs whole requests, so the user
 
 **Tests:** `tests/test_claude.py` and `tests/test_assistant_claude.py` use a fake API on this computer and a fake password store (`tests/fake_claude.py`, the fixtures `claude_api` and `password_store`). `tests/conftest.py` makes sure that no test reaches the real password store.
 
-To try it with the real Claude, give the conversation a client of your own. `anthropic.AsyncAnthropic()` without arguments takes the sign-in of `ant auth login` or `ANTHROPIC_API_KEY`. This costs less than a cent:
-
-```python
-import anthropic
-
-from orangecontrib.cloud.client.background import run_in_background
-from orangecontrib.cloud.client.claude import SONNET, Claude, Conversation
-from orangecontrib.cloud.gui.assistant_claude import INSTRUCTIONS, SCHEMA
-
-
-async def talk():
-    claude, chat = Claude(client=anthropic.AsyncAnthropic()), Conversation(INSTRUCTIONS, SCHEMA)
-    for text in ("Which widget shows a histogram?", "And a scatter plot?"):
-        answer = await chat.send(claude, text, SONNET)
-        print(answer.content["reply"], answer.usage, f"${answer.usd:.4f}")
-        chat = answer.conversation
-
-
-run_in_background(talk(), lambda *_: None).result()
-```
+To try the client with the real Claude, give the conversation a client of your own, as in [How a message becomes a workflow](#how-a-message-becomes-a-workflow).
 
 ## Writing a Cloud widget
 

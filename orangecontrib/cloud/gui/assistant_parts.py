@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 
 from AnyQt.QtCore import QEvent, QRect, QRectF, QSize, Qt
 from AnyQt.QtCore import pyqtSignal as Signal
+from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtGui import (
     QColor,
     QFont,
@@ -29,6 +30,7 @@ from AnyQt.QtGui import (
 )
 from AnyQt.QtWidgets import (
     QFrame,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
@@ -41,6 +43,7 @@ from AnyQt.QtWidgets import (
 )
 
 __all__ = [
+    "ChoiceBar",
     "ConversationView",
     "Entry",
     "EntryKind",
@@ -332,6 +335,45 @@ class ExampleButton(QPushButton):
         inside = self.rect().adjusted(self.PADDING, self.PADDING, -self.PADDING, -self.PADDING)
         painter.drawText(inside, int(self._WRAP), self.text())
         painter.end()
+
+
+class ChoiceBar(QFrame):
+    """Something that the user decides, with two buttons. Without a decision, nothing happens."""
+
+    #: Whether the user pressed the button for "yes".
+    decided = Signal(bool)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent, frameShape=QFrame.Shape.StyledPanel)
+        self.label = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.no_button, self.yes_button = QPushButton(), QPushButton()
+        buttons = QHBoxLayout()
+        for button in (self.no_button, self.yes_button):
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # with the Tab key, also on macOS
+            button.setAutoDefault(True)  # the Enter key presses it too
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        self.no_button.clicked.connect(self._say_no)
+        self.yes_button.clicked.connect(self._say_yes)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addLayout(buttons)
+
+    def put(self, text: str, yes: str, no: str) -> None:
+        """Show ``text`` with buttons that say ``yes`` and ``no``."""
+        self.label.setText(text)
+        self.yes_button.setText(yes)
+        self.no_button.setText(no)
+        self.no_button.setAccessibleDescription(text)
+        self.yes_button.setAccessibleDescription(text)
+
+    @Slot()
+    def _say_no(self) -> None:
+        self.decided.emit(False)
+
+    @Slot()
+    def _say_yes(self) -> None:
+        self.decided.emit(True)
 
 
 class SecretField(QLineEdit):

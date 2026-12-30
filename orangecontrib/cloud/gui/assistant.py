@@ -4,7 +4,8 @@ answer to a message comes back, a :class:`Turn`.
 The panel (:mod:`~orangecontrib.cloud.gui.assistant_panel`) shows the conversation and knows
 nothing about how it is answered. It gives each message to :meth:`Assistant.send` as a turn,
 and the assistant reports on that turn: what it is doing (:meth:`Turn.progress`) and then,
-once, how it ends (:meth:`Turn.answer`, :meth:`Turn.ask` or :meth:`Turn.fail`).
+once, how it ends (:meth:`Turn.answer`, :meth:`Turn.ask` or :meth:`Turn.fail`). In between it
+can let the user decide something with a click (:meth:`Turn.confirm`).
 
 Everything here runs in the GUI thread. An assistant that works in another thread reports
 through :func:`~orangecontrib.cloud.gui.relay.receiver`, for example
@@ -18,13 +19,14 @@ the message back, so that they can send it again.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from enum import Enum
 from typing import NamedTuple
 
 from AnyQt.QtCore import QObject
 from AnyQt.QtCore import pyqtSignal as Signal
 
-__all__ = ["Assistant", "Reply", "ReplyKind", "Turn"]
+__all__ = ["Assistant", "Choice", "Reply", "ReplyKind", "Turn"]
 
 
 class ReplyKind(Enum):
@@ -43,6 +45,17 @@ class Reply(NamedTuple):
 
     kind: ReplyKind
     text: str
+    #: A remark that isn't Claude's own, such as what is different on the canvas.
+    note: str = ""
+
+
+class Choice(NamedTuple):
+    """Something that the user decides with one of two buttons."""
+
+    text: str
+    #: What the buttons say.
+    yes: str
+    no: str
 
 
 class Turn(QObject):
@@ -50,6 +63,8 @@ class Turn(QObject):
 
     #: What the assistant is doing, in a few words.
     progressed = Signal(str)
+    #: The user has to decide this :class:`Choice` before the turn goes on: see :meth:`decide`.
+    asked = Signal(object)
     #: The turn is over, with this :class:`Reply`.
     ended = Signal(object)
 
@@ -58,15 +73,29 @@ class Turn(QObject):
         self.message = message
         #: Whether it has ended or was stopped: nothing more is reported.
         self.over = False
+        self._on_decided: Callable[[bool], None] | None = None
 
     def progress(self, text: str) -> None:
         """Say what the assistant is doing, in place of what it said before."""
         if not self.over:
             self.progressed.emit(text)
 
-    def answer(self, text: str) -> None:
-        """End the turn with Claude's answer."""
-        self._end(ReplyKind.ANSWER, text)
+    def confirm(self, choice: Choice, on_decided: Callable[[bool], None]) -> None:
+        """Let the user decide. ``on_decided`` gets whether it is a yes, unless the turn is over
+        before that."""
+        if not self.over:
+            self._on_decided = on_decided
+            self.asked.emit(choice)
+
+    def decide(self, yes: bool) -> None:
+        """The user has decided."""
+        on_decided, self._on_decided = self._on_decided, None
+        if on_decided is not None and not self.over:
+            on_decided(yes)
+
+    def answer(self, text: str, note: str = "") -> None:
+        """End the turn with Claude's answer, and a ``note`` below it. Either can be empty."""
+        self._end(ReplyKind.ANSWER, text, note)
 
     def ask(self, text: str) -> None:
         """End the turn with a question that Claude has. The user's next message answers it."""
@@ -79,11 +108,12 @@ class Turn(QObject):
     def cancel(self) -> None:
         """End the turn without a word: the user doesn't wait for it any more."""
         self.over = True
+        self._on_decided = None
 
-    def _end(self, kind: ReplyKind, text: str) -> None:
+    def _end(self, kind: ReplyKind, text: str, note: str = "") -> None:
         if not self.over:
             self.over = True
-            self.ended.emit(Reply(kind, text))
+            self.ended.emit(Reply(kind, text, note))
 
 
 class Assistant(ABC):

@@ -50,10 +50,15 @@ orangecontrib/cloud/
                     statistics), usage_box.py (their box in Cloud settings), the assistant's panel
                     (assistant_panel.py, with assistant_parts.py: the widgets it is made of,
                     assistant_examples.py: its example messages, assistant.py: what it talks to,
-                    assistant_claude.py: the one that answers with Claude, assistant_account.py: the
-                    API key and the model, shared by all windows, assistant_setup.py: the page for them,
-                    assistant_canvas.py: what is on the canvas, and assistant_dock.py: its place in
-                    Orange's windows)
+                    assistant_account.py: the API key and the model, shared by all windows,
+                    assistant_setup.py: the page for them, and assistant_dock.py: its place in
+                    Orange's windows), what answers there (assistant_claude.py: what happens to a
+                    message, assistant_instructions.py: what Claude gets and the form of its answers,
+                    assistant_widgets.py: the widgets that it can use, assistant_cloud_data.py: which
+                    of them work on cloud tables, assistant_canvas.py: what is on the canvas,
+                    assistant_plan.py: what a workflow of Claude's changes there and what is wrong
+                    with it, assistant_layout.py: where new widgets go, assistant_drawing.py: the
+                    drawing, in one step to undo)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
     widgets/        Cloud widgets; sections.py has their sections in Orange's toolbox, base.py is their
                     base class, summaries.py what the status bar says about a cloud table, task.py what its background work gets, left_on_machine.py what its jobs left on the machine and when that is deleted, step.py the

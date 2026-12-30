@@ -61,9 +61,9 @@ def install_assistant() -> None:
         _installer = _Installer(app)
 
 
-def make_assistant(window: QMainWindow) -> Assistant:
-    """What answers the messages in ``window``'s panel."""
-    return ClaudeAssistant(claude_account())
+def make_assistant(canvas: Canvas) -> Assistant:
+    """What answers the messages in the panel of a window with this ``canvas``."""
+    return ClaudeAssistant(claude_account(), canvas)
 
 
 class AssistantDock(QDockWidget):
@@ -82,7 +82,7 @@ class AssistantDock(QDockWidget):
         self.panel: AssistantPanel | None = None
         try:
             canvas = Canvas(window.current_document(), self)
-            self.panel = AssistantPanel(make_assistant(window), canvas, claude_account())
+            self.panel = AssistantPanel(make_assistant(canvas), canvas, claude_account())
             self.setWidget(self.panel)
         except Exception as exc:  # noqa: BLE001 - shown in the dock
             log.exception("The assistant's panel can't be made")

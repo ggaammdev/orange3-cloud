@@ -9,8 +9,11 @@ import fake_claude
 import pytest
 from AnyQt.QtCore import Qt
 from AnyQt.QtTest import QTest
-from fake_claude import fails, says
-from test_assistant_panel import EMPTY, FakeCanvas, shown_examples
+from fake_claude import answers, fails, says
+from orangecanvas.document.schemeedit import SchemeEditWidget
+from orangecanvas.registry.qt import QtWidgetRegistry
+from orangecanvas.scheme import Scheme
+from test_assistant_panel import EMPTY, shown_examples
 
 from orangecontrib.cloud.client.claude import OPUS, SONNET
 from orangecontrib.cloud.gui import assistant_account
@@ -22,6 +25,7 @@ from orangecontrib.cloud.gui.assistant_account import (
     WORKS,
     ClaudeAccount,
 )
+from orangecontrib.cloud.gui.assistant_canvas import Canvas
 from orangecontrib.cloud.gui.assistant_claude import ClaudeAssistant
 from orangecontrib.cloud.gui.assistant_panel import GIVEN_BACK, AssistantPanel
 from orangecontrib.cloud.gui.assistant_setup import WHAT_IS_SENT
@@ -36,7 +40,11 @@ def make_panel(claude_api, password_store):
     panels = []
 
     def make(account):
-        panel = AssistantPanel(ClaudeAssistant(account), FakeCanvas(), account)
+        document = SchemeEditWidget()
+        document.setRegistry(QtWidgetRegistry())
+        document.setScheme(Scheme())
+        canvas = Canvas(document)
+        panel = AssistantPanel(ClaudeAssistant(account, canvas), canvas, account)
         panel.resize(panel.sizeHint())
         panel.show()
         panels.append(panel)
@@ -97,7 +105,7 @@ def test_first_use(make_panel, claude_api, password_store):
 def test_the_settings_are_shared_and_kept(make_panel, claude_api, password_store):
     account = ClaudeAccount()
     panel, other = make_panel(account), make_panel(account)
-    claude_api.answers += [fake_claude.model, says({"reply": "Hello."})]
+    claude_api.answers += [fake_claude.model, answers("Hello.")]
     enter_key(panel, KEY)
     panel.settings_button.click()
     other.settings_button.click()
@@ -124,7 +132,7 @@ def test_the_settings_are_shared_and_kept(make_panel, claude_api, password_store
 def test_without_a_password_store(make_panel, claude_api, password_store):
     password_store.problem = OSError("locked")
     panel = make_panel(ClaudeAccount())
-    claude_api.answers += [fake_claude.model, says({"reply": "Hello."})]
+    claude_api.answers += [fake_claude.model, answers("Hello.")]
     enter_key(panel, KEY)
     text = panel.setup.message.text()
     assert "locked" in text and text.endswith(TEMPORARY)
@@ -137,10 +145,10 @@ def test_conversation(make_panel, claude_api, password_store):
     AssistantSettings(key_saved=True).save()
     password_store.entries["orange3-cloud", "Anthropic API key"] = KEY
     panel = make_panel(ClaudeAccount())
-    claude_api.answers += [says({"reply": "One."}), fails(500, "api_error")]
+    claude_api.answers += [answers("One."), fails(500, "api_error")]
     assert ask(panel, "First") == "One."
     assert "Anthropic's side" in ask(panel, "Second") and panel.box.toPlainText() == "Second"
-    claude_api.answers += [fake_claude.is_silent, says({"reply": "Three."}), says({})]
+    claude_api.answers += [fake_claude.is_silent, answers("Three."), says({})]
     panel.send_button.click()
     wait_for(claude_api.is_holding.is_set)
     panel.stop_button.click()
@@ -148,11 +156,12 @@ def test_conversation(make_panel, claude_api, password_store):
     assert claude_api.was_left.wait(2)
     assert ask(panel, "Third") == "Three."
     sent = claude_api.requests[-1][1]["messages"]
-    assert [m["content"] for m in sent if m["role"] == "user"] == ["First", "Third"]
+    texts = [m["content"].split("\n")[-1] for m in sent if m["role"] == "user"]
+    assert texts == ["First", "Third"]
     assert "went wrong" in ask(panel, "Fourth")  # an answer that the assistant can't use
 
     panel.new_button.click()
-    claude_api.answers.append(says({"reply": "New."}))
+    claude_api.answers.append(answers("New."))
     assert ask(panel, "Again") == "New." and len(claude_api.requests[-1][1]["messages"]) == 1
 
 

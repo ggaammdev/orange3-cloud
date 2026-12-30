@@ -915,6 +915,9 @@ COPIES: dict[str, dict[str, str]] = {
         f"{_PERMUTATION_PLOT}:_correlation": "592e63eed4f4e06f",
         f"{_PERMUTATION_PLOT}:_validate": "a272ad923b28d7e8",
     },
+    "gui/assistant_layout.py: _curves": {
+        "orangecanvas.canvas.items.linkitem:LinkItem._LinkItem__updateCurve": "6bee61871e440bc0",
+    },
     "server/ops/stacking.py: train_folds": {
         "Orange.ensembles.stack:StackedLearner": "d70abb5cde279276",
     },

@@ -55,6 +55,27 @@ def says(content, stop_reason="end_turn"):
     return lambda request: request.stream(_events(*events))
 
 
+def answers(reply, kind="answer", widgets="", links="", removed=()):
+    """An answer in the form of the assistant's."""
+    pairs = [part.split(": ") for part in widgets.split(", ") if part]
+    ends = [link.replace(" > ", ".").split(".") for link in links.split(", ") if link]
+    return says(
+        {
+            "kind": kind,
+            "widgets": [{"id": widget_id, "widget": name} for widget_id, name in pairs],
+            "connections": [{"from": a, "output": o, "to": b, "input": i} for a, o, b, i in ends],
+            "removed": [{"id": i.rstrip("?"), "asked": not i.endswith("?")} for i in removed],
+            "reply": reply,
+        }
+    )
+
+
+def draws(widgets, links="", removed=(), reply="Here it is."):
+    """A workflow: ``"file: File, table: Data Table"``, ``"file.Data > table.Data"`` and the ids
+    that go, with ``"?"`` behind those that the user didn't ask to remove."""
+    return answers(reply, "workflow", widgets, links, removed)
+
+
 def fails(status, kind, message="Anthropic's words", code=None, **headers):
     """An error, with ``kind`` as Anthropic's name for it (``None``: not from Anthropic)."""
     error = {"type": kind, "message": message, "details": {"error_code": code} if code else None}

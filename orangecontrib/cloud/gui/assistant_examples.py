@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from orangecontrib.cloud.gui.assistant_canvas import CanvasContents
+from orangecontrib.cloud.gui.assistant_widgets import CLOUD
 
 __all__ = ["EXAMPLES", "HINT", "Example", "fitting_examples"]
 
@@ -27,8 +28,6 @@ COMPARISONS = {
     "orangecontrib.cloud.widgets.owcloudtestandscore.OWCloudTestAndScore",
 }
 GRADIENT_BOOSTING = "Orange.widgets.model.owgradientboosting.OWGradientBoosting"
-#: What the qualified names of the Cloud widgets start with.
-CLOUD = "orangecontrib.cloud."
 
 
 def _is_empty(canvas: CanvasContents) -> bool:

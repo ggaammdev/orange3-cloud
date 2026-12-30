@@ -59,6 +59,7 @@ from orangecontrib.cloud.data.remote_table import (
     is_cloud_table,
     resolve,
 )
+from orangecontrib.cloud.gui.assistant_cloud_data import REPEATED, WORK_ON_CLOUD_TABLES
 from orangecontrib.cloud.protocol.pickles import BY_NAME_CLASSES, dumps
 from orangecontrib.cloud.widgets.owcloudlearner import OWCloudLearner
 from orangecontrib.cloud.widgets.owcloudtestandscore import OWCloudTestAndScore
@@ -448,6 +449,15 @@ class SupportedWidgetsTest(CloudTableTest):
         """Fail unless ``outcome`` is one that ``name``'s doc section allows."""
         allowed = {CHECKS[name].outcome} if CHECKS[name].outcome else SECTIONS.get(section, ())
         assert outcome in allowed, f"{name}: {outcome}, but the doc says {section}. {note}"
+
+
+def test_what_the_assistant_connects_to_cloud_tables():
+    """The assistant's list of Orange's widgets for cloud tables is the doc's."""
+    works = {name for name, section in doc_entries().items() if section == "as in Orange"}
+    names = {orange_widgets().get(path.removeprefix("Orange.widgets.")) for path in REPEATED}
+    assert {re.sub("^Feature Constructor$", "Formula", name) for name in names} == works
+    assert "connect the cloud table to it as well" in doc_lines()["Curve Fit"]
+    assert {path.rsplit(".", 1)[1] for path in WORK_ON_CLOUD_TABLES - REPEATED} == {"OWCurveFit"}
 
 
 def test_doc_lists_the_checked_widgets():
