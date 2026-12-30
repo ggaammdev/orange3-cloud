@@ -98,6 +98,8 @@ class ClaudeAssistant(Assistant):
         self.conversation: Conversation | None = None
         self._listed = WidgetList(())
         self._ids = WidgetIds()
+        #: The message that is on its way to Claude, and its request.
+        self._work: _Work | None = None
         self._request: Future[Answer] | None = None
 
     def send(self, turn: Turn) -> None:
@@ -122,11 +124,15 @@ class ClaudeAssistant(Assistant):
         if claude is None:  # removed since
             work.turn.fail(NO_KEY)
             return
-        me = weakref.ref(self)  # the other thread must not be the last to hold the assistant
+        # The other thread must not be the last to hold the assistant, the turn or the workflow,
+        # which belong to Qt. So it gets none of them.
+        self._work, me = work, weakref.ref(self)
 
         def on_done(turn: Turn, answer: Answer | None, error: Exception | None) -> None:
             assistant = me()
-            if assistant is not None:
+            work = assistant._work if assistant is not None else None
+            if work is not None and work.turn is turn:
+                assistant._work = None
                 assistant._go_on(turn, lambda: assistant._on_done(work, answer, error))
 
         request = work.conversation.send(claude, text, self.account.model)
@@ -241,6 +247,7 @@ class ClaudeAssistant(Assistant):
     def stop(self) -> None:
         """End the request, also while it still connects or waits for another try. What else is
         going on ends with the turn, which is over."""
+        self._work = None
         if self._request is not None:
             self._request.cancel()
 

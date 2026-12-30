@@ -143,6 +143,7 @@ class _Board:
         #: The boxes that are taken, and which widget each belongs to (-1: none).
         self.boxes = np.array(list(taken.values()), dtype=float).reshape(-1, 4)
         self.box_of = np.array([number.get(key, -1) for key in taken], dtype=int)
+        self.movable = self._movable()
 
     def solve(self) -> dict[Hashable, Point]:
         """The best places that it finds."""
@@ -162,16 +163,14 @@ class _Board:
     def _improved(self, spots: np.ndarray, chance: np.random.Generator | None = None) -> np.ndarray:
         """``spots`` after all moves that make them better, in the order of the widgets or in one
         by ``chance``."""
-        movable = self._movable()
+        movable = list(self.movable)
         for _ in range(ROUNDS):
             is_better = False
             if chance is not None:
                 chance.shuffle(movable)
             for moved in movable:
                 cost = self.cost(spots[None], moved)[0] - ENOUGH
-                candidates = self._candidates(spots, moved)
-                # Most are too far away to be better, whatever the rest says.
-                candidates = candidates[self._length(candidates, moved) < cost]
+                candidates = self._candidates(spots, moved, cost)
                 if not len(candidates):
                     continue
                 costs = self.cost(candidates, moved)
@@ -247,40 +246,50 @@ class _Board:
 
     def _movable(self) -> list[np.ndarray]:
         """What moves together: each widget alone, each with all that follow from it, the parts
-        that only one link holds together, and all."""
+        that only one link holds together, and all. What was there before never moves."""
         n = len(self.new)
-        together = [{i} for i in range(n)]
-        together += [self._linked_to(i, self.links, both_ways=False) for i in range(n)]
-        for number, link in enumerate(self.links):
-            rest = np.delete(self.links, number, axis=0)
-            parts = [self._linked_to(end, rest) for end in link]
-            together += parts if parts[0] != parts[1] else []
+        links = [(a, b) for a, b in self.links.tolist() if a < n or b < n]
+        together: list[set[int] | None] = [{i} for i in range(n)]
+        together += [self._linked_to(i, links, both_ways=False) for i in range(n)]
+        for number, link in enumerate(links):
+            rest = links[:number] + links[number + 1 :]
+            for end, other in (link, link[::-1]):
+                part = self._linked_to(end, rest) if end < n else None
+                together.append(part if part is not None and other not in part else None)
         if len(self.there):
             together.append(set(range(n)))
-        movable = {frozenset(part): None for part in together if max(part) < n}
+        movable = {frozenset(part): None for part in together if part is not None}
         return [np.array(sorted(part)) for part in movable if len(part) < n or len(self.there)]
 
-    def _linked_to(self, start: int, links: np.ndarray, both_ways: bool = True) -> set[int]:
-        """The widgets that ``links`` lead to from ``start``, which is one of them."""
-        reached, queue = {int(start)}, [int(start)]
+    def _linked_to(
+        self, start: int, links: Sequence[tuple[int, int]], both_ways: bool = True
+    ) -> set[int] | None:
+        """The new widgets that ``links`` lead to from ``start``, which is one of them, or
+        ``None`` if they lead to one that was there before."""
+        reached, queue = {start}, [start]
         while queue:
             last = queue.pop()
-            nexts = links[links[:, 0] == last, 1].tolist()
-            nexts += links[links[:, 1] == last, 0].tolist() if both_ways else []
-            queue += [i for i in dict.fromkeys(nexts) if i not in reached]
-            reached.update(nexts)
+            nexts = {b for a, b in links if a == last}
+            if both_ways:
+                nexts |= {a for a, b in links if b == last}
+            if any(i >= len(self.new) for i in nexts):
+                return None
+            queue += nexts - reached
+            reached |= nexts
         return reached
 
-    def _candidates(self, spots: np.ndarray, moved: np.ndarray) -> np.ndarray:
-        """The places to compare when ``moved`` move: by up to two columns and all rows."""
+    def _candidates(self, spots: np.ndarray, moved: np.ndarray, cost: float) -> np.ndarray:
+        """The places to compare when ``moved`` move: by up to two columns and all rows. Most
+        are too far away to cost less than ``cost``, whatever the rest says: they are left out."""
         reach = int(np.ptp(np.concatenate([spots, self.there])[:, 1]) // ROW) + 3
         steps = np.arange(-reach, reach + 0.5, 0.5)
         columns = np.arange(-2.0, 2.5, 0.5 if len(self.there) else 1.0)
         shifts = np.array([(c * COLUMN, r * ROW) for c in columns for r in steps])
         candidates = np.repeat(spots[None], len(shifts), axis=0)
         candidates[:, moved] += shifts[:, None]
+        candidates = candidates[self._length(candidates, moved) < cost]
         rest = np.setdiff1d(np.arange(len(spots)), moved)
-        free = np.ones(len(shifts), dtype=bool)
+        free = np.ones(len(candidates), dtype=bool)
         for i in moved:
             free &= self._is_free(candidates[:, i], spots[rest])
         candidates = candidates[free]
@@ -288,6 +297,7 @@ class _Board:
             swapped = np.repeat(spots[None], len(rest), axis=0)
             swapped[:, moved[0]] = spots[rest]
             swapped[np.arange(len(rest)), rest] = spots[moved[0]]
+            swapped = swapped[self._length(swapped, moved) < cost]
             candidates = np.concatenate([candidates, swapped])
         return candidates
 
@@ -360,9 +370,8 @@ def _count_crossings(
     others = np.broadcast_to(others, (len(ends), *others.shape[1:]))
     links, places = np.concatenate([mine, rest]), np.concatenate([ends, others], axis=1)
     start, end = places[:, :, 0] + [ANCHOR, 0.0], places[:, :, 1] - [ANCHOR, 0.0]
-    first, second = np.triu_indices(len(links), 1)
-    counts = first < len(mine)
-    counts &= ~(links[first][:, :, None] == links[second][:, None, :]).any(axis=(1, 2))
+    first, second = np.triu_indices(len(mine), 1, len(links))
+    counts = ~(links[first][:, :, None] == links[second][:, None, :]).any(axis=(1, 2))
     first, second = first[counts], second[counts]
     a, b, c, d = start[:, first], end[:, first], start[:, second], end[:, second]
     crossing = (_side(a, b, c) * _side(a, b, d) < 0) & (_side(c, d, a) * _side(c, d, b) < 0)

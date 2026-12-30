@@ -52,6 +52,14 @@ LOCAL_OUTPUTS = frozenset(
         "Statistics",
     }
 )
+#: The Cloud widgets whose table is in the cloud when they work on rows, and on this computer when
+#: they work on columns, which the user chooses in Cloud Distances.
+ROWS_OR_COLUMNS = frozenset(
+    {
+        f"{_CLOUD_WIDGETS}owcloudhierarchicalclustering.OWCloudHierarchicalClustering",
+        f"{_CLOUD_WIDGETS}owcloudmds.OWCloudMDS",
+    }
+)
 #: The inputs of Cloud widgets that take a table from either place.
 EITHER = frozenset({(f"{_CLOUD_WIDGETS}owcloudcreateinstance.OWCloudCreateInstance", "Reference")})
 #: Select Rows' output with all rows, whose column "Selected" is made from the empty row.
@@ -80,13 +88,13 @@ def mixed_up(widgets: Mapping[str, WidgetDescription], links: Iterable[Link]) ->
 
 
 def _place(widgets: Mapping[str, WidgetDescription], links: list[Link], link: Link) -> Place | None:
-    """Where the table on ``link`` is, or ``None`` if nothing says so: it isn't a table, or the
-    widget that sends it gets none itself."""
+    """Where the table on ``link`` is, or ``None`` if nothing says so: it isn't a table, the
+    widget that sends it gets none itself, or a setting decides."""
     for _ in links:  # back to where the table comes from, but never in a circle
         widget = widgets[link.source]
         name = widget.qualified_name
         output = next(output for output in widget.outputs if output.name == link.output)
-        if _TABLE not in output.types:
+        if _TABLE not in output.types or name in ROWS_OR_COLUMNS:
             return None
         if name.startswith(CLOUD):
             is_local = name == DOWNLOAD or output.name in LOCAL_OUTPUTS

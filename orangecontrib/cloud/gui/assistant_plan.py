@@ -277,6 +277,8 @@ def rebased(change: Change, before: Snapshot, now: Snapshot, name: Namer) -> Cha
     user did meanwhile stays; where it is in the way, :class:`PlanError` says so."""
     if now.scheme is not before.scheme:
         raise PlanError("Another workflow is open now.")
+    if change.added.keys() & now.nodes.keys():
+        raise PlanError("A widget that was gone is back.")  # with Undo, and Claude reused its id
     removed = tuple(widget_id for widget_id in change.removed if widget_id in now.nodes)
     for link in now.links:
         if link not in before.links and {link.source, link.sink} & set(removed):

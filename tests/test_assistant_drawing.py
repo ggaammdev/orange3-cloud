@@ -6,6 +6,9 @@ The canvas has a plain ``Scheme``, which never makes the widgets themselves. Wha
 with them is in the real Orange in ``test_assistant_panel.py``.
 """
 
+import gc
+import weakref
+
 import fake_claude
 import pytest
 from AnyQt.QtCore import QSettings
@@ -17,7 +20,7 @@ from orangecanvas.registry import CategoryDescription, WidgetDescription
 from orangecanvas.registry.qt import QtRegistryHandler, QtWidgetRegistry
 from orangecanvas.scheme import Scheme, SchemeLink, SchemeTextAnnotation
 
-from orangecontrib.cloud.gui import assistant_claude, assistant_widgets
+from orangecontrib.cloud.gui import assistant_claude, assistant_layout, assistant_widgets
 from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
 from orangecontrib.cloud.gui.assistant_claude import AS_IT_WAS, ClaudeAssistant
@@ -219,6 +222,31 @@ def test_a_mistake_goes_back_once(panel, claude_api):
     assert panel.conversation.entries[-1].text == AS_IT_WAS
 
 
+def test_groups_of_columns_are_on_this_computer(panel, claude_api):
+    """Between columns, Cloud Hierarchical Clustering sends a local table, else a cloud table."""
+    widgets = "f: Cloud File, d: Cloud Distances, h: Cloud Hierarchical Clustering, "
+    links = "f.Data > d.Data, d.Distances > h.Distances, h.Data > t.Data"
+    for table in ("Data Table", "Cloud Data Table"):
+        workflow = draws(f"{widgets}t: {table}", links)
+        texts = ask(panel, claude_api, "Which columns are alike?", workflow)
+        assert texts[1].startswith("4 widgets added")
+        panel.new_button.click()
+        panel.canvas.document.setScheme(Scheme())
+
+
+def test_the_other_thread_holds_nothing_of_qt(panel, claude_api):
+    """It would delete it, if it were the last one to hold it."""
+    panel.box.setPlainText("Hi")
+    claude_api.answers.append(fake_claude.is_silent)
+    panel.send_button.click()
+    wait_for(claude_api.is_holding.is_set)
+    turn = weakref.ref(panel._turn)
+    request = panel.assistant._request
+    panel.stop_button.click()
+    gc.collect()
+    assert turn() is None and request.cancelled()
+
+
 def test_the_question_before_removing(panel, claude_api):
     ask(panel, claude_api, "Cluster them.", draws(*FIRST))
     before = drawn(panel)
@@ -268,6 +296,14 @@ def test_the_canvas_changes_while_claude_thinks(panel, claude_api, monkeypatch):
 
     more = draws(f"{widgets}, data_table: Data Table", f"{links}, file.Data > data_table.Data")
     (text,) = ask_and_meanwhile(lambda: document.removeNode(document.scheme().nodes[1]), more)
+    assert text.startswith(assistant_claude.DOESNT_FIT)
+    assert names(panel) == ["File", "Scatter Plot", "Data Table"]
+
+    # Undo brings back a widget whose id Claude uses again: two would have the same one.
+    ask(panel, claude_api, "No plot.", draws("file: File", removed=["plot", "data_table"]))
+    again = draws("file: File, plot: Scatter Plot", "file.Data > plot.Data")
+    undone = iter([document.undoStack().undo])
+    (text,) = ask_and_meanwhile(lambda: next(undone, lambda: None)(), again)
     assert text.startswith(assistant_claude.DOESNT_FIT)
     assert names(panel) == ["File", "Scatter Plot", "Data Table"]
     (text,) = ask_and_meanwhile(lambda: document.setScheme(Scheme()), draws("f: File"))
@@ -323,3 +359,12 @@ def test_places():
     for i, (x, y) in enumerate(everything):
         assert not any(abs(x - u) < 100 and abs(y - v) < 96 for u, v in everything[:i])
     assert more["other"][1] > max(y for _, y in places.values())
+
+
+def test_a_large_canvas_is_quick():
+    """What is there already never moves, so it hardly counts."""
+    places = {n: (120.0 + 150 * (n % 12), 100.0 + 120 * (n // 12)) for n in range(120)}
+    boxes = {n: Box(x - 58, y - 36, x + 58, y + 68) for n, (x, y) in places.items()}
+    links = [(n, n + 1) for n in range(119)]
+    board = assistant_layout._Board(["a", "b"], [*links, (60, "a"), ("a", "b")], places, boxes)
+    assert [part.tolist() for part in board.movable] == [[0], [1], [0, 1]]
