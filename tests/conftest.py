@@ -1,6 +1,6 @@
 """Shared test helpers: an in-process HTTPS server, a fake machine provider,
-settings and state folders that keep the user's own out of the tests, and one
-QApplication for all of them."""
+settings and state folders and a password store that keep the user's own out of
+the tests, and one QApplication for all of them."""
 
 import contextlib
 import socket
@@ -34,6 +34,20 @@ def _private_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("ORANGE3_CLOUD_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DO_NOT_TRACK", "1")
     monkeypatch.delenv("ORANGE3_CLOUD_USAGE_URL", raising=False)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_password_store():
+    """Never read or write the user's password store: neither in this process nor in others
+    that tests start. ``test_claude.py`` has a fake one."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
+        with contextlib.suppress(ImportError):  # not in the machine's own environment
+            import keyring
+            from keyring.backends import null
+
+            keyring.set_keyring(null.Keyring())
+        yield
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -197,3 +211,31 @@ def fake(tmp_path):
     provider = FakeProvider(tmp_path)
     yield provider
     provider.stop()
+
+
+@pytest.fixture
+def claude_api(monkeypatch):
+    """A fake of Anthropic's API in place of the real one. The library makes no further tries."""
+    from fake_claude import FakeClaude
+
+    from orangecontrib.cloud.client import claude
+
+    monkeypatch.setattr(claude, "RETRIES", 0)
+    with FakeClaude() as fake:
+        monkeypatch.setattr(claude, "API_URL", fake.url)
+        yield fake
+
+
+@pytest.fixture
+def password_store(monkeypatch):
+    """A fake password store in place of the computer's."""
+    import keyring
+    from fake_claude import FakeStore
+
+    from orangecontrib.cloud.client import claude_key
+
+    monkeypatch.setattr(claude_key, "PASSWORD_STORES", {"fake_claude"})
+    fake, before = FakeStore(), keyring.get_keyring()
+    keyring.set_keyring(fake)
+    yield fake
+    keyring.set_keyring(before)

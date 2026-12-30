@@ -552,11 +552,51 @@ The assistant's panel is a dock on the right side of each of Orange's windows, c
 | `Turn.progress(text)` | What the assistant is doing |
 | `Turn.answer(text)`, `Turn.ask(text)`, `Turn.fail(text)` | The turn is over: with an answer, a question to the user, or an error |
 
-All of it runs in the GUI thread. Another thread reports through `receiver()` in `gui/relay.py`, for example `receiver(turn, Turn.answer)`. After Stop, reports are ignored. A message that failed or was stopped isn't part of the conversation: the panel puts it back into the box, to send it again. All texts are shown as they are, never as HTML. For now, the assistant is `NotConnected`, which only says that it isn't connected to Claude.
+All of it runs in the GUI thread. Another thread reports through `receiver()` in `gui/relay.py`, for example `receiver(turn, Turn.answer)`. After Stop, reports are ignored. A message that failed or was stopped isn't part of the conversation: the panel puts it back into the box, to send it again. All texts are shown as they are, never as HTML.
+
+**The assistant that answers** is `ClaudeAssistant` (`gui/assistant_claude.py`), with Claude and the user's own Anthropic API key. It has the instructions for Claude and the form of its answers, and runs each request with `run_in_background()` (`client/background.py`), whose future `stop()` cancels. The key and the choice of model are in one `ClaudeAccount` for all of Orange's windows (`gui/assistant_account.py`), and the page for them is `gui/assistant_setup.py`. It also has the one text that says what is sent (`WHAT_IS_SENT`). Without a key, the panel shows only that page.
 
 **The examples** are in `gui/assistant_examples.py`, each with a function that says whether it fits what is on the canvas (`CanvasContents`, from `gui/assistant_canvas.py`). The panel shows those that fit while the conversation is empty, and when the user clicks **Examples**.
 
 **Tests** (`tests/test_assistant_panel.py`): give `AssistantPanel` an `Assistant` that keeps its turns, and end them in the test. What concerns Orange's windows runs in the real Orange, in another process with a home folder of its own, so it never touches your settings. The daily check runs these tests too, so it notices when a newer Orange changes its windows.
+
+## Claude
+
+`client/claude.py` talks to Claude with Anthropic's library, `anthropic`. The library is imported when the first request is made, in the background: that takes a second or two.
+
+- **Models:** `MODELS` has their ids, names, prices and what a request cost in our tests. A new version of a model changes only that table, and the settings page follows it. Orange's settings keep the family (`sonnet`, `opus`), so the user's choice stays. If a new model needs a newer library, raise the lower bound in `pyproject.toml`, and try it with the script below before a release.
+- **The connection** (`Claude`): only the key that the user entered counts, and it goes only to `API_URL`. The library also reads keys, sign-ins, an address and headers from environment variables (`ANTHROPIC_…`) and from the sign-in of the `ant` tool. `connect()` rules them all out, and `test_nothing_from_the_environment` checks that with each new version of the library. Proxy settings do count.
+- **The conversation** (`Conversation`) never changes: `answer = await conversation.send(claude, text, model)` returns the answer, its tokens and cost, and `answer.conversation`, the longer one. To send a correction in the same turn, send it to `answer.conversation`. Keep the longer conversation only when the turn ends well, so that a message that failed or was stopped leaves no trace. The instructions and the schema are fixed for a conversation. Anthropic refuses a request in which anything before Claude's last thinking changed, so messages go back exactly as they came.
+- **What Anthropic remembers:** each request marks two points, the end of the instructions and the last message. Up to there, the next request within 5 minutes costs a twentieth. The second point costs a quarter more for new messages, and still saved 5% in the conversations of our tests.
+- **Limits:** a request ends after 240 s, or after 75 s without a sign of life. The library tries twice more when Anthropic is busy or can't be reached, but not when it would have to wait more than 10 s: then the user is told how long.
+- **Errors:** `explain()` in `client/claude_errors.py` turns all of them into a `ClaudeError`, whose text is for the user. Where only Anthropic's text tells two problems apart, its own message is shown too.
+
+**The API key** (`client/claude_key.py`) is only in the computer's password store, through `keyring`. Only the backends in `PASSWORD_STORES` count, because Orange also installs `keyrings.alt`, which keeps passwords in files. Without a password store, the key is kept until Orange closes. In memory it is a `SecretStr`, which hides it in Orange's error reports, and `without_key()` removes it from messages and the log. Orange's settings only say that there is a key (`AssistantSettings`), so that nothing asks the password store at Orange's start: macOS may ask the user for permission.
+
+With Orange's log level 5 (`-l 5`), the library logs whole requests, so the user's messages are in Orange's log file then. The key isn't.
+
+**Tests:** `tests/test_claude.py` and `tests/test_assistant_claude.py` use a fake API on this computer and a fake password store (`tests/fake_claude.py`, the fixtures `claude_api` and `password_store`). `tests/conftest.py` makes sure that no test reaches the real password store.
+
+To try it with the real Claude, give the conversation a client of your own. `anthropic.AsyncAnthropic()` without arguments takes the sign-in of `ant auth login` or `ANTHROPIC_API_KEY`. This costs less than a cent:
+
+```python
+import anthropic
+
+from orangecontrib.cloud.client.background import run_in_background
+from orangecontrib.cloud.client.claude import SONNET, Claude, Conversation
+from orangecontrib.cloud.gui.assistant_claude import INSTRUCTIONS, SCHEMA
+
+
+async def talk():
+    claude, chat = Claude(client=anthropic.AsyncAnthropic()), Conversation(INSTRUCTIONS, SCHEMA)
+    for text in ("Which widget shows a histogram?", "And a scatter plot?"):
+        answer = await chat.send(claude, text, SONNET)
+        print(answer.content["reply"], answer.usage, f"${answer.usd:.4f}")
+        chat = answer.conversation
+
+
+run_in_background(talk(), lambda *_: None).result()
+```
 
 ## Writing a Cloud widget
 

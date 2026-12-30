@@ -30,9 +30,12 @@ from AnyQt.QtWidgets import (
 from AnyQt.sip import isdeleted
 from orangecanvas.gui.windowlistmanager import WindowListManager
 
-from orangecontrib.cloud.gui.assistant import Assistant, NotConnected
+from orangecontrib.cloud.gui.assistant import Assistant
+from orangecontrib.cloud.gui.assistant_account import claude_account
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
-from orangecontrib.cloud.gui.assistant_panel import AssistantPanel, error_text
+from orangecontrib.cloud.gui.assistant_claude import ClaudeAssistant
+from orangecontrib.cloud.gui.assistant_panel import AssistantPanel
+from orangecontrib.cloud.gui.assistant_parts import error_text
 from orangecontrib.cloud.gui.quit_question import canvas_windows
 
 __all__ = ["AssistantDock", "install_assistant", "make_assistant"]
@@ -60,7 +63,7 @@ def install_assistant() -> None:
 
 def make_assistant(window: QMainWindow) -> Assistant:
     """What answers the messages in ``window``'s panel."""
-    return NotConnected()
+    return ClaudeAssistant(claude_account())
 
 
 class AssistantDock(QDockWidget):
@@ -79,7 +82,7 @@ class AssistantDock(QDockWidget):
         self.panel: AssistantPanel | None = None
         try:
             canvas = Canvas(window.current_document(), self)
-            self.panel = AssistantPanel(make_assistant(window), canvas)
+            self.panel = AssistantPanel(make_assistant(window), canvas, claude_account())
             self.setWidget(self.panel)
         except Exception as exc:  # noqa: BLE001 - shown in the dock
             log.exception("The assistant's panel can't be made")
@@ -96,7 +99,7 @@ class AssistantDock(QDockWidget):
     def _on_chosen(self, opened: bool) -> None:
         """The user chose the entry in the View menu: when it opens the panel, they can write."""
         if opened and self.panel is not None:
-            self.panel.box.setFocus()
+            self.panel.setFocus()
 
 
 class _Installer(QObject):

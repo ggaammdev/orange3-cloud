@@ -4,9 +4,12 @@ gets a workflow or an answer.
 It shows the messages and what comes back. Who answers is an
 :class:`~orangecontrib.cloud.gui.assistant.Assistant`, and Orange's window gets the panel from
 :mod:`~orangecontrib.cloud.gui.assistant_dock`. While the conversation is empty, or when the
-user asks for them, it shows examples of messages that fit what is on the canvas.
+user asks for them, it shows examples of messages that fit what is on the canvas. Without an
+API key it shows only the page to enter one
+(:class:`~orangecontrib.cloud.gui.assistant_setup.SetupPage`), which later has the settings.
 
-An error in the panel is shown in the panel (:func:`shows_errors`), so it never gets as far as
+An error in the panel is shown in the panel
+(:func:`~orangecontrib.cloud.gui.assistant_parts.shows_errors`), so it never gets as far as
 Orange.
 """
 
@@ -22,17 +25,16 @@ from AnyQt.QtCore import QEvent, QSize, Qt
 from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtGui import QKeySequence
 from AnyQt.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from orangecontrib.cloud.gui.assistant import Assistant, Reply, ReplyKind, Turn
+from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
 from orangecontrib.cloud.gui.assistant_examples import HINT, fitting_examples
 from orangecontrib.cloud.gui.assistant_parts import (
@@ -40,13 +42,20 @@ from orangecontrib.cloud.gui.assistant_parts import (
     EntryKind,
     ExampleButton,
     MessageBox,
+    TextPage,
+    error_text,
+    shows_errors,
 )
+from orangecontrib.cloud.gui.assistant_setup import WHAT_IS_SENT, SetupPage
 
-__all__ = ["AssistantPanel", "error_text", "shows_errors"]
+__all__ = ["AssistantPanel"]
 
 log = logging.getLogger(__name__)
 
-INTRODUCTION = "Describe what you want to do. Claude, an AI model by Anthropic, draws the workflow."
+INTRODUCTION = (
+    "Describe what you want to do. Claude, an AI model by Anthropic, tells you which widgets to "
+    "connect. It can't draw the workflow yet."
+)
 PLACEHOLDER = "What do you want to do?"
 PLACEHOLDER_ANSWER = "Your answer"
 WAITING = "Claude is working on it…"
@@ -59,65 +68,45 @@ _ENTRY_KINDS = {
 }
 
 
-def error_text(exc: Exception) -> str:
-    """What the user reads about an error that nobody expected."""
-    return f"Something went wrong in the assistant: {str(exc) or type(exc).__name__}"
-
-
-def shows_errors(method: Callable[..., None]) -> Callable[..., None]:
-    """For the panel's methods that Qt calls: an error is shown in the panel and logged."""
-
-    @functools.wraps(method)
-    def call(self: AssistantPanel, *args: Any) -> None:
-        try:
-            method(self, *args)
-        except Exception as exc:  # noqa: BLE001 - shown in the panel
-            log.exception("An error in the assistant's panel")
-            self.show_error(error_text(exc))
-
-    return call
-
-
-class ExamplesPage(QScrollArea):
-    """What the assistant is for, and examples to start from."""
+class ExamplesPage(TextPage):
+    """What the assistant is for, what is sent, and examples to start from."""
 
     def __init__(self, use: Callable[[str], None], parent: QWidget | None = None):
-        super().__init__(parent, widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # its buttons have it
+        super().__init__(parent)
         self._use = use
         self.buttons: list[ExampleButton] = []
-        content = QWidget()
-        self._layout = QVBoxLayout(content)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(8)
-        for text in (INTRODUCTION, HINT, "Or start from an example:"):
-            self._layout.addWidget(QLabel(text, wordWrap=True))
-        self._layout.addStretch(1)
-        self.setWidget(content)
-        for surface in (self.viewport(), content):  # the panel's own background shows
-            surface.setAutoFillBackground(False)
+        for text in (INTRODUCTION, WHAT_IS_SENT, HINT, "Or start from an example:"):
+            self.add_text(text)
+        self.rows.addStretch(1)
 
     def show_examples(self, texts: list[str]) -> None:
         """Show these examples, if they aren't those that show already."""
         if texts == [button.text() for button in self.buttons]:
             return
         for button in self.buttons:
-            self._layout.removeWidget(button)
+            self.rows.removeWidget(button)
             button.deleteLater()
         self.buttons = [ExampleButton(text) for text in texts]
         for button in self.buttons:
             button.clicked.connect(functools.partial(self._use, button.text()))
-            self._layout.insertWidget(self._layout.count() - 1, button)
+            self.rows.insertWidget(self.rows.count() - 1, button)
 
 
 class AssistantPanel(QWidget):
     """The conversation with the assistant of one of Orange's windows."""
 
-    def __init__(self, assistant: Assistant, canvas: Canvas, parent: QWidget | None = None):
+    def __init__(
+        self,
+        assistant: Assistant,
+        canvas: Canvas,
+        account: ClaudeAccount,
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self.assistant = assistant
         self.canvas = canvas
+        self.account = account
+        self._settings_open = False
         self._turn: Turn | None = None
         self._showing_error = False
 
@@ -135,24 +124,34 @@ class AssistantPanel(QWidget):
 
         self.examples = ExamplesPage(self.use_example)
         self.conversation = ConversationView()
+        self.setup = SetupPage(account)
         self.pages = QStackedWidget()
         self.pages.addWidget(self.examples)
         self.pages.addWidget(self.conversation)
+        self.pages.addWidget(self.setup)
 
         self.status = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self.box = MessageBox()
         self.box.setPlaceholderText(PLACEHOLDER)
         self.box.textChanged.connect(self._update_send)
         self.box.submitted.connect(self.send)
+        self.settings_button = QPushButton("Settings", autoDefault=False, flat=True)
+        self.settings_button.setToolTip("Your API key and the Claude model")
+        self.settings_button.clicked.connect(self.open_settings)
+        self.done_button = QPushButton("Done", autoDefault=False)
+        self.done_button.setToolTip("Close the settings")
+        self.done_button.clicked.connect(self.close_settings)
         self.stop_button = QPushButton("Stop", autoDefault=False)
         self.stop_button.clicked.connect(self.stop)
         self.send_button = QPushButton("Send", autoDefault=False)
         self.send_button.setToolTip("Enter sends, Shift+Enter starts a new line")
         self.send_button.clicked.connect(self.send)
         bottom = QHBoxLayout()
+        bottom.addWidget(self.settings_button)
         bottom.addStretch(1)
         bottom.addWidget(self.stop_button)
         bottom.addWidget(self.send_button)
+        bottom.addWidget(self.done_button)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -161,8 +160,9 @@ class AssistantPanel(QWidget):
         layout.addWidget(self.status)
         layout.addWidget(self.box)
         layout.addLayout(bottom)
-        self.setFocusProxy(self.box)
         canvas.changed.connect(self._update)
+        account.changed.connect(self._update)
+        account.accepted.connect(self._on_accepted)
         self._update()
 
     def sizeHint(self) -> QSize:
@@ -193,15 +193,22 @@ class AssistantPanel(QWidget):
     @shows_errors
     def _update(self) -> None:
         """Show what fits the state of the conversation, the box and the canvas."""
-        started = bool(self.conversation.entries)
-        self.top_bar.setVisible(started)
+        if not self.account.has_key:
+            self._settings_open = True  # until the user closes them
+        settings, started = self._settings_open, bool(self.conversation.entries)
+        self.top_bar.setVisible(started and not settings)
         if not started:
             self.examples_button.setChecked(False)
         show_examples = not started or self.examples_button.isChecked()
         if show_examples:
             self.examples.show_examples(fitting_examples(self.canvas.contents()))
             self._order_tabs()
-        self.pages.setCurrentWidget(self.examples if show_examples else self.conversation)
+        page = self.examples if show_examples else self.conversation
+        self.pages.setCurrentWidget(self.setup if settings else page)
+        for widget in (self.box, self.settings_button, self.send_button):
+            widget.setVisible(not settings)
+        self.done_button.setVisible(settings and self.account.has_key)
+        self.setFocusProxy(self.setup.field if settings else self.box)
         self.status.setVisible(self.is_waiting)
         self.stop_button.setVisible(self.is_waiting)
         self._update_send()
@@ -218,8 +225,10 @@ class AssistantPanel(QWidget):
             *self.examples.buttons,
             self.conversation,
             self.box,
+            self.settings_button,
             self.stop_button,
             self.send_button,
+            self.done_button,
         )
         for widget, following in itertools.pairwise(order):
             self.setTabOrder(widget, following)
@@ -237,6 +246,35 @@ class AssistantPanel(QWidget):
         self.examples_button.setChecked(False)
         self._update()
         self.box.setFocus()
+
+    @Slot()
+    @shows_errors
+    def open_settings(self) -> None:
+        """Show the page with the API key and the model."""
+        self._settings_open = True
+        self._update()
+        self.setup.field.setFocus()
+
+    @Slot()
+    @shows_errors
+    def close_settings(self) -> None:
+        """Go back to the conversation, or to the examples."""
+        self._settings_open = False
+        self.account.forget_message()
+        self._update()
+        self.setFocus()
+
+    @Slot()
+    @shows_errors
+    def _on_accepted(self) -> None:
+        """There is a new key: who entered it here sees whether it works, and can go on. In
+        other windows, nothing is left to do."""
+        if self.setup.has_new_key:
+            self.setup.has_new_key = False
+            self.done_button.setFocus()
+        else:
+            self._settings_open = False
+            self._update()
 
     # ------------------------------------------------------------------
     # The conversation
@@ -307,5 +345,7 @@ class AssistantPanel(QWidget):
         self._showing_error = True
         try:
             self._add(EntryKind.ERROR, text)
+            if self._settings_open:  # which cover the conversation
+                self.setup.show_error(text)
         finally:
             self._showing_error = False

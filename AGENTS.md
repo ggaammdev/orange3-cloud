@@ -35,7 +35,10 @@ orangecontrib/cloud/
                     storage of uploaded files shares), saving.py (files that the machine sends to storage
                     through links; <cloud>_saving.py), local Docker, Google Cloud (gcp*.py), AWS (aws*.py),
                     Azure (azure*.py)), usage.py (the anonymous usage statistics: counting, the one guard, and
-                    sending)
+                    sending), and for the assistant claude.py (the models, their prices, the connection and
+                    the conversation), claude_errors.py (problems with Claude in words for users),
+                    claude_key.py (the API key in the computer's password store) and background.py
+                    (requests that the user can stop at any moment)
     data/           RemoteTable, CloudModel, CloudDistances, local_table.py and local_model.py (a local
                     table and a local model on their way to the machine), viewer_data.py (a downloaded model
                     for Orange's viewers), memory estimates
@@ -47,6 +50,8 @@ orangecontrib/cloud/
                     statistics), usage_box.py (their box in Cloud settings), the assistant's panel
                     (assistant_panel.py, with assistant_parts.py: the widgets it is made of,
                     assistant_examples.py: its example messages, assistant.py: what it talks to,
+                    assistant_claude.py: the one that answers with Claude, assistant_account.py: the
+                    API key and the model, shared by all windows, assistant_setup.py: the page for them,
                     assistant_canvas.py: what is on the canvas, and assistant_dock.py: its place in
                     Orange's windows)
                     and fit_screen.py (the Cloud settings dialog's scrolling, fitted to the screen)
@@ -99,7 +104,7 @@ These keep changes in one place: a new API version, a second cloud provider or a
 1. `protocol/` (the API models, the pickler and the recipes) imports nothing from the rest of the add-on, and no Qt. It is the contract both sides share.
 2. `server/` runs headless. It imports only `server/`, `protocol/` and its own libraries. It never imports Qt, Orange's widget code (`Orange.widgets`, `orangewidget`), or the add-on's `client/`, `data/`, `gui/`, `widgets/` or `settings.py`.
 3. The add-on's layers, top to bottom: `widgets/` → `gui/` and `data/` (independent of each other) → `client/` → `protocol/`, `env.py` and `settings.py`. A module imports only from its own layer or lower ones.
-4. Network code lives only in `client/`. The clouds' code (their libraries `google`, `boto3`, `botocore` and `azure`, and their command-line tools such as `gcloud`) stays in `client/providers/`, behind the `ClusterProvider` interface: another cloud is new modules there and its page in `gui/`. There are two exceptions, both in the server: its storage access through `fsspec`/`gcsfs`, and `links.py`, which sends a file to links that the add-on made (plain HTTP, no cloud's code).
+4. Network code lives only in `client/`, Anthropic's library (`anthropic`) included. The clouds' code (their libraries `google`, `boto3`, `botocore` and `azure`, and their command-line tools such as `gcloud`) stays in `client/providers/`, behind the `ClusterProvider` interface: another cloud is new modules there and its page in `gui/`. There are two exceptions, both in the server: its storage access through `fsspec`/`gcsfs`, and `links.py`, which sends a file to links that the add-on made (plain HTTP, no cloud's code).
 5. Qt appears only in `widgets/` and `gui/`, plus `client/session.py`, the bridge that turns the client's work into Qt signals, and `settings.py`, which reads Orange's settings store (`QSettings`, Qt's core, no GUI) and imports Qt only when it opens it.
 6. Functions stay small: complexity at most 12 and at most 6 arguments. Modules stay under about 800 lines; split a long module before adding much to it.
 7. Never swallow errors. Catch broad exceptions only at boundaries (the job runner, API handlers, widget callbacks), report them there as a protocol error code or a widget error message, and give the reason in a `# noqa: BLE001` comment. No bare `except`, and no `except …: pass`.

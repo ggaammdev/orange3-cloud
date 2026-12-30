@@ -11,7 +11,9 @@ token and certificate of a running machine are in the add-on's private folder
 
 The choices about the anonymous usage statistics are apart, in :class:`UsageSettings`:
 the dialog saves all of :class:`CloudSettings`, as it read them when it opened, and must
-not turn on again what the user turned off meanwhile.
+not turn on again what the user turned off meanwhile. So is what the assistant keeps, in
+:class:`AssistantSettings`: the choice of Claude model, and whether the password store has an
+API key, never the key itself.
 
 ``ORANGE3_CLOUD_SETTINGS_FILE`` (an ``.ini`` path) uses another file instead,
 for tests and scripts that shouldn't touch the user's settings.
@@ -33,6 +35,7 @@ __all__ = [
     "DISK_MAX_GB",
     "DISK_MIN_GB",
     "GROUP",
+    "AssistantSettings",
     "CloudSettings",
     "ProviderSettings",
     "UsageSettings",
@@ -237,4 +240,31 @@ class UsageSettings:
         store.setValue(f"{GROUP}/usage/statistics", self.statistics)
         store.setValue(f"{GROUP}/usage/notice_shown", self.notice_shown)
         store.setValue(f"{GROUP}/usage/opened", self.opened)
+        store.sync()
+
+
+@dataclass(frozen=True)
+class AssistantSettings:
+    """What the assistant's panel keeps (:mod:`~orangecontrib.cloud.gui.assistant_account`)."""
+
+    #: The family of the Claude model that the user chose, such as "opus" ("": the default).
+    model: str = ""
+    #: There is an API key in the computer's password store. The key itself is only there: this
+    #: spares the system's question about it until the key is needed.
+    key_saved: bool = False
+
+    @classmethod
+    def load(cls, store: QSettings | None = None) -> AssistantSettings:
+        """The settings from Orange's settings store."""
+        store = store if store is not None else settings_store()
+        return cls(
+            model=_str(store.value(f"{GROUP}/assistant/model")),
+            key_saved=_bool(store.value(f"{GROUP}/assistant/key_saved"), cls.key_saved),
+        )
+
+    def save(self, store: QSettings | None = None) -> None:
+        """Write the settings to Orange's settings store."""
+        store = store if store is not None else settings_store()
+        store.setValue(f"{GROUP}/assistant/model", self.model)
+        store.setValue(f"{GROUP}/assistant/key_saved", self.key_saved)
         store.sync()

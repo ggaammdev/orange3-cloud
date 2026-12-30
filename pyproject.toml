@@ -20,6 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "Orange3>=3.40",
+    "anthropic>=2.25",  # Claude, for the assistant
     "azure-identity",
     "azure-mgmt-compute",
     "azure-mgmt-resource>=26",  # 26 moved the subscriptions to a package of their own
@@ -31,6 +32,7 @@ dependencies = [
     "google-cloud-compute",
     "google-cloud-resource-manager",
     "httpx",
+    "keyring>=25",  # the assistant's API key; Orange needs it too
     # Not the versions with OpenBLAS 0.3.28, which can crash the machine's worker (docs/dev.md).
     "numpy!=2.2.0,!=2.2.1,!=2.2.2,!=2.2.3,!=2.2.4,!=2.2.5",
     "packaging",
@@ -180,7 +182,16 @@ source_modules = [
     "orangecontrib.cloud.settings",
     "orangecontrib.cloud.widgets",
 ]
-forbidden_modules = ["httpx", "requests", "google", "boto3", "botocore", "azure"]
+forbidden_modules = [
+    "httpx",
+    "requests",
+    "google",
+    "boto3",
+    "botocore",
+    "azure",
+    "anthropic",
+    "httpx2",  # which anthropic uses
+]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

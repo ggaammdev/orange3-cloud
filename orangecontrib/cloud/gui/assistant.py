@@ -24,7 +24,7 @@ from typing import NamedTuple
 from AnyQt.QtCore import QObject
 from AnyQt.QtCore import pyqtSignal as Signal
 
-__all__ = ["Assistant", "NotConnected", "Reply", "ReplyKind", "Turn"]
+__all__ = ["Assistant", "Reply", "ReplyKind", "Turn"]
 
 
 class ReplyKind(Enum):
@@ -102,19 +102,3 @@ class Assistant(ABC):
     @abstractmethod
     def new_conversation(self) -> None:
         """Forget the messages so far. What is on the canvas stays."""
-
-
-class NotConnected(Assistant):
-    """The assistant without a connection to Claude: it says so."""
-
-    MESSAGE = "The assistant isn't connected to Claude yet, so it can't answer."
-
-    def send(self, turn: Turn) -> None:
-        """Say that nothing can answer."""
-        turn.fail(self.MESSAGE)
-
-    def stop(self) -> None:
-        """Nothing to end."""
-
-    def new_conversation(self) -> None:
-        """Nothing to forget."""

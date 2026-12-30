@@ -103,24 +103,26 @@ def test_inputs_show_in_the_status_bar():
 
 
 #: What Orange imports of the add-on when it starts (the widgets, through the
-#: ``orange.widgets`` entry point, and the settings), plus the provider list of
-#: the Cloud settings dialog, in a new Python process.
+#: ``orange.widgets`` entry point, the settings and the assistant's panel), plus
+#: the provider list of the Cloud settings dialog, in a new Python process.
 START_UP = """
 import importlib, pkgutil, sys
 from orangecontrib.cloud import settings, widgets
 from orangecontrib.cloud.client.providers.registry import registered_providers
+from orangecontrib.cloud.gui import assistant_dock
 for module in pkgutil.iter_modules(widgets.__path__):
     if module.name.startswith("ow"):
         importlib.import_module(f"{widgets.__name__}.{module.name}")
 registered_providers()
 clouds = {"boto3", "botocore", "awscrt", "s3transfer", "azure", "msal", "google", "grpc"}
+clouds |= {"anthropic", "httpx2"}
 loaded = sorted({name.split(".")[0] for name in sys.modules} & clouds)
 assert not loaded, f"imported when Orange starts: {loaded}"
 """
 
 
 def test_start_up_imports_no_cloud_library():
-    """The clouds' libraries load only when their provider is used, so they
-    don't slow down Orange's start."""
+    """The clouds' libraries load only when their provider is used, and
+    Anthropic's with the first message, so they don't slow down Orange's start."""
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
     subprocess.run([sys.executable, "-c", START_UP], check=True, env=env)

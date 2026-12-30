@@ -17,9 +17,11 @@ from AnyQt.QtCore import QObject, Qt, QTimer
 from AnyQt.QtCore import pyqtSignal as Signal
 from AnyQt.QtTest import QTest
 from AnyQt.QtWidgets import QApplication, QLabel
+from pydantic import SecretStr
 
 from orangecontrib.cloud.gui import assistant_dock, assistant_panel
-from orangecontrib.cloud.gui.assistant import Assistant, NotConnected
+from orangecontrib.cloud.gui.assistant import Assistant
+from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
 from orangecontrib.cloud.gui.assistant_canvas import CanvasContents, CanvasLink
 from orangecontrib.cloud.gui.assistant_examples import (
     COMPARISONS,
@@ -29,6 +31,7 @@ from orangecontrib.cloud.gui.assistant_examples import (
     fitting_examples,
 )
 from orangecontrib.cloud.gui.assistant_panel import GIVEN_BACK, AssistantPanel
+from orangecontrib.cloud.settings import AssistantSettings
 
 FILE = "Orange.widgets.data.owfile.OWFile"
 TEST_AND_SCORE = "Orange.widgets.evaluate.owtestandscore.OWTestAndScore"
@@ -65,7 +68,8 @@ class FakeCanvas(QObject):
 
 @pytest.fixture
 def panel():
-    panel = AssistantPanel(FakeAssistant(), FakeCanvas())
+    AssistantSettings(key_saved=True).save()  # the page for the key: test_assistant_claude.py
+    panel = AssistantPanel(FakeAssistant(), FakeCanvas(), ClaudeAccount())
     panel.resize(panel.sizeHint())
     panel.show()
     yield panel
@@ -205,10 +209,6 @@ def test_errors_show_in_the_panel(panel, monkeypatch):
     assert "no luck" in panel.conversation.entries[-1].text
     assert panel.box.toPlainText() == "Hello" and not panel.is_waiting
 
-    panel.assistant = NotConnected()
-    panel.send_button.click()
-    assert NotConnected.MESSAGE in panel.conversation.toPlainText()
-
 
 def test_without_an_application(monkeypatch):
     """Scripts look for the widgets too."""
@@ -253,6 +253,7 @@ def run_orange(home: Path, step: str) -> None:
 
 
 def test_the_panel_in_two_windows_and_after_a_restart(tmp_path):
+    AssistantSettings(key_saved=True).save()
     for step in ("open", "still open", "still closed"):
         run_orange(tmp_path, step)
 
@@ -336,9 +337,24 @@ def open_it(window) -> None:
 
 
 def still_open(window) -> None:
-    assert dock_of(window).isVisible()
-    choose_in_view_menu(window)
-    quit_orange(window)
+    """Then quit while Claude is answering."""
+    from fake_claude import FakeClaude, is_silent, wait_until
+
+    from orangecontrib.cloud.client import claude
+
+    panel = dock_of(window).panel
+    assert panel.isVisible()
+    assert "anthropic" not in sys.modules  # it would hold up Orange's start
+    with FakeClaude(is_silent) as api:
+        claude.API_URL = api.url
+        panel.account.claude = claude.Claude(SecretStr("made-up"))
+        panel.box.setPlainText("Hello")
+        panel.send_button.click()
+        wait_until(lambda: QTest.qWait(10) or api.is_holding.is_set(), 20)
+        choose_in_view_menu(window)
+        assert panel.is_waiting
+        quit_orange(window)
+        assert api.was_left.wait(5)
 
 
 def still_closed(window) -> None:
