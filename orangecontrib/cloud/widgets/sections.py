@@ -5,11 +5,14 @@ its section in its ``category``: that of the Orange widget whose work it does. I
 is that widget's too, so the widgets come in the order that users know from Orange.
 """
 
+import logging
 from typing import NamedTuple
 
 from orangecanvas.registry import CategoryDescription
 from orangecanvas.registry.discovery import WidgetDiscovery
 from orangecanvas.utils.pkgmeta import get_distribution
+
+log = logging.getLogger(__name__)
 
 DATA = "Cloud: Data"
 TRANSFORM = "Cloud: Transform"
@@ -91,3 +94,15 @@ def widget_discovery(discovery: WidgetDiscovery) -> None:
         )
     for widget in discovery.iter_widget_descriptions(__package__, distribution=distribution):
         discovery.handle_widget(widget)
+    _add_assistant()
+
+
+def _add_assistant() -> None:
+    """Give Orange's windows the assistant's panel. Orange has no better moment for it: it is
+    when Orange starts and before its first window. Without the panel, the widgets still work."""
+    try:
+        from orangecontrib.cloud.gui.assistant_dock import install_assistant
+
+        install_assistant()
+    except Exception:  # noqa: BLE001 - logged: Orange must start, with the Cloud widgets
+        log.exception("The assistant's panel can't be added to Orange")

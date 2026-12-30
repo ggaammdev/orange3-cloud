@@ -1,0 +1,311 @@
+"""The assistant's panel: a conversation in which the user describes what they want to do, and
+gets a workflow or an answer.
+
+It shows the messages and what comes back. Who answers is an
+:class:`~orangecontrib.cloud.gui.assistant.Assistant`, and Orange's window gets the panel from
+:mod:`~orangecontrib.cloud.gui.assistant_dock`. While the conversation is empty, or when the
+user asks for them, it shows examples of messages that fit what is on the canvas.
+
+An error in the panel is shown in the panel (:func:`shows_errors`), so it never gets as far as
+Orange.
+"""
+
+from __future__ import annotations
+
+import functools
+import itertools
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from AnyQt.QtCore import QEvent, QSize, Qt
+from AnyQt.QtCore import pyqtSlot as Slot
+from AnyQt.QtGui import QKeySequence
+from AnyQt.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from orangecontrib.cloud.gui.assistant import Assistant, Reply, ReplyKind, Turn
+from orangecontrib.cloud.gui.assistant_canvas import Canvas
+from orangecontrib.cloud.gui.assistant_examples import HINT, fitting_examples
+from orangecontrib.cloud.gui.assistant_parts import (
+    ConversationView,
+    EntryKind,
+    ExampleButton,
+    MessageBox,
+)
+
+__all__ = ["AssistantPanel", "error_text", "shows_errors"]
+
+log = logging.getLogger(__name__)
+
+INTRODUCTION = "Describe what you want to do. Claude, an AI model by Anthropic, draws the workflow."
+PLACEHOLDER = "What do you want to do?"
+PLACEHOLDER_ANSWER = "Your answer"
+WAITING = "Claude is working on it…"
+GIVEN_BACK = "Your message is in the box again."
+
+_ENTRY_KINDS = {
+    ReplyKind.ANSWER: EntryKind.CLAUDE,
+    ReplyKind.QUESTION: EntryKind.CLAUDE,
+    ReplyKind.ERROR: EntryKind.ERROR,
+}
+
+
+def error_text(exc: Exception) -> str:
+    """What the user reads about an error that nobody expected."""
+    return f"Something went wrong in the assistant: {str(exc) or type(exc).__name__}"
+
+
+def shows_errors(method: Callable[..., None]) -> Callable[..., None]:
+    """For the panel's methods that Qt calls: an error is shown in the panel and logged."""
+
+    @functools.wraps(method)
+    def call(self: AssistantPanel, *args: Any) -> None:
+        try:
+            method(self, *args)
+        except Exception as exc:  # noqa: BLE001 - shown in the panel
+            log.exception("An error in the assistant's panel")
+            self.show_error(error_text(exc))
+
+    return call
+
+
+class ExamplesPage(QScrollArea):
+    """What the assistant is for, and examples to start from."""
+
+    def __init__(self, use: Callable[[str], None], parent: QWidget | None = None):
+        super().__init__(parent, widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # its buttons have it
+        self._use = use
+        self.buttons: list[ExampleButton] = []
+        content = QWidget()
+        self._layout = QVBoxLayout(content)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(8)
+        for text in (INTRODUCTION, HINT, "Or start from an example:"):
+            self._layout.addWidget(QLabel(text, wordWrap=True))
+        self._layout.addStretch(1)
+        self.setWidget(content)
+        for surface in (self.viewport(), content):  # the panel's own background shows
+            surface.setAutoFillBackground(False)
+
+    def show_examples(self, texts: list[str]) -> None:
+        """Show these examples, if they aren't those that show already."""
+        if texts == [button.text() for button in self.buttons]:
+            return
+        for button in self.buttons:
+            self._layout.removeWidget(button)
+            button.deleteLater()
+        self.buttons = [ExampleButton(text) for text in texts]
+        for button in self.buttons:
+            button.clicked.connect(functools.partial(self._use, button.text()))
+            self._layout.insertWidget(self._layout.count() - 1, button)
+
+
+class AssistantPanel(QWidget):
+    """The conversation with the assistant of one of Orange's windows."""
+
+    def __init__(self, assistant: Assistant, canvas: Canvas, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.assistant = assistant
+        self.canvas = canvas
+        self._turn: Turn | None = None
+        self._showing_error = False
+
+        self.new_button = QPushButton("New conversation", autoDefault=False)
+        self.new_button.clicked.connect(self.new_conversation)
+        self.examples_button = QPushButton("Examples", checkable=True, autoDefault=False)
+        self.examples_button.setToolTip("Show examples of what you can write")
+        self.examples_button.clicked.connect(self._update)
+        self.top_bar = QWidget()
+        top = QHBoxLayout(self.top_bar)
+        top.setContentsMargins(0, 0, 0, 0)
+        top.addWidget(self.new_button)
+        top.addWidget(self.examples_button)
+        top.addStretch(1)
+
+        self.examples = ExamplesPage(self.use_example)
+        self.conversation = ConversationView()
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.examples)
+        self.pages.addWidget(self.conversation)
+
+        self.status = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.box = MessageBox()
+        self.box.setPlaceholderText(PLACEHOLDER)
+        self.box.textChanged.connect(self._update_send)
+        self.box.submitted.connect(self.send)
+        self.stop_button = QPushButton("Stop", autoDefault=False)
+        self.stop_button.clicked.connect(self.stop)
+        self.send_button = QPushButton("Send", autoDefault=False)
+        self.send_button.setToolTip("Enter sends, Shift+Enter starts a new line")
+        self.send_button.clicked.connect(self.send)
+        bottom = QHBoxLayout()
+        bottom.addStretch(1)
+        bottom.addWidget(self.stop_button)
+        bottom.addWidget(self.send_button)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.addWidget(self.top_bar)
+        layout.addWidget(self.pages, 1)
+        layout.addWidget(self.status)
+        layout.addWidget(self.box)
+        layout.addLayout(bottom)
+        self.setFocusProxy(self.box)
+        canvas.changed.connect(self._update)
+        self._update()
+
+    def sizeHint(self) -> QSize:
+        """The width that it gets when it opens for the first time."""
+        return QSize(320, 560)
+
+    def event(self, event: QEvent) -> bool:
+        """While the user is in the panel, these keys are for its text. Orange's canvas has
+        them too, and would remove, copy or select widgets."""
+        if event.type() == QEvent.Type.ShortcutOverride and (
+            event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete)
+            or event.matches(QKeySequence.StandardKey.Copy)
+            or event.matches(QKeySequence.StandardKey.SelectAll)
+        ):
+            event.accept()
+            return True
+        return super().event(event)
+
+    # ------------------------------------------------------------------
+    # What shows
+
+    @property
+    def is_waiting(self) -> bool:
+        """Whether an answer is on its way."""
+        return self._turn is not None
+
+    @Slot()
+    @shows_errors
+    def _update(self) -> None:
+        """Show what fits the state of the conversation, the box and the canvas."""
+        started = bool(self.conversation.entries)
+        self.top_bar.setVisible(started)
+        if not started:
+            self.examples_button.setChecked(False)
+        show_examples = not started or self.examples_button.isChecked()
+        if show_examples:
+            self.examples.show_examples(fitting_examples(self.canvas.contents()))
+            self._order_tabs()
+        self.pages.setCurrentWidget(self.examples if show_examples else self.conversation)
+        self.status.setVisible(self.is_waiting)
+        self.stop_button.setVisible(self.is_waiting)
+        self._update_send()
+
+    @Slot()
+    def _update_send(self) -> None:
+        self.send_button.setEnabled(bool(self.box.message()) and not self.is_waiting)
+
+    def _order_tabs(self) -> None:
+        """The Tab key goes from top to bottom, also through examples that are new."""
+        order = (
+            self.new_button,
+            self.examples_button,
+            *self.examples.buttons,
+            self.conversation,
+            self.box,
+            self.stop_button,
+            self.send_button,
+        )
+        for widget, following in itertools.pairwise(order):
+            self.setTabOrder(widget, following)
+
+    def _add(self, kind: EntryKind, text: str) -> None:
+        """Add to the conversation, and show it in place of the examples."""
+        self.conversation.add(kind, text)
+        self.examples_button.setChecked(False)
+        self._update()
+
+    @shows_errors
+    def use_example(self, text: str, *_: Any) -> None:
+        """Put an example into the box, for the user to change and send."""
+        self.box.put_example(text)
+        self.examples_button.setChecked(False)
+        self._update()
+        self.box.setFocus()
+
+    # ------------------------------------------------------------------
+    # The conversation
+
+    @Slot()
+    @shows_errors
+    def send(self) -> None:
+        """Send what is in the box, unless it is empty or an answer is on its way."""
+        message = self.box.message()
+        if not message or self.is_waiting:
+            return
+        self._turn = turn = Turn(message)
+        turn.progressed.connect(self.status.setText)
+        turn.ended.connect(self._on_ended)
+        self.status.setText(WAITING)
+        self.box.clear()
+        self.box.setPlaceholderText(PLACEHOLDER)
+        self._add(EntryKind.USER, message)
+        self.box.setFocus()  # Send had it, and is off now
+        try:
+            self.assistant.send(turn)
+        except Exception as exc:  # noqa: BLE001 - shown in place of the answer, and logged
+            log.exception("The assistant can't answer")
+            turn.fail(error_text(exc))
+
+    @Slot(object)
+    @shows_errors
+    def _on_ended(self, reply: Reply) -> None:
+        turn, self._turn = self._turn, None
+        text = reply.text
+        if reply.kind is ReplyKind.ERROR and turn is not None and self.box.give_back(turn.message):
+            text = f"{text}\n{GIVEN_BACK}"
+        if reply.kind is ReplyKind.QUESTION:
+            self.box.setPlaceholderText(PLACEHOLDER_ANSWER)
+        self._add(_ENTRY_KINDS[reply.kind], text)
+
+    @Slot()
+    @shows_errors
+    def stop(self) -> None:
+        """Don't wait for the answer that is on its way, if there is one."""
+        turn, self._turn = self._turn, None
+        if turn is None:
+            return
+        turn.cancel()
+        text = f"Stopped. {GIVEN_BACK}" if self.box.give_back(turn.message) else "Stopped."
+        self._add(EntryKind.NOTE, text)
+        self.box.setFocus()  # Stop had it, and is gone
+        self.assistant.stop()
+
+    @Slot()
+    @shows_errors
+    def new_conversation(self) -> None:
+        """Start again with an empty conversation. What is in the box and on the canvas stays."""
+        turn, self._turn = self._turn, None
+        self.conversation.forget()
+        self.box.setPlaceholderText(PLACEHOLDER)
+        self._update()
+        self.box.setFocus()
+        if turn is not None:
+            turn.cancel()
+            self.assistant.stop()
+        self.assistant.new_conversation()
+
+    def show_error(self, text: str) -> None:
+        """Show an error of the panel itself; an answer may still be on its way."""
+        if self._showing_error:  # showing it fails too: it is in the log
+            return
+        self._showing_error = True
+        try:
+            self._add(EntryKind.ERROR, text)
+        finally:
+            self._showing_error = False

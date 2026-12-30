@@ -534,6 +534,30 @@ set -a; source .orange3-cloud-dev.env; set +a
 ORANGE3_CLOUD_AZURE_VM_TESTS=1 .venv/bin/pytest tests/test_costs.py -k RealAzure -s
 ```
 
+## The assistant's panel
+
+The assistant's panel is a dock on the right side of each of Orange's windows, closed until the user opens it with **View > Assistant**. It has a conversation, a box for the message, and examples of messages.
+
+**How it gets into Orange's windows** (`gui/assistant_dock.py`): Orange has no place for an add-on's panels. When Orange starts, it calls `widget_discovery` in `widgets/sections.py` to find the widgets, and that also calls `install_assistant()`. No window exists yet, so it connects to the signals of Orange's `WindowListManager`, which keeps the Window menu. `windowAdded` comes while a window is being made: after its menus, and before Orange restores the docks as the user left them. So Orange itself remembers whether the panel was open and how wide it was, and a new window starts like the one it was opened from. `windowRemoved` ends an answer that is on its way when its window closes. Without an application, as in scripts, nothing is installed.
+
+**Errors never reach Orange.** If the panel can't be made, its dock says why. If the dock can't be added, Orange's log says why, and Orange and the Cloud widgets work without it. The panel's methods that Qt calls have the decorator `shows_errors`, which shows an error in the conversation and logs it.
+
+**What the panel talks to** (`gui/assistant.py`): each window's panel has one `Assistant`, made by `make_assistant(window)` in `gui/assistant_dock.py`. The panel gives it each message as a `Turn` and shows what the assistant reports on it:
+
+| Call | Meaning |
+|---|---|
+| `Assistant.send(turn)` | Start to answer `turn.message`, and return at once |
+| `Assistant.stop()` | The user doesn't wait any more: Stop, New conversation, or the window closed |
+| `Assistant.new_conversation()` | Forget the messages so far |
+| `Turn.progress(text)` | What the assistant is doing |
+| `Turn.answer(text)`, `Turn.ask(text)`, `Turn.fail(text)` | The turn is over: with an answer, a question to the user, or an error |
+
+All of it runs in the GUI thread. Another thread reports through `receiver()` in `gui/relay.py`, for example `receiver(turn, Turn.answer)`. After Stop, reports are ignored. A message that failed or was stopped isn't part of the conversation: the panel puts it back into the box, to send it again. All texts are shown as they are, never as HTML. For now, the assistant is `NotConnected`, which only says that it isn't connected to Claude.
+
+**The examples** are in `gui/assistant_examples.py`, each with a function that says whether it fits what is on the canvas (`CanvasContents`, from `gui/assistant_canvas.py`). The panel shows those that fit while the conversation is empty, and when the user clicks **Examples**.
+
+**Tests** (`tests/test_assistant_panel.py`): give `AssistantPanel` an `Assistant` that keeps its turns, and end them in the test. What concerns Orange's windows runs in the real Orange, in another process with a home folder of its own, so it never touches your settings. The daily check runs these tests too, so it notices when a newer Orange changes its windows.
+
 ## Writing a Cloud widget
 
 Cloud widgets subclass `OWCloudBaseWidget` (`orangecontrib/cloud/widgets/base.py`). It adds a "Cloud" box with the connection indicator, the "Cloud settings…" and "Stop machine" buttons and a status line ("Computed with Orange … and scikit-learn … on <machine> in … s."), and:
