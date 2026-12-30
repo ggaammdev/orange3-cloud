@@ -70,6 +70,10 @@ jobs:
         with:
           python-version: ${{ needs.versions.outputs.python }}
           activate-environment: true
+          # Not from an earlier run: a package without a wheel for the newest
+          # Python is built here, and openTSNE's build is only for the CPU it
+          # runs on (-march=native). On a runner with another CPU, it crashes.
+          enable-cache: false
 
       # Shared libraries that Qt needs even on the offscreen platform.
       - name: Install system libraries for Qt
