@@ -7,7 +7,7 @@ body:
       value: |
         Thank you for reporting a problem. Security problems go to the maintainers privately, as [SECURITY.md](https://github.com/ggaammdev/orange3-cloud/blob/main/SECURITY.md) says, not here.
 
-        **This issue is public.** Before you submit, remove anything private from what you paste: project, account and subscription IDs, bucket and storage account names, IP addresses, tokens, e-mail addresses, file paths and your data.
+        **This issue is public.** Before you submit, remove anything private from what you paste: project, account and subscription IDs, bucket and storage account names, IP addresses, tokens, API keys, e-mail addresses, file paths and your data.
 
   - type: input
     id: orange-version

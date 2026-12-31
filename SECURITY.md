@@ -25,7 +25,7 @@ Don't put real tokens, keys, project or account IDs or your data in the report; 
 
 In scope:
 
-- **The add-on** that runs in Orange on your computer: how it signs in to your cloud with the cloud's own command-line tool, what it creates in your account (machines, network rules, storage for your files, roles), and the files it keeps in its private folder (the machine's token and certificate).
+- **The add-on** that runs in Orange on your computer: how it signs in to your cloud with the cloud's own command-line tool, what it creates in your account (machines, network rules, storage for your files, roles), and the files it keeps in its private folder (the machine's token and certificate). In versions after 1.2.1, also the assistant: how it keeps your Anthropic API key, and what it sends to Anthropic.
 - **The machine image** `ghcr.io/ggaammdev/orange3-cloud-machine` and the API server on it.
 - **The API's token and TLS:** each machine's random bearer token, its self-signed certificate that the add-on trusts exclusively, and the network rule that lets only your computer's IP address reach the machine. A way to get a machine's token, to pass the certificate check, or to reach the API without the token is in scope.
 

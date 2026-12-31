@@ -2,6 +2,17 @@
 
 The changes in each release of orange3-cloud.
 
+## Unreleased
+
+**An assistant draws workflows for you.** Click the button at the top right of the canvas, or choose **View → Assistant**, describe your data and what you want to find out, and Claude, an AI model by Anthropic, draws the workflow on the canvas. See [The assistant](README.md#the-assistant).
+
+- **It draws new workflows, changes the one that is there, and answers questions about it.** One Undo takes a drawing back. It asks before it removes a widget that you didn't ask to remove.
+- **It works with and without the cloud:** with Orange's own widgets for data on your computer, and with the Cloud widgets for data on the machine. It needs no cloud account.
+- **It needs your own Anthropic API key,** and Anthropic bills you for each message, usually a few cents for a conversation. The key is kept in your computer's password store. Without a key, the assistant does nothing.
+- **It doesn't see your data.** What you write goes to Anthropic, with the list of widgets and what is on the canvas: see [What the assistant sends](README.md#what-the-assistant-sends).
+- **The "?" in the panel opens its help:** examples, how to get a key and set a monthly limit, costs, and what to do about problems.
+- Installing the add-on now also installs Anthropic's Python library.
+
 ## 1.2.1
 
 - **The add-on now needs Orange 3.40 or newer, Python 3.11 or newer, and SciPy 1.16.2 or newer.** With SciPy 1.15.0 to 1.16.1 or NumPy 2.2.0 to 2.2.5, the machine could lose all its tables: the matrix library in them can crash after Cloud k-Means ran at the same time as another job. Installing the add-on updates SciPy and NumPy where needed.

@@ -9,14 +9,16 @@ You build workflows in Orange on your own computer as usual. Data that is too la
 - **Your data stays in the cloud.** Cloud File loads CSV or Parquet files into the machine's memory, from your computer, a URL or your cloud's storage (Google Cloud Storage, Amazon S3 or Azure Blob Storage). Orange on your laptop holds only a reference to the data.
 - **Every result comes from all rows.** The Cloud widgets compute on the machine, on the whole table, never on a sample.
 - **Orange's own widgets still work.** Select Columns, Select Rows, Feature Constructor and other data widgets record their steps, and the machine replays them on all rows. Learners come from Orange's learner widgets, and results go to Orange's ROC Analysis, Confusion Matrix and others.
-- **Your account, your machine.** Nothing goes through anyone else's servers. The machine copies your exact versions of Python, Orange and your add-ons.
+- **Your account, your machine.** Your data never goes through anyone else's servers. The machine copies your exact versions of Python, Orange and your add-ons.
+- **An assistant draws workflows for you** (in versions after 1.2.1). You describe what you want to find out, and Claude, an AI model by Anthropic, draws the workflow, for data in the cloud or on your own computer. See [The assistant](#the-assistant).
 
 ## Requirements
 
 - **Orange 3.40 or newer** (which needs Python 3.11 or newer) with **SciPy 1.16.2 or newer**. If your SciPy is older, installing the add-on updates it. Older Orange versions can't install the add-on.
 - **macOS on Apple Silicon.** This is the platform that is tested. Windows and Linux should work, since the add-on is pure Python, but they aren't tested. Intel Macs aren't supported.
-- **An account on one of three clouds,** with billing set up, and that cloud's **command-line tool** for signing in: a Google Cloud project and Google's `gcloud`, an AWS account and the AWS CLI, or an Azure subscription and the Azure CLI. Each has a setup guide; "[Choose a cloud](#choose-a-cloud)" below links them.
+- **An account on one of three clouds,** with billing set up, and that cloud's **command-line tool** for signing in: a Google Cloud project and Google's `gcloud`, an AWS account and the AWS CLI, or an Azure subscription and the Azure CLI. Each has a setup guide; "[Choose a cloud](#choose-a-cloud)" below links them. You don't need one for local mode or for the assistant.
 - Optional: **Docker Desktop** or **OrbStack** to run the machine on your own computer instead ("local mode"), for trying the add-on without a cloud account.
+- Optional: an **Anthropic API key** for [the assistant](#the-assistant).
 
 ## Install
 
@@ -85,6 +87,22 @@ Open [examples/higgs-demo.ows](examples/higgs-demo.ows) as above, and start a Me
 ### Try it without a cloud account
 
 With Docker Desktop or OrbStack running, choose **Local (Docker)** in Cloud settings and click **Start**. The machine then runs in Docker on your computer, at no cost. The first start downloads the machine image, Python and your packages, which takes a few minutes; later starts take under a minute. Local mode has only your computer's memory (as much as Docker may use), so it's for trying the add-on and for small data, not for a year of taxi trips or for HIGGS.
+
+## The assistant
+
+Describe your data and what you want to find out, and Orange draws the workflow. The assistant is a panel on the right side of Orange's window. It uses Claude, an AI model by Anthropic. It can also change the workflow that is there, or explain it.
+
+![Orange with the assistant's panel on the right and the workflow that it drew](docs/images/assistant.png)
+
+**It comes with the first version after 1.2.1.** With version 1.2.1 or older, Orange has no **Assistant** in its **View** menu.
+
+- **It needs no cloud account.** It draws workflows for data on your own computer with Orange's own widgets, and uses the Cloud widgets when your data is in the cloud or you ask for the cloud.
+- **It needs an Anthropic API key.** Open the panel with the button at the top right of the canvas, or with **View → Assistant**, and it leads you to the key. A claude.ai plan, such as Pro or Max, isn't an API key, and the key comes under Anthropic's [commercial terms](https://www.anthropic.com/legal/commercial-terms), not those of claude.ai. The "?" in the panel opens the help, which explains each step.
+- **Anthropic bills you for each message.** In our tests with Claude Sonnet 5.6, the first message of a conversation cost 3 to 8 cents, and each further one usually less than 1 cent. You can also choose Claude Opus 5.6, which costs up to twice as much. Set a monthly limit in the [Claude Console](https://platform.claude.com/spending/spend-limits).
+- **It doesn't see your data** and doesn't change settings inside widgets. Its answer says what you still have to choose, such as the file and the target column.
+- **Check what it draws:** Claude makes mistakes. One Undo takes a drawing back.
+
+What you write goes to Anthropic: see [What the assistant sends](#what-the-assistant-sends).
 
 ## Use it in your own workflows
 
@@ -194,10 +212,11 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 - **Stop deletes everything the machine used:** the VM, its disk and the network rule that lets your computer reach it. If you keep a machine running when you quit Orange, it still stops after its idle time and its compute costs nothing more, but its disk (and on Azure its IP address) stays, and is billed, until you open Orange again, which deletes it. "Delete them…" in Cloud settings deletes machines left behind.
 - **Not included in the estimates:** files you upload, or save with Cloud Save Data, stay in the add-on's storage in your account (a Cloud Storage bucket, an S3 bucket or an Azure storage account) for later sessions, and your cloud bills them by the GB and month until you delete them with "Uploaded files…" in Cloud File, Cloud Upload or Cloud Save Data. Downloads from the cloud to your computer, such as with Cloud Download or large evaluation results, count as network traffic. Discounts and free tiers aren't included either.
 - **Set a budget alert** in your cloud's billing (step 2 of each setup guide). The add-on has no spending limit of its own.
+- **The assistant** costs a few cents per conversation, which Anthropic bills you. It costs nothing if you don't use it. See [The assistant](#the-assistant).
 
 ## Security and privacy
 
-- **Everything runs in your own cloud account.** Your data, the machine and the storage for your files are yours. The add-on sends no usage statistics and has no server of its own. Besides your cloud and your machine, it asks only `api.ipify.org` (or `checkip.amazonaws.com`) for your public IP address, for the machine's network rule.
+- **Your data stays in your own cloud account and on your own computer.** The machine and the storage for your files are yours. The add-on sends no usage statistics and has no server of its own. Besides your cloud and your machine, it contacts only `api.ipify.org` (or `checkip.amazonaws.com`), which tells it your public IP address for the machine's network rule, and Anthropic (`api.anthropic.com`), if you use [the assistant](#what-the-assistant-sends).
 - **Sign-in** uses your cloud's own command-line tool, which keeps the sign-in on your computer: Google's application default credentials from `gcloud`, a profile of the AWS CLI, or the Azure CLI's sign-in. The add-on never sees your password.
 - **Each machine has its own random access token** and its own HTTPS certificate, which the add-on creates when it starts the machine. The add-on trusts only that certificate, so nobody can pose as your machine. The token and the certificate are kept in the add-on's private folder on your computer, never in workflow files. People who can manage the machines in your account may be able to read them in the machine's settings.
 - **The network rule** `orange3-cloud-https` (a firewall rule on Google Cloud, a security group on AWS, a network security group on Azure) lets only your computer's current public IP address reach the machine, on one port (TCP 8443). The add-on updates it when your address changes.
@@ -205,6 +224,22 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 - **The storage for your files** is private: the Cloud Storage bucket has uniform access and public access prevention on, the S3 bucket blocks all public access, and the Azure storage account has public access and account keys off.
 - **Workflow files (`.ows`) contain no connection settings or credentials,** so you can share them. They do contain file paths and URLs that Cloud File and Cloud Distance File load, and that Cloud Save Data and Cloud Save Distance Matrix save to.
 - **Open workflows, models and pickled data only from people you trust,** as you would a program. Workflows (`.ows`) can contain Python code or load other files, and saved models (`.pkcls`) and pickled data (`.pkl`, `.pickle`) can run code when Orange reads them. Orange's Security Warning covers only the settings saved in a workflow, not its scripts or the files it loads, so no warning doesn't mean that a file is safe. A model that you send to the machine with Cloud Predictions is read there too. For data from others, prefer CSV or Parquet.
+
+### What the assistant sends
+
+This is about [the assistant](#the-assistant), which comes with the first version after 1.2.1.
+
+- **Nothing goes to Anthropic before you enter an API key.** When you do, the assistant checks the key there. After that, it sends something only when you send a message.
+- **With each message, Anthropic gets** what you wrote, the conversation so far, the assistant's instructions for Claude with the list of widgets in your toolbox (also those of other add-ons), and which widgets are on the canvas and how they are linked. A widget that isn't in the list is sent with its name in Orange. If Claude's workflow has a mistake, Orange sends it back once by itself.
+- **It also gets** your API key, your computer's operating system and type of processor, and the versions of Python and of Anthropic's library. As with every website, Anthropic sees your IP address.
+- **Never sent:** your data, the names of its columns and files, the settings of your widgets, the titles that you gave them, and the texts that you wrote on the canvas. Only what you write in a message is sent, exactly as you wrote it. So leave out names, passwords and other things that Anthropic shouldn't get.
+- **What Anthropic does with it,** as its rules say in December 2026:
+  - It [deletes messages and answers within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data). It keeps them longer if the law requires it or to enforce its rules of use: up to 2 years if its safety systems flag them.
+  - With Claude Opus 5.6, it [keeps all of them for at least 30 days](https://support.claude.com/en/articles/15425695-covered-models), to find misuse.
+  - It [doesn't train its models with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), unless you allow it or send Anthropic feedback about them. The assistant never sends feedback.
+  - Claude can answer [in any region where Anthropic runs it](https://platform.claude.com/docs/en/manage-claude/data-residency). What Anthropic keeps is stored in the United States.
+- **The API key** is kept in your computer's password store (Keychain on macOS, Credential Manager on Windows, Secret Service or KWallet on Linux), never in Orange's settings, a workflow or a log. Without a password store, Orange keeps it only until you close it. **Remove key** in the panel's settings deletes it from your computer. It still works elsewhere until you delete it in the [Claude Console](https://platform.claude.com/keys/api-keys) too.
+- **On your computer,** the conversation isn't saved. Orange's log contains it only if you start Orange with `--log-level 5`, its most detailed log. Look through such a log before you give it to anyone.
 
 ## Supported platforms
 

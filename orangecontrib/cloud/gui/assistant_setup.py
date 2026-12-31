@@ -30,11 +30,13 @@ KEYS_URL = "https://platform.claude.com/keys/api-keys"
 LIMITS_URL = "https://platform.claude.com/spending/spend-limits"
 
 #: What leaves the computer, where it goes and who pays. The panel shows it here and before
-#: the first message.
+#: the first message. The help page and the README have the long version.
 WHAT_IS_SENT = (
-    "Sent to Anthropic: the messages of the conversation, the list of widgets, and the widgets "
-    "and links on the canvas. Not sent: rows and column names of your data, unless you write "
-    "them in a message. Anthropic bills you for each message."
+    "Each message goes to Anthropic, with the conversation so far, the list of widgets in your "
+    "toolbox, and the widgets and links on the canvas. Not sent, unless you write them in a "
+    "message: your data, its column and file names, and the titles and settings of your widgets. "
+    'Anthropic bills you for each message. The "?" below opens the help, which also says what '
+    "Anthropic keeps."
 )
 
 FIRST_TITLE, LATER_TITLE = "Connect the assistant to Claude", "The assistant's settings"

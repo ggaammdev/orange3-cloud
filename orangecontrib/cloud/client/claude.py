@@ -1,8 +1,8 @@
 """Claude, for the assistant: the models, the connection with the user's API key, and the
 conversation.
 
-**A new version of a model** changes :data:`MODELS` and nothing else: its id, its name, its
-prices and what it cost in the tests.
+**A new version of a model** changes :data:`MODELS` and no other code: its id, its name, its
+prices and what it cost in the tests. The README and the help page name the models and costs too.
 
 **The connection** (:class:`Claude`) uses Anthropic's library, which is imported only when the
 first request is made: that takes a second, and Orange makes the panel at every start. Only the

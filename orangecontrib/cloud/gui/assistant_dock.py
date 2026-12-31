@@ -1,5 +1,6 @@
 """Puts the assistant's panel into Orange's windows: a dock on the right side of each canvas
-window, closed until the user opens it with "Assistant" in Orange's View menu.
+window, closed until the user opens it with the button in the corner of the canvas or with
+"Assistant" in Orange's View menu.
 
 Orange has no place for an add-on's panels, but it announces its windows: the
 ``WindowListManager``, which keeps the Window menu, emits ``windowAdded`` while a window is
@@ -32,6 +33,7 @@ from orangecanvas.gui.windowlistmanager import WindowListManager
 
 from orangecontrib.cloud.gui.assistant import Assistant
 from orangecontrib.cloud.gui.assistant_account import claude_account
+from orangecontrib.cloud.gui.assistant_button import CornerButton, TitleBar
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
 from orangecontrib.cloud.gui.assistant_claude import ClaudeAssistant
 from orangecontrib.cloud.gui.assistant_panel import AssistantPanel
@@ -87,6 +89,8 @@ class AssistantDock(QDockWidget):
         except Exception as exc:  # noqa: BLE001 - shown in the dock
             log.exception("The assistant's panel can't be made")
             self.setWidget(self._problem(error_text(exc)))
+        self.setTitleBarWidget(TitleBar(self.windowTitle(), self.toggleViewAction()))
+        self._view = window.current_document().view()
         self.toggleViewAction().triggered.connect(self._on_chosen)
 
     def _problem(self, text: str) -> QWidget:
@@ -97,8 +101,11 @@ class AssistantDock(QDockWidget):
 
     @Slot(bool)
     def _on_chosen(self, opened: bool) -> None:
-        """The user chose the entry in the View menu: when it opens the panel, they can write."""
-        if opened and self.panel is not None:
+        """The user clicked the button, or chose the entry in the View menu: when that opens the
+        panel, they can write, and when it closes the panel, their keys are for the canvas."""
+        if not opened:
+            self._view.setFocus()
+        elif self.panel is not None:
             self.panel.setFocus()
 
 
@@ -129,11 +136,12 @@ class _Installer(QObject):
 
 
 def add_dock(window: QMainWindow) -> AssistantDock:
-    """Add the dock to ``window``, closed, and its entry to the View menu."""
+    """Add the dock to ``window``, closed, with its button and its entry in the View menu."""
     menu = window.menuBar().findChild(QMenu, VIEW_MENU)
     end = next(action for action in menu.actions() if action.objectName() == END_OF_PARTS)
     dock = AssistantDock(window)
     window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
     dock.hide()
     menu.insertAction(end, dock.toggleViewAction())
+    CornerButton(dock.toggleViewAction(), window.current_document().view())
     return dock

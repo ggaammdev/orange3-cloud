@@ -275,6 +275,26 @@ def test_nothing_from_the_environment(claude_api, monkeypatch, tmp_path):
     assert "other" not in str(headers) + str(check)
 
 
+def test_what_the_library_says_about_the_computer(claude_api):
+    """The texts about privacy say what goes along with a message: the operating system, the
+    processor, and the versions of Python and the library. The rest is about the request."""
+    claude_api.answers += [HELLO, fake_claude.model]
+    send(START)
+    run(Claude(KEY).check(SONNET))
+    about_the_request = {
+        *("host", "connection", "accept", "accept-encoding", "content-type", "content-length"),
+        *("authorization", "anthropic-version", "x-stainless-async", "x-stainless-retry-count"),
+        *("x-stainless-timeout", "x-stainless-read-timeout", "x-stainless-raw-response"),
+        *("x-stainless-helper-method", "x-stainless-stream-helper"),
+    }
+    for headers, _ in claude_api.requests:
+        assert {name.lower() for name in headers} - about_the_request == {
+            *("user-agent", "x-stainless-lang", "x-stainless-package-version"),
+            *("x-stainless-os", "x-stainless-arch"),
+            *("x-stainless-runtime", "x-stainless-runtime-version"),
+        }
+
+
 def test_the_key_is_saved_in_the_password_store(claude_api, password_store):
     claude_api.answers += [fake_claude.model, HELLO]
     checked = run(check_and_save(KEY, SONNET))

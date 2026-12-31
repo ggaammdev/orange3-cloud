@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The assistant</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Cloud widgets</a></p>
+<h1>The assistant</h1>
+<p class="summary">Describe your data and what you want to find out, and the assistant draws the workflow on the canvas. It also changes the workflow that is there, or answers a question about it. The answers come from Claude, an AI model by Anthropic. You need an API key from Anthropic, but no cloud account: the assistant also works for workflows on your own computer.</p>
+<p><img src="images/assistant.png" alt="Orange with the assistant's panel on the right and the workflow that it drew"></p>
+<p>Open and close it with the button at the top right of the window, or with <b>View → Assistant</b>. Closing it doesn't stop Claude and keeps the conversation. Orange remembers whether it was open. The first time, it asks for your <a href="#key">API key</a>.</p>
+<h2>What to write</h2>
+<p>Write as you would to a colleague, in your own language. It helps to say what data you have, what you want to find out, and what you want to see. <b>Enter</b> sends the message, and <b>Shift+Enter</b> starts a new line.</p>
+<p>The panel shows examples that fit what is on the canvas. A click puts one into the box, where you can change it before you send it. This is what Claude drew for them in our tests. Your workflow can look different: Claude doesn't always give the same answer.</p>
+<table>
+<tr><th>Example</th><th>What Claude draws</th></tr>
+<tr><td>My shop has thousands of customers. I'd like to divide them into a few groups that behave alike, and then understand what makes each group special.</td><td>File, Select Columns, k-Means and Box Plot: k-Means finds the groups, and Box Plot compares them, column by column.</td></tr>
+<tr><td>Can I predict house prices from this spreadsheet? And how far off would it be?</td><td>File, two learners (Linear Regression and Random Forest), and Test and Score, whose MAE is the average error in the unit of your prices.</td></tr>
+<tr><td>I run a gym. One file lists the members with their age, plan, and whether they canceled. Another has every visit of the last year, one row per visit, with the member's number. I want to know how often each member comes, and whether that and the rest can predict who cancels. Compare two models, and tell me what matters most.</td><td>Two File widgets. Group by counts the visits of each member, and Merge Data adds them to the members. Test and Score compares two learners, and Rank shows which columns matter most.</td></tr>
+<tr><td>Our web shop's order lines are in an S3 bucket, 200 million rows. In the cloud, work out how many orders each customer placed and how much they spent. Then divide the customers into segments, show me how the segments differ, and save the customers with their segment back to the bucket.</td><td>The whole way with Cloud widgets: Cloud File, Cloud Group By twice (the lines of an order, then the orders of a customer), Cloud k-Means, Cloud Box Plot and Cloud Save Data.</td></tr>
+<tr><td>What does this workflow do?</td><td>Nothing: Claude explains the workflow in a few sentences.</td></tr>
+<tr><td>Add gradient boosting to the comparison, and show me which rows the models get wrong.</td><td>Gradient Boosting, linked to your Test and Score, then Confusion Matrix and a Data Table for the rows that you select in it. On cloud data it takes more widgets, with Cloud Predictions among them.</td></tr>
+<tr><td>Run the same steps on the full table on the cloud machine.</td><td>The same steps on cloud data: Cloud File in place of File, and Cloud widgets for those that need them. They go next to your workflow or take its place.</td></tr>
+</table>
+<h2>After it has drawn</h2>
+<ul>
+<li><b>Read the answer.</b> It says what you still have to choose in each widget, such as the file or the target column.</li>
+<li><b>Check the workflow.</b> Claude makes mistakes. Think about whether the steps fit your data before you rely on a result.</li>
+<li><b>Take it back</b> with one <b>Edit → Undo</b>, however many widgets it was.</li>
+<li><b>Go on in the same conversation</b> to change it: "Leave out the box plot", or "Use a tree instead". Claude gets the canvas as it is at that moment, so you can also change things by hand in between. Widgets that stay keep their place and settings.</li>
+<li><b>The assistant asks first</b> if Claude's workflow leaves out a widget that you didn't ask to remove. Choose <b>Don't change anything</b>, and the canvas stays as it is.</li>
+<li><b>New conversation</b> forgets the messages, not the workflow. Conversations aren't saved: they are gone when you close the window.</li>
+</ul>
+<h2>What it can't do</h2>
+<ul>
+<li><b>It doesn't see your data,</b> your results or error messages. Tell it what matters: "The target is yes or no, and very few are yes."</li>
+<li><b>It doesn't change settings inside widgets.</b> It tells you what to set.</li>
+<li><b>It doesn't know the titles that you gave your widgets.</b> Call them by the names that they have in the toolbox.</li>
+<li><b>It uses only the widgets in your toolbox.</b> It leaves out sections that you have hidden there.</li>
+</ul>
+<h2 id="key">Get an API key and set a limit</h2>
+<p>An API key is a long password that lets a program use Claude at your cost. You make it in the Claude Console, Anthropic's website for API keys and their costs. The key comes under Anthropic's <a href="https://www.anthropic.com/legal/commercial-terms">commercial terms</a>, not those of claude.ai.</p>
+<p>These are the steps:</p>
+<ol>
+<li><b>Sign in</b> to the <a href="https://platform.claude.com">Claude Console</a>, or create an account. A claude.ai plan isn't enough by itself. Anthropic offers the API <a href="https://platform.claude.com/docs/en/api/supported-regions">in many countries, but not in all</a>.</li>
+<li><b>Buy credit</b> on the page <a href="https://platform.claude.com/spending/billing">Billing</a>. Most accounts pay in advance. The plans Max, Ultra and Team include <a href="https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers">a monthly credit</a> that you can use here.</li>
+<li><b>Set a monthly limit</b> on the page <a href="https://platform.claude.com/spending/spend-limits">Spend limits</a>: next to <b>Monthly spend limit</b>, click <b>Set limit</b> or <b>Adjust limit</b>. When it is reached, the assistant stops answering until the next month or until you raise it. We recommend a limit, because anyone who gets hold of your key can spend your money.</li>
+<li><b>Make the key</b> on the page <a href="https://platform.claude.com/keys/api-keys">API keys</a>: click <b>Create key</b>, and then <b>Somewhere else</b> if it first offers other ways to connect. Choose your own name as <b>Linked account</b> and a workspace as <b>Scope</b>, not <b>Organization</b>. After the time in <b>Expires</b>, you need a new key.</li>
+<li><b>Copy the key</b> right away, because the Console shows it only once. Paste it into the assistant's panel and click <b>Check and save</b>. The check costs nothing.</li>
+</ol>
+<p><b>Where the key is kept:</b> in the password store of your computer (Keychain on macOS, Credential Manager on Windows, Secret Service or KWallet on Linux), never in Orange's settings, a workflow or a log. If your computer has no password store, Orange keeps the key only until you close it.</p>
+<p><b>To remove the key,</b> click <b>Settings</b> in the panel and then <b>Remove key</b>. That deletes it from your computer. It still works elsewhere until you delete it in the Claude Console too.</p>
+<h2>Model and costs</h2>
+<p>Anthropic bills you for each message. In <b>Settings</b> you choose the model. We recommend <b>Claude Sonnet 5.6</b>, which is chosen at first. <b>Claude Opus 5.6</b> costs up to twice as much and wasn't better in our tests.</p>
+<table>
+<tr><th>In our tests, with Claude Sonnet 5.6</th><th>Cost</th></tr>
+<tr><td>The first message of a conversation, or the first after a break of more than 5 minutes</td><td>3 to 8 cents</td></tr>
+<tr><td>Each further message</td><td>usually less than 1 cent, at most 4</td></tr>
+</table>
+<p>The first message costs more because Claude has to read its instructions with the list of all widgets, which Anthropic then remembers for 5 minutes. Long descriptions, large workflows and long conversations cost more. A message that you stop may be billed too. The page <a href="https://platform.claude.com/spending/cost">Cost</a> in the Claude Console shows what you have spent.</p>
+<h2 id="sent">What is sent, and what isn't</h2>
+<p><b>Nothing goes to Anthropic before you enter a key.</b> When you do, the assistant checks the key there. After that, it sends something only when you send a message.</p>
+<p><b>With each message, Anthropic gets:</b></p>
+<ul>
+<li>what you wrote, and the conversation so far,</li>
+<li>the assistant's instructions for Claude, with the list of widgets in your toolbox: their names, descriptions, inputs and outputs, also of widgets from other add-ons,</li>
+<li>which widgets are on the canvas and how they are linked. A widget that isn't in the list is sent with its name in Orange,</li>
+<li>your API key, and what kind of computer you use: its operating system and type of processor, and the versions of Python and of Anthropic's library. As with every website, Anthropic also sees your IP address.</li>
+</ul>
+<p>If Claude's workflow has a mistake, Orange sends it back once by itself, with what is wrong. If Anthropic is busy or the connection fails, it sends the message again, at most twice.</p>
+<p><b>Never sent:</b> your data, the names of its columns and files, the settings of your widgets, the titles that you gave them, and the texts that you wrote on the canvas. Only what you write in a message is sent, exactly as you wrote it. So leave out names, passwords and other things that Anthropic shouldn't get.</p>
+<p><b>What Anthropic does with it,</b> as its rules say in December 2026:</p>
+<ul>
+<li>It <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">deletes messages and answers within 30 days</a>. It keeps them longer if the law requires it or to enforce its rules of use: up to 2 years if its safety systems flag them.</li>
+<li>With Claude Opus 5.6, it <a href="https://support.claude.com/en/articles/15425695-covered-models">keeps all of them for at least 30 days</a>, to find misuse.</li>
+<li>It <a href="https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training">doesn't train its models with them</a>, unless you allow it or send Anthropic feedback about them. The assistant never sends feedback.</li>
+<li>Claude can answer <a href="https://platform.claude.com/docs/en/manage-claude/data-residency">in any region where Anthropic runs it</a>. What Anthropic keeps is stored in the United States.</li>
+</ul>
+<p><b>On your computer,</b> Orange's log contains the conversation only if you start Orange with <code>--log-level 5</code>, its most detailed log. Look through such a log before you give it to anyone.</p>
+<h2>Problems</h2>
+<ul>
+<li><i>Anthropic doesn't accept this API key</i>: copy the whole key again, or make a new one. A key can expire, and it can be disabled or deleted in the Claude Console.</li>
+<li><i>This API key is for a whole organization</i>: make a new key with a workspace as its <b>Scope</b>.</li>
+<li><i>Your Anthropic account has no credit</i>: buy credit on the page <a href="https://platform.claude.com/spending/billing">Billing</a>. The check of the key may not notice this.</li>
+<li><i>You have reached the spending limit</i>: raise your limit on the page <a href="https://platform.claude.com/spending/spend-limits">Spend limits</a>, or wait until the next month.</li>
+<li><i>There were too many requests</i>, or <i>Claude isn't available at the moment</i>: wait a few minutes and send the message again. It is back in the box.</li>
+<li><i>Orange can't reach Anthropic</i>, or <i>can't be sure that it is talking to Anthropic</i>: check your internet connection. In a company or a school, a firewall or proxy may be in the way: ask whoever looks after the network to allow <code>api.anthropic.com</code>.</li>
+<li><i>Claude didn't answer this</i>: Claude's safety check stopped it, which also happens with harmless questions. Say it in other words.</li>
+<li><i>Claude's workflow has a mistake, so nothing was drawn</i>: try again, or ask for less at once.</li>
+<li><i>The key is kept only until Orange closes</i>: Orange found no password store. On Linux, install one, such as GNOME Keyring or KWallet.</li>
+<li><b>Your computer asks whether Orange may use the key</b>: allow it. Orange reads the key when you send the first message.</li>
+</ul>
+</body>
+</html>

@@ -7,22 +7,27 @@ That process runs this file: ``python tests/test_assistant_panel.py STEP``, with
 """
 
 import os
+import re
 import subprocess
 import sys
 import traceback
+from html import unescape
 from pathlib import Path
 
 import pytest
-from AnyQt.QtCore import QObject, Qt, QTimer
+from AnyQt.QtCore import QObject, QPoint, Qt, QTimer, QUrl
 from AnyQt.QtCore import pyqtSignal as Signal
-from AnyQt.QtGui import QKeySequence
+from AnyQt.QtCore import pyqtSlot as Slot
+from AnyQt.QtGui import QDesktopServices, QKeySequence
 from AnyQt.QtTest import QTest
 from AnyQt.QtWidgets import QApplication, QLabel
 from pydantic import SecretStr
 
+from orangecontrib.cloud.client.claude import MODELS
 from orangecontrib.cloud.gui import assistant_dock, assistant_panel
 from orangecontrib.cloud.gui.assistant import Assistant
 from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
+from orangecontrib.cloud.gui.assistant_button import PanelButton
 from orangecontrib.cloud.gui.assistant_canvas import CanvasContents, CanvasLink
 from orangecontrib.cloud.gui.assistant_examples import (
     COMPARISONS,
@@ -31,7 +36,7 @@ from orangecontrib.cloud.gui.assistant_examples import (
     LOCAL_FILES,
     fitting_examples,
 )
-from orangecontrib.cloud.gui.assistant_panel import GIVEN_BACK, AssistantPanel
+from orangecontrib.cloud.gui.assistant_panel import GIVEN_BACK, HELP_PAGE, AssistantPanel
 from orangecontrib.cloud.settings import AssistantSettings
 
 FILE = "Orange.widgets.data.owfile.OWFile"
@@ -211,6 +216,18 @@ def test_errors_show_in_the_panel(panel, monkeypatch):
     assert panel.box.toPlainText() == "Hello" and not panel.is_waiting
 
 
+def test_the_help_page():
+    """It has the examples and the models of the panel. That the "?" opens it: see ``open_it``."""
+    page = HELP_PAGE.read_text(encoding="utf-8")
+    examples = re.findall(r"<tr><td>(.+?)</td><td>", page)
+    assert [unescape(text) for text in examples[: len(EXAMPLES)]] == [e.text for e in EXAMPLES]
+    assert all(model.name in page for model in MODELS)
+    for name in re.findall(r'(?:src|href)="([^":#]+)"', page):
+        assert (HELP_PAGE.parent / name).is_file(), name
+    index = (HELP_PAGE.parent / "index.html").read_text(encoding="utf-8")
+    assert f'href="{HELP_PAGE.name}"' in index
+
+
 def test_without_an_application(monkeypatch):
     """Scripts look for the widgets too."""
     monkeypatch.setattr(assistant_dock.QApplication, "instance", lambda: None)
@@ -286,6 +303,43 @@ def add(window, name: str):
     return document.scheme().nodes[-1]
 
 
+def button_of(window):
+    """The one button that shows or hides the panel, and where it is in the window."""
+    (button,) = [b for b in window.findChildren(PanelButton) if b.isVisible()]
+    return button, button.mapTo(window, QPoint(0, 0))
+
+
+def use_button(window) -> None:
+    """It hides the panel and shows it again, and stays in its place."""
+    from fake_claude import wait_until
+
+    dock, view = dock_of(window), window.current_document().view()
+    button, place = button_of(window)
+    assert dock.isAncestorOf(button)
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert not dock.isVisible() and QApplication.focusWidget() is view
+    button, _ = button_of(window)
+    assert view.isAncestorOf(button)
+    wait_until(lambda: QTest.qWait(10) or button_of(window)[1] == place, 5)  # Qt moves the docks
+    window.resize(window.width() + 100, window.height())
+    wait_until(lambda: QTest.qWait(10) or button_of(window)[1] == place + QPoint(100, 0), 5)
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert dock.isVisible() and QApplication.focusWidget() is dock.panel.box
+    assert button_of(window)[0] is not button
+
+
+class Browser(QObject):
+    """Keeps the addresses that it should open."""
+
+    def __init__(self):
+        super().__init__()
+        self.opened = []
+
+    @Slot(QUrl)
+    def open(self, url):
+        self.opened.append(url)
+
+
 def quit_orange(window) -> None:
     window.current_document().setModified(False)  # as if saved
     window.quit_action.trigger()
@@ -302,6 +356,11 @@ def open_it(window) -> None:
     choose_in_view_menu(window)
     assert dock.isVisible() and QApplication.focusWidget() is dock.panel.box
     assert window.dockWidgetArea(dock) == Qt.DockWidgetArea.RightDockWidgetArea
+    use_button(window)
+    browser = Browser()
+    QDesktopServices.setUrlHandler("file", browser, "open")
+    dock.panel.help_button.click()
+    assert [Path(url.toLocalFile()) for url in browser.opened] == [HELP_PAGE]
 
     assistant_dock.install_assistant()  # again: still one panel in each window
     window.new_action.trigger()
@@ -345,7 +404,7 @@ def still_open(window) -> None:
     from orangecontrib.cloud.client.session import CloudSession, SessionState
 
     panel, document = dock_of(window).panel, window.current_document()
-    assert panel.isVisible()
+    assert panel.isVisible() and dock_of(window).isAncestorOf(button_of(window)[0])
     assert "anthropic" not in sys.modules  # it would hold up Orange's start
     cloud = draws("file: Cloud File, table: Cloud Data Table", "file.Data > table.Data")
     with FakeClaude(cloud, is_silent) as api:
@@ -377,12 +436,12 @@ def still_open(window) -> None:
 
 
 def still_closed(window) -> None:
-    assert not dock_of(window).isVisible()
+    assert not dock_of(window).isVisible() and button_of(window)
     quit_orange(window)
 
 
 def with_broken_panel(window) -> None:
-    choose_in_view_menu(window)
+    QTest.mouseClick(button_of(window)[0], Qt.MouseButton.LeftButton)
     dock = dock_of(window)
     assert dock.isVisible() and dock.panel is None
     assert "no luck" in dock.findChild(QLabel).text()

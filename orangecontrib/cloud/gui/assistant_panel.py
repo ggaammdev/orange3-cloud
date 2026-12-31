@@ -7,6 +7,7 @@ It shows the messages and what comes back. Who answers is an
 user asks for them, it shows examples of messages that fit what is on the canvas. Without an
 API key it shows only the page to enter one
 (:class:`~orangecontrib.cloud.gui.assistant_setup.SetupPage`), which later has the settings.
+**?** opens the assistant's page among the help pages of the Cloud widgets.
 
 An error in the panel is shown in the panel
 (:func:`~orangecontrib.cloud.gui.assistant_parts.shows_errors`), so it never gets as far as
@@ -19,9 +20,10 @@ import functools
 import itertools
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
-from AnyQt.QtCore import QEvent, QSize, Qt
+from AnyQt.QtCore import QEvent, QSize, Qt, QUrl
 from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtGui import QKeySequence
 from AnyQt.QtWidgets import (
@@ -29,6 +31,7 @@ from AnyQt.QtWidgets import (
     QLabel,
     QPushButton,
     QStackedWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -49,9 +52,11 @@ from orangecontrib.cloud.gui.assistant_parts import (
 )
 from orangecontrib.cloud.gui.assistant_setup import WHAT_IS_SENT, SetupPage
 
-__all__ = ["AssistantPanel"]
+__all__ = ["HELP_PAGE", "AssistantPanel"]
 
 log = logging.getLogger(__name__)
+
+HELP_PAGE = Path(__file__).parents[1] / "widgets" / "help" / "assistant.html"
 
 INTRODUCTION = (
     "Describe what you want to do. Claude, an AI model by Anthropic, draws the workflow on the "
@@ -142,6 +147,11 @@ class AssistantPanel(QWidget):
         self.settings_button = QPushButton("Settings", autoDefault=False, flat=True)
         self.settings_button.setToolTip("Your API key and the Claude model")
         self.settings_button.clicked.connect(self.open_settings)
+        self.help_button = QToolButton(text="?", autoRaise=True)  # as in Orange's widgets
+        self.help_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.help_button.setAccessibleName("Help")
+        self.help_button.setToolTip("Help: what you can write, what it costs and what is sent")
+        self.help_button.clicked.connect(self.open_help)
         self.done_button = QPushButton("Done", autoDefault=False)
         self.done_button.setToolTip("Close the settings")
         self.done_button.clicked.connect(self.close_settings)
@@ -152,6 +162,7 @@ class AssistantPanel(QWidget):
         self.send_button.clicked.connect(self.send)
         bottom = QHBoxLayout()
         bottom.addWidget(self.settings_button)
+        bottom.addWidget(self.help_button)
         bottom.addStretch(1)
         bottom.addWidget(self.stop_button)
         bottom.addWidget(self.send_button)
@@ -234,6 +245,7 @@ class AssistantPanel(QWidget):
             self.choice.yes_button,
             self.box,
             self.settings_button,
+            self.help_button,
             self.stop_button,
             self.send_button,
             self.done_button,
@@ -271,6 +283,12 @@ class AssistantPanel(QWidget):
         self.account.forget_message()
         self._update()
         self.setFocus()
+
+    @Slot()
+    @shows_errors
+    def open_help(self) -> None:
+        """Show the help page where Orange's window shows those of widgets."""
+        self.window().show_help(QUrl.fromLocalFile(str(HELP_PAGE)))
 
     @Slot()
     @shows_errors
