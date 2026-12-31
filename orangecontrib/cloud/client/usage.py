@@ -374,7 +374,7 @@ class UsageStatistics:
         """What is sent, to show it to the user."""
         with self._lock:
             kept = _Kept.read(self._path())
-            day = self._day(kept)
+            day = self._day(kept, self._today())
             return Messages(
                 day=kept.day if day is None else day,
                 day_sent=day is None,
@@ -413,9 +413,8 @@ class UsageStatistics:
     def _summary(self) -> Message:
         return self._used.summary(Version(self._version).public, self._test)
 
-    def _day(self, kept: _Kept) -> Message | None:
-        """Today's ``day`` message, unless it was sent."""
-        today = self._today()
+    def _day(self, kept: _Kept, today: datetime.date) -> Message | None:
+        """The ``day`` message of ``today``, unless it was sent."""
         last = datetime.date.fromisoformat(kept.last_day) if kept.last_day else None
         if last == today:
             return None
@@ -447,17 +446,17 @@ class UsageStatistics:
                 if kept is None or not self._known_before or self._tried == today:
                     continue
                 self._tried = today
-                for message in filter(None, [self._day(kept), *kept.waiting]):
-                    if not self._send_unless_closed(message, choice):
+                for message in filter(None, [self._day(kept, today), *kept.waiting]):
+                    if not self._send_unless_closed(message, choice, today):
                         break  # the others would fail too
 
-    def _send_unless_closed(self, message: Message, choice: int) -> bool:
+    def _send_unless_closed(self, message: Message, choice: int, today: datetime.date) -> bool:
         with self._lock:
             if self._closed:
                 return False
             self._sending = message["kind"]
         try:
-            return self._send(message, choice)
+            return self._send(message, choice, today)
         finally:
             self._sending = None
 
@@ -475,11 +474,12 @@ class UsageStatistics:
                 return
             if self._sending_at_end is not None:  # wait for this one too
                 self._last_sends.append(self._worker)
-            day = None if self._sending_at_end == "day" else self._day(kept)
+            today = self._today()
+            day = None if self._sending_at_end == "day" else self._day(kept, today)
             for message in filter(None, [day, kept.waiting[-1]]):
                 # Side by side: the collector may need seconds for the first answer.
                 thread = threading.Thread(
-                    target=self._send_last, args=(message, choice), daemon=True
+                    target=self._send_last, args=(message, choice, today), daemon=True
                 )
                 thread.start()
                 self._last_sends.append(thread)
@@ -499,20 +499,21 @@ class UsageStatistics:
         with self._lock:  # what a thread is just writing ends first
             self._over = True
 
-    def _send_last(self, message: Message, choice: int) -> None:
+    def _send_last(self, message: Message, choice: int, today: datetime.date) -> None:
         with _undisturbed("sending a message"):
-            self._send(message, choice)
+            self._send(message, choice, today)
 
-    def _send(self, message: Message, choice: int) -> bool:
+    def _send(self, message: Message, choice: int, today: datetime.date) -> bool:
         """Send ``message``, the only place that does; whether to go on with others.
-        ``choice``: the user's when it was read, because a later one deletes it."""
+        ``choice``: the user's when it was read, because a later one deletes it. ``today``: the
+        day then, because the message can arrive after midnight."""
         if choice != self._choice or not self._allowed():
             return False
         taken_back: list[Callable[[_Kept], None]] = []
 
         def on_event(event: str, _: Any) -> None:
             if event.endswith("send_request_body.complete"):
-                taken_back.append(self._mark_sent(message, choice))
+                taken_back.append(self._mark_sent(message, choice, today))
 
         try:
             headers = {"User-Agent": "orange3-cloud"}  # without versions
@@ -531,14 +532,17 @@ class UsageStatistics:
                 self._update(take_back, choice)
         return False
 
-    def _mark_sent(self, message: Message, choice: int) -> Callable[[_Kept], None]:
-        """Note that the collector has got ``message``; returns what takes that back."""
+    def _mark_sent(
+        self, message: Message, choice: int, today: datetime.date
+    ) -> Callable[[_Kept], None]:
+        """Note that the collector has got ``message``, a ``day`` message as that of ``today``;
+        returns what takes that back."""
         if message["kind"] == "day":
             before: list[tuple[str | None, Message | None]] = []
 
             def sent(kept: _Kept) -> None:
                 before.append((kept.last_day, kept.day))
-                kept.last_day, kept.day = self._today().isoformat(), message
+                kept.last_day, kept.day = today.isoformat(), message
 
             def take_back(kept: _Kept) -> None:
                 if before:

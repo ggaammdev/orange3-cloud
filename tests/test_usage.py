@@ -211,6 +211,30 @@ def test_an_orange_left_open_over_night(collector):
     assert collector.kinds() == ["day", "day", "summary"]
 
 
+def test_a_day_that_arrives_after_midnight(collector):
+    """It counts for the day it was made for. So the new day is sent too, with its marks."""
+    sunday = MONDAY - timedelta(1)
+    today = [sunday]
+    send = UsageStatistics._send
+
+    def over_midnight(self, *args):
+        today[0] = MONDAY
+        return send(self, *args)
+
+    statistics = UsageStatistics(today=lambda: today[0])
+    with patch.object(UsageStatistics, "_send", over_midnight):
+        statistics.widget_opened()
+        collector.wait_for(1)
+        settle(lambda: statistics._sending is None)
+    assert kept()["last_day"] == sunday.isoformat()
+    statistics.count_result(OWCloudFile, 1)
+    day = collector.wait_for(2)[1]
+    assert day["kind"] == "day" and day["first_this_week"] and not day["new_installation"]
+    statistics.close()
+    statistics.wait()
+    assert collector.kinds() == ["day", "day", "summary"]
+
+
 # When nothing is sent
 
 
