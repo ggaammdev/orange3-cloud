@@ -10,7 +10,7 @@ You build workflows in Orange on your own computer as usual. Data that is too la
 - **Every result comes from all rows.** The Cloud widgets compute on the machine, on the whole table, never on a sample.
 - **Orange's own widgets still work.** Select Columns, Select Rows, Feature Constructor and other data widgets record their steps, and the machine replays them on all rows. Learners come from Orange's learner widgets, and results go to Orange's ROC Analysis, Confusion Matrix and others.
 - **Your account, your machine.** Your data never goes through anyone else's servers. The machine copies your exact versions of Python, Orange and your add-ons.
-- **An assistant draws workflows for you** (in versions after 1.2.1). You describe what you want to find out, and Claude, an AI model by Anthropic, draws the workflow, for data in the cloud or on your own computer. See [The assistant](#the-assistant).
+- **An assistant draws workflows for you.** You describe what you want to find out, and Claude, an AI model by Anthropic, draws the workflow, for data in the cloud or on your own computer. See [The assistant](#the-assistant).
 
 ## Requirements
 
@@ -94,7 +94,7 @@ Describe your data and what you want to find out, and Orange draws the workflow.
 
 ![Orange with the assistant's panel on the right and the workflow that it drew](docs/images/assistant.png)
 
-**It comes with the first version after 1.2.1.** With version 1.2.1 or older, Orange has no **Assistant** in its **View** menu.
+**It needs version 1.3.0 or newer.** With an older version, Orange has no **Assistant** in its **View** menu.
 
 - **It needs no cloud account.** It draws workflows for data on your own computer with Orange's own widgets, and uses the Cloud widgets when your data is in the cloud or you ask for the cloud.
 - **It needs an Anthropic API key.** Open the panel with the button at the top right of the canvas, or with **View → Assistant**, and it leads you to the key. A claude.ai plan, such as Pro or Max, isn't an API key, and the key comes under Anthropic's [commercial terms](https://www.anthropic.com/legal/commercial-terms), not those of claude.ai. The "?" in the panel opens the help, which explains each step.
@@ -227,7 +227,7 @@ You pay your cloud provider directly, at its prices. The add-on itself is free.
 
 ### What the assistant sends
 
-This is about [the assistant](#the-assistant), which comes with the first version after 1.2.1.
+This is about [the assistant](#the-assistant), which is in version 1.3.0 and newer.
 
 - **Nothing goes to Anthropic before you enter an API key.** When you do, the assistant checks the key there. After that, it sends something only when you send a message.
 - **With each message, Anthropic gets** what you wrote, the conversation so far, the assistant's instructions for Claude with the list of widgets in your toolbox (also those of other add-ons), and which widgets are on the canvas and how they are linked. A widget that isn't in the list is sent with its name in Orange. If Claude's workflow has a mistake, Orange sends it back once by itself.

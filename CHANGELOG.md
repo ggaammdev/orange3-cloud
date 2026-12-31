@@ -2,7 +2,7 @@
 
 The changes in each release of orange3-cloud.
 
-## Unreleased
+## 1.3.0
 
 **An assistant draws workflows for you.** Click the button at the top right of the canvas, or choose **View → Assistant**, describe your data and what you want to find out, and Claude, an AI model by Anthropic, draws the workflow on the canvas. See [The assistant](README.md#the-assistant).
 
@@ -12,6 +12,8 @@ The changes in each release of orange3-cloud.
 - **It doesn't see your data.** What you write goes to Anthropic, with the list of widgets and what is on the canvas: see [What the assistant sends](README.md#what-the-assistant-sends).
 - **The "?" in the panel opens its help:** examples, how to get a key and set a monthly limit, costs, and what to do about problems.
 - Installing the add-on now also installs Anthropic's Python library.
+
+The machine image has a newer Debian, with the fix for CVE-2026-146371 in `linux-libc-dev`, header files that come with its C compiler. The Cloud widgets are as in 1.2.1.
 
 ## 1.2.1
 
