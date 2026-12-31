@@ -17,20 +17,17 @@ from AnyQt.QtWidgets import (
 from orangecontrib.cloud.client.claude import MODELS
 from orangecontrib.cloud.client.claude_key import tidy_key
 from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
-from orangecontrib.cloud.gui.assistant_parts import (
-    SecretField,
-    TextPage,
-    error_color,
-    shows_errors,
-)
+from orangecontrib.cloud.gui.assistant_parts import SecretField, TextPage, shows_errors
+from orangecontrib.cloud.gui.assistant_style import error_color
 
-__all__ = ["WHAT_IS_SENT", "SetupPage"]
+__all__ = ["WHAT_IS_SENT", "WHAT_IS_SENT_TITLE", "SetupPage"]
 
 KEYS_URL = "https://platform.claude.com/keys/api-keys"
 LIMITS_URL = "https://platform.claude.com/spending/spend-limits"
 
 #: What leaves the computer, where it goes and who pays. The panel shows it here and before
 #: the first message. The help page and the README have the long version.
+WHAT_IS_SENT_TITLE = "What is sent"
 WHAT_IS_SENT = (
     "Each message goes to Anthropic, with the conversation so far, the list of widgets in your "
     "toolbox, and the widgets and links on the canvas. Not sent, unless you write them in a "
@@ -79,7 +76,7 @@ class SetupPage(TextPage):
         #: The last key was entered here, not in another window.
         self.has_new_key = False
         self._is_problem = False
-        self.title = self.add_text("")
+        self.title = self.add_heading("", 1.3)
         self.introduction = self.add_text(INTRODUCTION)
         self.add_text(MAKE_KEY)
         self.add_text(SET_LIMIT)
@@ -91,8 +88,10 @@ class SetupPage(TextPage):
         self.field.returnPressed.connect(self.save)
         self.rows.addWidget(self.field)
         self.save_button = QPushButton("Check and save", autoDefault=False)
+        self.save_button.setProperty("look", "main")
         self.save_button.clicked.connect(self.save)
         self.remove_button = QPushButton("Remove key", autoDefault=False)
+        self.remove_button.setProperty("look", "plain")
         self.remove_button.clicked.connect(self.remove)
         buttons = QHBoxLayout()
         buttons.addWidget(self.save_button)
@@ -104,7 +103,8 @@ class SetupPage(TextPage):
         self.rows.addWidget(self.message)
         self.where_kept = self.add_text(WHERE_KEPT)
 
-        self.add_text("<b>Model</b>")
+        self.rows.addSpacing(6)
+        self.add_heading("Model")
         self.models = QButtonGroup(self)
         for number, model in enumerate(MODELS):
             button = QRadioButton(model.name)
@@ -112,8 +112,9 @@ class SetupPage(TextPage):
             self.rows.addWidget(button)
         self.models.idClicked.connect(self._choose)
         self.add_text(_costs())
-        self.add_text("<b>What is sent</b>")
-        self.add_text(WHAT_IS_SENT)
+        self.rows.addSpacing(6)
+        self.add_heading(WHAT_IS_SENT_TITLE)
+        self.add_note(WHAT_IS_SENT)
         self.rows.addStretch(1)
 
         account.changed.connect(self.refresh)
@@ -145,7 +146,7 @@ class SetupPage(TextPage):
     def refresh(self) -> None:
         """Show the account as it is now."""
         account = self.account
-        self.title.setText(f"<b>{LATER_TITLE if account.has_key else FIRST_TITLE}</b>")
+        self.title.setText(LATER_TITLE if account.has_key else FIRST_TITLE)
         self.field.setPlaceholderText("Another key" if account.has_key else "sk-ant-…")
         self._show(account.message, account.is_problem)
         for text in (self.introduction, self.where_kept):

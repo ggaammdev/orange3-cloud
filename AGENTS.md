@@ -49,6 +49,7 @@ orangecontrib/cloud/
                     Orange quits with a cloud machine running), usage_notice.py (the notice about the usage
                     statistics), usage_box.py (their box in Cloud settings), the assistant's panel
                     (assistant_panel.py, with assistant_parts.py: the widgets it is made of,
+                    assistant_style.py: its colors and what it draws itself,
                     assistant_examples.py: its example messages, assistant.py: what it talks to,
                     assistant_account.py: the API key and the model, shared by all windows,
                     assistant_setup.py: the page for them, assistant_dock.py: its place in

@@ -9,6 +9,7 @@ import fake_claude
 import pytest
 from AnyQt.QtCore import Qt
 from AnyQt.QtTest import QTest
+from AnyQt.QtWidgets import QLabel
 from fake_claude import answers, fails, says
 from orangecanvas.document.schemeedit import SchemeEditWidget
 from orangecanvas.registry.qt import QtWidgetRegistry
@@ -99,7 +100,7 @@ def test_first_use(make_panel, claude_api, password_store):
     panel.done_button.click()
     assert shown_examples(panel) == EMPTY and panel.focusWidget() is panel.box
     page = panel.examples.widget()
-    assert WHAT_IS_SENT in [label.text() for label in page.children() if hasattr(label, "text")]
+    assert any(WHAT_IS_SENT in label.text() for label in page.findChildren(QLabel))
 
 
 def test_the_settings_are_shared_and_kept(make_panel, claude_api, password_store):

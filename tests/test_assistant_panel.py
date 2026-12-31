@@ -18,7 +18,7 @@ import pytest
 from AnyQt.QtCore import QObject, QPoint, Qt, QTimer, QUrl
 from AnyQt.QtCore import pyqtSignal as Signal
 from AnyQt.QtCore import pyqtSlot as Slot
-from AnyQt.QtGui import QDesktopServices, QKeySequence
+from AnyQt.QtGui import QColor, QDesktopServices, QKeySequence, QPalette
 from AnyQt.QtTest import QTest
 from AnyQt.QtWidgets import QApplication, QLabel
 from pydantic import SecretStr
@@ -71,6 +71,9 @@ class FakeCanvas(QObject):
     def contents(self):
         return self.now
 
+    def picture(self, widget):
+        return None
+
 
 @pytest.fixture
 def panel():
@@ -121,13 +124,16 @@ def test_examples_fit_the_canvas(panel):
         links = (CanvasLink(0, "Learner", 1, "Learner"),) * n_learners
         return CanvasContents(("Model", TEST_AND_SCORE, *more), links)
 
+    def fitting(canvas):
+        return [example.text for example in fitting_examples(canvas)]
+
     from_file = (CanvasLink(0, "Data", 1, "Data"),)
-    assert fitting_examples(CanvasContents((FILE,))) == [WHAT]
-    assert fitting_examples(CanvasContents((FILE, "Table"), from_file)) == [WHAT, IN_THE_CLOUD]
-    assert fitting_examples(CanvasContents((CLOUD_FILE, "Table"), from_file)) == [WHAT]
-    assert fitting_examples(comparison(1)) == [WHAT]
-    assert fitting_examples(comparison(2)) == [WHAT, BOOSTING]
-    assert fitting_examples(comparison(2, GRADIENT_BOOSTING)) == [WHAT]
+    assert fitting(CanvasContents((FILE,))) == [WHAT]
+    assert fitting(CanvasContents((FILE, "Table"), from_file)) == [WHAT, IN_THE_CLOUD]
+    assert fitting(CanvasContents((CLOUD_FILE, "Table"), from_file)) == [WHAT]
+    assert fitting(comparison(1)) == [WHAT]
+    assert fitting(comparison(2)) == [WHAT, BOOSTING]
+    assert fitting(comparison(2, GRADIENT_BOOSTING)) == [WHAT]
 
     panel.canvas.now = CanvasContents((FILE,))
     panel.canvas.changed.emit()
@@ -214,6 +220,21 @@ def test_errors_show_in_the_panel(panel, monkeypatch):
     panel.send_button.click()
     assert "no luck" in panel.conversation.entries[-1].text
     assert panel.box.toPlainText() == "Hello" and not panel.is_waiting
+
+
+def test_a_new_theme(panel):
+    """The panel takes its colors, and the conversation stays."""
+    write_and_send(panel, "Hello").fail("Try again.")
+    text, light = panel.conversation.toPlainText(), panel.styleSheet()
+    palette = QPalette(QColor("#31363b"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#232629"))
+    before = QApplication.palette()
+    try:
+        QApplication.setPalette(palette)
+        QTest.qWait(50)
+        assert panel.styleSheet() != light and panel.conversation.toPlainText() == text
+    finally:
+        QApplication.setPalette(before)
 
 
 def test_the_help_page():
@@ -373,6 +394,8 @@ def open_it(window) -> None:
 
     registry = window.current_document().registry()
     assert all(registry.has_widget(n) for n in (GRADIENT_BOOSTING, *COMPARISONS, *LOCAL_FILES))
+    pictures = [dock.panel.canvas.picture(example.widget) for example in EXAMPLES]
+    assert all(p.color.isValid() and not p.icon.isNull() for p in pictures)
     node, table = add(window, FILE), add(window, "Orange.widgets.data.owtable.OWTable")
     window.current_document().scheme().new_link(node, "Data", table, "Data")
     QTest.qWait(50)

@@ -28,7 +28,6 @@ from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtGui import QKeySequence
 from AnyQt.QtWidgets import (
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QStackedWidget,
     QToolButton,
@@ -39,18 +38,25 @@ from AnyQt.QtWidgets import (
 from orangecontrib.cloud.gui.assistant import Assistant, Choice, Reply, ReplyKind, Turn
 from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
-from orangecontrib.cloud.gui.assistant_examples import HINT, fitting_examples
+from orangecontrib.cloud.gui.assistant_examples import HINT, Example, fitting_examples
 from orangecontrib.cloud.gui.assistant_parts import (
     ChoiceBar,
+    Composer,
     ConversationView,
     EntryKind,
     ExampleButton,
     MessageBox,
+    StatusLine,
     TextPage,
     error_text,
     shows_errors,
 )
-from orangecontrib.cloud.gui.assistant_setup import WHAT_IS_SENT, SetupPage
+from orangecontrib.cloud.gui.assistant_setup import (
+    WHAT_IS_SENT,
+    WHAT_IS_SENT_TITLE,
+    SetupPage,
+)
+from orangecontrib.cloud.gui.assistant_style import WidgetPicture, style_sheet
 
 __all__ = ["HELP_PAGE", "AssistantPanel"]
 
@@ -58,9 +64,10 @@ log = logging.getLogger(__name__)
 
 HELP_PAGE = Path(__file__).parents[1] / "widgets" / "help" / "assistant.html"
 
+TITLE = "Describe what you want to do"
 INTRODUCTION = (
-    "Describe what you want to do. Claude, an AI model by Anthropic, draws the workflow on the "
-    "canvas, changes the one that is there, or answers your question."
+    "Claude, an AI model by Anthropic, draws the workflow on the canvas, changes the one that is "
+    "there, or answers your question."
 )
 PLACEHOLDER = "What do you want to do?"
 PLACEHOLDER_ANSWER = "Your answer"
@@ -77,22 +84,34 @@ _ENTRY_KINDS = {
 class ExamplesPage(TextPage):
     """What the assistant is for, what is sent, and examples to start from."""
 
-    def __init__(self, use: Callable[[str], None], parent: QWidget | None = None):
+    def __init__(
+        self,
+        use: Callable[[str], None],
+        picture: Callable[[str], WidgetPicture | None],
+        parent: QWidget | None = None,
+    ):
         super().__init__(parent)
         self._use = use
+        self._picture = picture
         self.buttons: list[ExampleButton] = []
-        for text in (INTRODUCTION, WHAT_IS_SENT, HINT, "Or start from an example:"):
-            self.add_text(text)
+        self.add_heading(TITLE, 1.4)
+        self.add_text(f"{INTRODUCTION} {HINT}")
+        self.add_note(f"<b>{WHAT_IS_SENT_TITLE}</b><br>{WHAT_IS_SENT}")
+        self.rows.addSpacing(4)
+        self.add_heading("Or start from an example")
         self.rows.addStretch(1)
 
-    def show_examples(self, texts: list[str]) -> None:
+    def show_examples(self, examples: list[Example]) -> None:
         """Show these examples, if they aren't those that show already."""
-        if texts == [button.text() for button in self.buttons]:
+        if [example.text for example in examples] == [button.text() for button in self.buttons]:
             return
         for button in self.buttons:
             self.rows.removeWidget(button)
             button.deleteLater()
-        self.buttons = [ExampleButton(text) for text in texts]
+        self.buttons = [
+            ExampleButton(e.title, e.text, functools.partial(self._picture, e.widget))
+            for e in examples
+        ]
         for button in self.buttons:
             button.clicked.connect(functools.partial(self._use, button.text()))
             self.rows.insertWidget(self.rows.count() - 1, button)
@@ -129,7 +148,7 @@ class AssistantPanel(QWidget):
         top.addWidget(self.examples_button)
         top.addStretch(1)
 
-        self.examples = ExamplesPage(self.use_example)
+        self.examples = ExamplesPage(self.use_example, canvas.picture)
         self.conversation = ConversationView()
         self.setup = SetupPage(account)
         self.pages = QStackedWidget()
@@ -137,7 +156,7 @@ class AssistantPanel(QWidget):
         self.pages.addWidget(self.conversation)
         self.pages.addWidget(self.setup)
 
-        self.status = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.status = StatusLine()
         self.choice = ChoiceBar()
         self.choice.decided.connect(self._on_decided)
         self.box = MessageBox()
@@ -160,21 +179,32 @@ class AssistantPanel(QWidget):
         self.send_button = QPushButton("Send", autoDefault=False)
         self.send_button.setToolTip("Enter sends, Shift+Enter starts a new line")
         self.send_button.clicked.connect(self.send)
+        self.composer = Composer(self.box, self.stop_button, self.send_button)
         bottom = QHBoxLayout()
         bottom.addWidget(self.settings_button)
         bottom.addWidget(self.help_button)
         bottom.addStretch(1)
-        bottom.addWidget(self.stop_button)
-        bottom.addWidget(self.send_button)
         bottom.addWidget(self.done_button)
+        for button, look in (
+            (self.new_button, "plain"),
+            (self.examples_button, "plain"),
+            (self.settings_button, "quiet"),
+            (self.help_button, "round"),
+            (self.stop_button, "plain"),
+            (self.send_button, "main"),
+            (self.done_button, "main"),
+        ):
+            button.setProperty("look", look)
+        self._take_colors()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(8)
         layout.addWidget(self.top_bar)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.status)
         layout.addWidget(self.choice)
-        layout.addWidget(self.box)
+        layout.addWidget(self.composer)
         layout.addLayout(bottom)
         canvas.changed.connect(self._update)
         account.changed.connect(self._update)
@@ -184,6 +214,17 @@ class AssistantPanel(QWidget):
     def sizeHint(self) -> QSize:
         """The width that it gets when it opens for the first time."""
         return QSize(320, 560)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            self._take_colors()
+
+    def _take_colors(self) -> None:
+        """Take the colors of the theme."""
+        style = style_sheet(self.palette())
+        if style != self.styleSheet():
+            self.setStyleSheet(style)
 
     def event(self, event: QEvent) -> bool:
         """While the user is in the panel, these keys are for its text. Orange's canvas has
@@ -221,7 +262,7 @@ class AssistantPanel(QWidget):
             self._order_tabs()
         page = self.examples if show_examples else self.conversation
         self.pages.setCurrentWidget(self.setup if settings else page)
-        for widget in (self.box, self.settings_button, self.send_button):
+        for widget in (self.composer, self.settings_button):
             widget.setVisible(not settings)
         self.done_button.setVisible(settings and self.account.has_key)
         self.setFocusProxy(self.setup.field if settings else self.box)

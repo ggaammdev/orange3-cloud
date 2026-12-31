@@ -18,6 +18,8 @@ from AnyQt.QtWidgets import (
     QWidget,
 )
 
+from orangecontrib.cloud.gui.assistant_style import WorkflowSign, resized, with_alpha
+
 __all__ = ["CornerButton", "PanelButton", "TitleBar"]
 
 #: Between the button and the edges of what it is in.
@@ -63,8 +65,7 @@ class PanelButton(QAbstractButton):
     def _paint_background(self, painter: QPainter, color: QColor) -> None:
         """Under the mouse, a light shade that suits light and dark themes; with the focus, a
         frame."""
-        shade = QColor(color)
-        shade.setAlphaF(0.16 if self.isDown() else 0.08 if self.underMouse() else 0)
+        shade = with_alpha(color, 0.16 if self.isDown() else 0.08 if self.underMouse() else 0)
         focus = self.palette().color(QPalette.ColorRole.Highlight)
         painter.setPen(QPen(focus, 2) if self.hasFocus() else Qt.PenStyle.NoPen)
         painter.setBrush(shade)
@@ -112,6 +113,10 @@ class TitleBar(QWidget):
         super().__init__(parent)
         self.button = PanelButton(action, "Hide the assistant")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, MARGIN, MARGIN, 0)
-        layout.addWidget(QLabel(title, textFormat=Qt.TextFormat.PlainText), 1)
+        layout.setContentsMargins(10, MARGIN, MARGIN, 0)
+        layout.setSpacing(8)
+        label = QLabel(title, textFormat=Qt.TextFormat.PlainText)
+        label.setFont(resized(label.font(), 1.15, bold=True))
+        layout.addWidget(WorkflowSign())
+        layout.addWidget(label, 1)
         layout.addWidget(self.button)

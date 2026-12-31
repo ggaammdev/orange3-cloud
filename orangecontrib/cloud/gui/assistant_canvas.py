@@ -19,6 +19,7 @@ from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtWidgets import QApplication
 from orangecanvas.scheme import Scheme, SchemeLink, SchemeNode
 
+from orangecontrib.cloud.gui.assistant_style import WidgetPicture
 from orangecontrib.cloud.gui.assistant_widgets import Link
 
 if TYPE_CHECKING:
@@ -121,6 +122,15 @@ class Canvas(QObject):
     @Slot()
     def _tell(self) -> None:
         self._timer.start()
+
+    def picture(self, widget: str) -> WidgetPicture | None:
+        """How ``widget``, a qualified name, looks on the canvas; ``None`` if the toolbox hasn't
+        got it, or while Orange is still loading it."""
+        registry = self.document.registry()
+        if registry is None or not registry.has_widget(widget):
+            return None
+        item = registry.item_for_widget(widget)
+        return WidgetPicture(item.icon(), item.data(registry.BACKGROUND_ROLE).color())
 
     def contents(self) -> CanvasContents:
         """What is on the canvas now."""

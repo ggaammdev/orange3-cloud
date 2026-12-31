@@ -10,20 +10,21 @@ from collections.abc import Callable
 from enum import Enum
 from typing import Any, NamedTuple
 
-from AnyQt.QtCore import QEvent, QRect, QRectF, QSize, Qt
+from AnyQt.QtCore import QEvent, QObject, QRect, QRectF, QSize, Qt, QTimer
 from AnyQt.QtCore import pyqtSignal as Signal
 from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtGui import (
     QColor,
     QFont,
     QFontMetrics,
+    QHideEvent,
     QKeyEvent,
     QKeySequence,
     QPainter,
     QPaintEvent,
     QPalette,
-    QPen,
     QResizeEvent,
+    QShowEvent,
     QTextBlockFormat,
     QTextCharFormat,
     QTextCursor,
@@ -42,16 +43,29 @@ from AnyQt.QtWidgets import (
     QWidget,
 )
 
+from orangecontrib.cloud.gui.assistant_style import (
+    ACCENT,
+    WidgetPicture,
+    accent_text,
+    error_color,
+    paint_card,
+    paint_widget,
+    paint_workflow,
+    resized,
+    with_alpha,
+)
+
 __all__ = [
     "ChoiceBar",
+    "Composer",
     "ConversationView",
     "Entry",
     "EntryKind",
     "ExampleButton",
     "MessageBox",
     "SecretField",
+    "StatusLine",
     "TextPage",
-    "error_color",
     "error_text",
     "shows_errors",
 ]
@@ -78,23 +92,10 @@ def shows_errors(method: Callable[..., None]) -> Callable[..., None]:
     return call
 
 
-def _with_alpha(color: QColor, alpha: float) -> QColor:
-    """``color``, partly transparent, so that it suits light and dark themes."""
-    color = QColor(color)
-    color.setAlphaF(alpha)
-    return color
-
-
-def error_color(palette: QPalette) -> QColor:
-    """A red for text that is easy to read on the background of ``palette``."""
-    is_dark = palette.color(QPalette.ColorRole.Base).lightness() < 128
-    return QColor("#ff8a80" if is_dark else "#c62828")
-
-
 def _color_placeholder(widget: QWidget) -> None:
     """Orange's dark themes don't say how a placeholder looks: it would be black."""
     palette, role = widget.palette(), QPalette.ColorRole.PlaceholderText
-    color = _with_alpha(palette.color(QPalette.ColorRole.Text), 0.55)
+    color = with_alpha(palette.color(QPalette.ColorRole.Text), 0.55)
     if palette.color(role) != color:
         palette.setColor(role, color)
         widget.setPalette(palette)
@@ -118,10 +119,14 @@ class Entry(NamedTuple):
 
 
 class ConversationView(QTextEdit):
-    """The conversation so far, to read and copy."""
+    """The conversation so far, to read and copy. Each entry is on a card of its own, the
+    user's farther to the right; the panel's remarks have none."""
+
+    #: Between a card's edge and its text, between two cards, and left of the user's cards.
+    PADDING, GAP, INDENT = 10, 10, 32
 
     def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
+        super().__init__(parent, frameShape=QFrame.Shape.NoFrame)
         self.setReadOnly(True)
         self.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
@@ -129,8 +134,11 @@ class ConversationView(QTextEdit):
         )
         self.setAccessibleName("Conversation")
         self.setTabChangesFocus(True)
-        self.document().setDocumentMargin(8)
+        self.viewport().setAutoFillBackground(False)  # the panel's own background shows
+        self.document().setDocumentMargin(self.PADDING)
         self.entries: list[Entry] = []
+        #: The first and the last paragraph of each entry.
+        self._paragraphs: list[tuple[int, int]] = []
 
     def add(self, kind: EntryKind, text: str) -> None:
         """Add an entry at the end, and show it."""
@@ -142,6 +150,7 @@ class ConversationView(QTextEdit):
     def forget(self) -> None:
         """Remove all entries."""
         self.entries.clear()
+        self._paragraphs.clear()
         self.clear()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
@@ -158,25 +167,70 @@ class ConversationView(QTextEdit):
         if event.type() == QEvent.Type.PaletteChange and self.entries:
             position = self.verticalScrollBar().value()
             self.clear()
+            self._paragraphs.clear()
             for entry in self.entries:
                 self._write(entry)
             self.verticalScrollBar().setValue(position)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for number, entry in enumerate(self.entries):
+            card = self._card(number)
+            if card.intersects(QRectF(event.rect())) and entry.kind is not EntryKind.NOTE:
+                paint_card(painter, card, *self._card_colors(entry.kind))
+        painter.end()
+        super().paintEvent(event)
+
+    def _card(self, number: int) -> QRectF:
+        """Where the card of an entry is in the viewport."""
+        layout, document = self.document().documentLayout(), self.document()
+        first, last = (
+            layout.blockBoundingRect(document.findBlockByNumber(n))
+            for n in self._paragraphs[number]
+        )
+        left = self.INDENT if self.entries[number].kind is EntryKind.USER else 0
+        top = first.top() - self.PADDING - self.verticalScrollBar().value()
+        height = last.bottom() - first.top() + 2 * self.PADDING
+        return QRectF(left, top, self.viewport().width() - left, height)
+
+    def _card_colors(self, kind: EntryKind) -> tuple[QColor, QColor]:
+        """The background and the border of a card."""
+        palette = self.palette()
+        if kind is EntryKind.USER:
+            return with_alpha(ACCENT, 0.24), with_alpha(ACCENT, 0.45)
+        if kind is EntryKind.ERROR:
+            color = error_color(palette)
+            return with_alpha(color, 0.08), with_alpha(color, 0.4)
+        line = with_alpha(palette.color(QPalette.ColorRole.Text), 0.14)
+        return palette.color(QPalette.ColorRole.Base), line
 
     def _write(self, entry: Entry) -> None:
         """Append ``entry`` to the document. ``insertText`` takes the text as it is."""
         cursor = QTextCursor(self.document())
         cursor.movePosition(QTextCursor.MoveOperation.End)
-        first = QTextBlockFormat()
-        first.setTopMargin(0 if self.document().isEmpty() else 12)
+        block = QTextBlockFormat()
+        block.setLeftMargin(self.INDENT if entry.kind is EntryKind.USER else 0)
+        first = QTextBlockFormat(block)
         heading, body = self._formats(entry.kind)
         if self.document().isEmpty():
             cursor.setBlockFormat(first)
         else:
+            is_note = entry.kind is EntryKind.NOTE
+            first.setTopMargin(self.GAP + (1 if is_note else 2) * self.PADDING)
             cursor.insertBlock(first)
+        start = cursor.blockNumber()
         if entry.kind.value:
             cursor.insertText(entry.kind.value, heading)
-            cursor.insertBlock(QTextBlockFormat())
-        cursor.insertText(entry.text, body)
+            block.setTopMargin(3)
+            cursor.insertBlock(block)
+            block.setTopMargin(0)
+        before, *lines = entry.text.split("\n")
+        cursor.insertText(before, body)
+        for line in lines:
+            cursor.insertBlock(block)
+            cursor.insertText(line, body)
+        self._paragraphs.append((start, cursor.blockNumber()))
 
     def _formats(self, kind: EntryKind) -> tuple[QTextCharFormat, QTextCharFormat]:
         """How the heading and the text of an entry look."""
@@ -186,25 +240,66 @@ class ConversationView(QTextEdit):
         body.setForeground(color)
         if kind is EntryKind.ERROR:
             heading.setForeground(error_color(self.palette()))
+        elif kind is EntryKind.CLAUDE:
+            heading.setForeground(accent_text(self.palette()))
         else:
             heading.setForeground(color)
         if kind is EntryKind.NOTE:
-            body.setForeground(_with_alpha(color, 0.65))
+            body.setForeground(with_alpha(color, 0.65))
         return heading, body
+
+
+class StatusLine(QLabel):
+    """What happens while the user waits, with the assistant's sign, whose widgets light up."""
+
+    SIGN = QSize(20, 16)
+    #: Milliseconds between two pictures, and of one round.
+    STEP, ROUND = 60, 1500
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent, wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        self.setContentsMargins(self.SIGN.width() + 8, 2, 0, 2)
+        self._time = 0
+        self._timer = QTimer(self, interval=self.STEP)
+        self._timer.timeout.connect(self._go_on)
+
+    @Slot()
+    def _go_on(self) -> None:
+        self._time = (self._time + self.STEP) % self.ROUND
+        self.update()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._timer.start()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        self._timer.stop()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        place = QRectF(0, 0, self.SIGN.width(), self.SIGN.height())
+        place.moveTop((self.height() - place.height()) / 2)
+        line = with_alpha(self.palette().color(QPalette.ColorRole.Text), 0.45)
+        paint_workflow(painter, place, line, self._time / self.ROUND)
+        painter.end()
 
 
 class MessageBox(QPlainTextEdit):
     """Where the user writes. Enter sends, and Shift+Enter starts a new line. It grows with
     its text, up to :data:`MAX_LINES`."""
 
-    MIN_LINES, MAX_LINES = 3, 10
+    MIN_LINES, MAX_LINES = 2, 10
 
     #: The user pressed Enter.
     submitted = Signal()
 
     def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
+        super().__init__(parent, frameShape=QFrame.Shape.NoFrame)
         self.setAccessibleName("Message to the assistant")
+        self.viewport().setAutoFillBackground(False)  # it is on a card
         self.setTabChangesFocus(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._example = ""
@@ -285,15 +380,59 @@ class MessageBox(QPlainTextEdit):
         self.setFixedHeight(round(lines * self.fontMetrics().lineSpacing() + around))
 
 
-class ExampleButton(QPushButton):
-    """A button as wide as the panel, with a text of several lines. (Qt's own buttons don't
-    wrap their text.)"""
+class Composer(QWidget):
+    """The card with the box for the message and, below it, its buttons."""
 
-    PADDING = 8
+    def __init__(self, box: MessageBox, *buttons: QPushButton, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._box = box
+        box.installEventFilter(self)
+        row = QHBoxLayout()
+        row.setContentsMargins(6, 0, 6, 6)
+        row.addStretch(1)
+        for button in buttons:
+            row.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 0)
+        layout.setSpacing(2)
+        layout.addWidget(box)
+        layout.addLayout(row)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """The border shows whether the box has the focus."""
+        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+            self.update()
+        return False
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        palette, active = self.palette(), self._box.hasFocus()
+        line = with_alpha(palette.color(QPalette.ColorRole.Text), 0.22)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        base = palette.color(QPalette.ColorRole.Base)
+        paint_card(painter, QRectF(self.rect()), base, ACCENT if active else line, 1.5)
+        painter.end()
+
+
+class ExampleButton(QPushButton):
+    """A card with an example: what it is about, the message, which is the button's text, and a
+    widget that goes with it. It is as wide as the panel, and its texts wrap, which those of
+    Qt's own buttons don't."""
+
+    PADDING, PICTURE = 10, 34
     _WRAP = Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
 
-    def __init__(self, text: str, parent: QWidget | None = None):
+    def __init__(
+        self,
+        title: str,
+        text: str,
+        picture: Callable[[], WidgetPicture | None],
+        parent: QWidget | None = None,
+    ):
         super().__init__(text, parent, autoDefault=False)
+        self.title = title
+        self._picture = picture
+        self.setAccessibleDescription(title)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # with the Tab key, also on macOS
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
@@ -305,35 +444,49 @@ class ExampleButton(QPushButton):
     def hasHeightForWidth(self) -> bool:
         return True
 
-    def heightForWidth(self, width: int) -> int:
-        """The height of the text, wrapped to ``width``."""
-        room = QRect(0, 0, max(1, width - 2 * self.PADDING), 10_000)
+    def _texts(self, width: int) -> tuple[tuple[str, QFont, QRect], tuple[str, QFont, QRect]]:
+        """The title and the message, their fonts, and where they are in a card of ``width``."""
+        left = 2 * self.PADDING + self.PICTURE
+        room = QRect(left, self.PADDING, max(1, width - left - self.PADDING), 10_000)
+        bold = resized(self.font(), 1, bold=True)
+        title = QFontMetrics(bold).boundingRect(room, int(self._WRAP), self.title)
+        room.setTop(title.bottom() + 3)
         text = QFontMetrics(self.font()).boundingRect(room, int(self._WRAP), self.text())
-        return text.height() + 2 * self.PADDING
+        for place in (title, text):  # the width that the texts were wrapped to
+            place.setWidth(room.width())
+        return (self.title, bold, title), (self.text(), self.font(), text)
+
+    def heightForWidth(self, width: int) -> int:
+        """The height of the texts, wrapped to ``width``, or of the picture."""
+        _, (_, _, text) = self._texts(width)
+        return max(text.bottom() + 1, self.PADDING + self.PICTURE) + self.PADDING
 
     def sizeHint(self) -> QSize:
         """A width at which the text is easy to read."""
         return QSize(280, self.heightForWidth(280))
 
     def minimumSizeHint(self) -> QSize:
-        """Narrow: the text wraps."""
-        return QSize(120, self.fontMetrics().height() + 2 * self.PADDING)
+        """Narrow: the texts wrap."""
+        return QSize(160, self.PICTURE + 2 * self.PADDING)
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        palette, text = self.palette(), self.palette().color(QPalette.ColorRole.Text)
+        palette, color = self.palette(), self.palette().color(QPalette.ColorRole.Text)
         active = self.underMouse() or self.hasFocus()
-        border = palette.color(QPalette.ColorRole.Highlight) if active else _with_alpha(text, 0.25)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(border, 2 if self.hasFocus() else 1))
-        painter.setBrush(palette.color(QPalette.ColorRole.Base))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 6, 6)
+        base = palette.color(QPalette.ColorRole.Base)
+        line, width = (ACCENT, 1.5) if active else (with_alpha(color, 0.14), 1.0)
+        paint_card(painter, QRectF(self.rect()), base, line, width)
         if self.isDown():
-            painter.setBrush(_with_alpha(text, 0.08))
-            painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 6, 6)
-        painter.setPen(text)
-        inside = self.rect().adjusted(self.PADDING, self.PADDING, -self.PADDING, -self.PADDING)
-        painter.drawText(inside, int(self._WRAP), self.text())
+            paint_card(painter, QRectF(self.rect()), with_alpha(ACCENT, 0.15), ACCENT, 1.5)
+        picture = self._picture()
+        if picture is not None:
+            place = QRectF(self.PADDING, self.PADDING, self.PICTURE, self.PICTURE)
+            paint_widget(painter, place, picture)
+        for (text, font, place), alpha in zip(self._texts(self.width()), (1, 0.75), strict=True):
+            painter.setFont(font)
+            painter.setPen(with_alpha(color, alpha))
+            painter.drawText(place, int(self._WRAP), text)
         painter.end()
 
 
@@ -344,13 +497,14 @@ class ChoiceBar(QFrame):
     decided = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent, frameShape=QFrame.Shape.StyledPanel)
+        super().__init__(parent)
         self.label = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self.no_button, self.yes_button = QPushButton(), QPushButton()
         buttons = QHBoxLayout()
         for button in (self.no_button, self.yes_button):
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # with the Tab key, also on macOS
             button.setAutoDefault(True)  # the Enter key presses it too
+            button.setProperty("look", "plain")
             buttons.addWidget(button)
         buttons.addStretch(1)
         self.no_button.clicked.connect(self._say_no)
@@ -399,7 +553,7 @@ class TextPage(QScrollArea):
         content = QWidget()
         self.rows = QVBoxLayout(content)
         self.rows.setContentsMargins(0, 0, 4, 0)  # the scroll bar is on the right
-        self.rows.setSpacing(8)
+        self.rows.setSpacing(10)
         self.setWidget(content)
         for surface in (self.viewport(), content):  # the panel's own background shows
             surface.setAutoFillBackground(False)
@@ -410,4 +564,17 @@ class TextPage(QScrollArea):
         if "<a " in text:
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         self.rows.addWidget(label)
+        return label
+
+    def add_heading(self, text: str, factor: float = 1.0) -> QLabel:
+        """Add a heading, ``factor`` times as large as the texts."""
+        label = self.add_text(text)
+        label.setFont(resized(label.font(), factor, bold=True))
+        return label
+
+    def add_note(self, text: str) -> QLabel:
+        """Add a paragraph in a box of its own, smaller than the others."""
+        label = self.add_text(text)
+        label.setFont(resized(label.font(), 0.92))
+        label.setProperty("look", "note")
         return label

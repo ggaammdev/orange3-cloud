@@ -56,6 +56,9 @@ def _has_steps_on_this_computer(canvas: CanvasContents) -> bool:
 class Example(NamedTuple):
     """A message that a user could write, and whether it fits what is on the canvas."""
 
+    title: str
+    #: The widget whose picture goes with it, by its qualified name.
+    widget: str
     text: str
     fits: Callable[[CanvasContents], bool]
 
@@ -63,15 +66,21 @@ class Example(NamedTuple):
 #: In the order in which the panel shows them.
 EXAMPLES = (
     Example(
+        "Find groups of customers",
+        "Orange.widgets.unsupervised.owkmeans.OWKMeans",
         "My shop has thousands of customers. I'd like to divide them into a few groups that "
         "behave alike, and then understand what makes each group special.",
         _is_empty,
     ),
     Example(
+        "Predict a number",
+        "Orange.widgets.model.owlinearregression.OWLinearRegression",
         "Can I predict house prices from this spreadsheet? And how far off would it be?",
         _is_empty,
     ),
     Example(
+        "Combine files and compare models",
+        "Orange.widgets.evaluate.owtestandscore.OWTestAndScore",
         "I run a gym. One file lists the members with their age, plan, and whether they "
         "canceled. Another has every visit of the last year, one row per visit, with the "
         "member's number. I want to know how often each member comes, and whether that and the "
@@ -79,24 +88,35 @@ EXAMPLES = (
         _is_empty,
     ),
     Example(
+        "Work with big data in the cloud",
+        "orangecontrib.cloud.widgets.owcloudfile.OWCloudFile",
         "Our web shop's order lines are in an S3 bucket, 200 million rows. In the cloud, work "
         "out how many orders each customer placed and how much they spent. Then divide the "
         "customers into segments, show me how the segments differ, and save the customers with "
         "their segment back to the bucket.",
         _is_empty,
     ),
-    Example("What does this workflow do?", _has_widgets),
     Example(
+        "Understand this workflow",
+        "Orange.widgets.data.owdatainfo.OWDataInfo",
+        "What does this workflow do?",
+        _has_widgets,
+    ),
+    Example(
+        "Add a model",
+        GRADIENT_BOOSTING,
         "Add gradient boosting to the comparison, and show me which rows the models get wrong.",
         _compares_without_gradient_boosting,
     ),
     Example(
+        "Move it to the cloud",
+        "orangecontrib.cloud.widgets.owclouddatatable.OWCloudDataTable",
         "Run the same steps on the full table on the cloud machine.",
         _has_steps_on_this_computer,
     ),
 )
 
 
-def fitting_examples(canvas: CanvasContents) -> list[str]:
-    """The texts of the examples that fit what is on ``canvas``."""
-    return [example.text for example in EXAMPLES if example.fits(canvas)]
+def fitting_examples(canvas: CanvasContents) -> list[Example]:
+    """The examples that fit what is on ``canvas``."""
+    return [example for example in EXAMPLES if example.fits(canvas)]

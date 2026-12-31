@@ -542,6 +542,8 @@ The assistant's panel is a dock on the right side of each of Orange's windows, c
 
 **The button that shows and hides it** (`gui/assistant_button.py`): Orange's window has no bar at the top right. So there are two buttons that look the same, each a click on the View menu's entry: `CornerButton` lies in the corner of the canvas while the panel is closed, and `TitleBar`, the dock's title bar, has the other one in about the same place while the panel is open. Hiding the panel stops nothing: the conversation stays, and an answer on its way still arrives.
 
+**How it looks** (`gui/assistant_style.py`): the panel has a style sheet of its own, made from the palette of Orange's theme, so it suits light and dark ones; the only fixed color is Orange's orange. Buttons say with the property `look` which kind they are: `main` (the one to press next), `plain`, `quiet` or `round`. The cards, the sign next to the name and the widgets on the examples are drawn in code, the widgets as on Orange's canvas, with the icons and colors of the toolbox (`Canvas.picture()`).
+
 **Errors never reach Orange.** If the panel can't be made, its dock says why. If the dock can't be added, Orange's log says why, and Orange and the Cloud widgets work without it. The panel's methods that Qt calls have the decorator `shows_errors`, which shows an error in the conversation and logs it.
 
 **What the panel talks to** (`gui/assistant.py`): each window's panel has one `Assistant`, made by `make_assistant(canvas)` in `gui/assistant_dock.py`. The panel gives it each message as a `Turn` and shows what the assistant reports on it:
