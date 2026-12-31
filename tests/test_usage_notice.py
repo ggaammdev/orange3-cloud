@@ -174,6 +174,9 @@ class TestNotice(NoticeTest):
             "development": lambda: patch.multiple(
                 usage, URL_VARIABLE="NOT_SET", is_release=lambda version: False
             ),
+            "released": lambda: patch.multiple(
+                usage, URL_VARIABLE="NOT_SET", is_release=lambda version: True
+            ),
             "no canvas": lambda: patch.object(canvas, "notification_server_instance", None),
         }
         for name, case in cases.items():
@@ -206,6 +209,13 @@ class TestCloudSettings(NoticeTest):
             (lines[start - 1], json.loads("\n".join(lines[start:end])))
             for start, end in zip(starts, [*(s - 1 for s in starts[1:]), None], strict=True)
         ]
+
+    def test_no_box_while_releases_send_nothing(self):
+        assert self.box.isVisibleTo(self.dialog)
+        with patch.multiple(usage, URL_VARIABLE="NOT_SET", is_release=lambda version: True):
+            self.restart()
+        self.open_settings()
+        assert not self.box.isVisibleTo(self.dialog)
 
     def test_the_checkbox_starts_on_and_works_at_once(self):
         UsageSettings(notice_shown=True).save()

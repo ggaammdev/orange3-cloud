@@ -171,6 +171,7 @@ class CloudSettingsDialog(QDialog):
         boxes.addWidget(self._machine_box())
         boxes.addWidget(self._versions_box())
         self.usage_box = UsageBox(self.session)
+        self.usage_box.setVisible(self.session.usage.has_collector)
         boxes.addWidget(self.usage_box)
         boxes.addStretch(1)
         self.scroll = FitScroll(widgetResizable=True, frameShape=FitScroll.Shape.NoFrame)

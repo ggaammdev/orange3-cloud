@@ -12,6 +12,9 @@ collector (``collector/`` in the repository):
 * ``summary``, when Orange quits: the Cloud widgets that showed a result, clouds and machine
   sizes, the largest table as a range, and the error codes.
 
+**They are switched off for now** (:data:`RELEASES_SEND`): no version sends anything, shows the
+notice or has their box in Cloud settings, unless :data:`URL_VARIABLE` names a collector.
+
 **Nothing is sent** (:meth:`UsageStatistics._allowed`, the one guard) if the user turned the
 statistics off, with ``DO_NOT_TRACK=1`` or ``CI`` set, or before the user was shown the
 notice about them (:mod:`~orangecontrib.cloud.gui.usage_notice`). Until then nothing is
@@ -88,6 +91,9 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
+#: Whether released versions send anything. Before this changes, the public documentation has to
+#: say what is sent: the notice links to a privacy page.
+RELEASES_SEND = False
 #: The collector of the add-on's developer.
 COLLECTOR_URL = "https://usage-collector-j73ugnfrka-uc.a.run.app"
 #: The environment variable with another collector's address, for development and tests.
@@ -238,7 +244,8 @@ class UsageStatistics:
         url = os.environ.get(URL_VARIABLE)
         self._test = bool(url)
         #: The collector's address; ``None``: this version sends nothing.
-        self._url = url or (COLLECTOR_URL if is_release(self._version) else None)
+        sends = RELEASES_SEND and is_release(self._version)
+        self._url = url or (COLLECTOR_URL if sends else None)
         settings = UsageSettings() if self._url is None else UsageSettings.load()
         #: Whether the user knew of the statistics before this session.
         self._known_before = settings.notice_shown
@@ -346,10 +353,15 @@ class UsageStatistics:
                     self._path().unlink(missing_ok=True)
         self._note()
 
+    @property
+    def has_collector(self) -> bool:
+        """Whether this version could send anything, if the user lets it."""
+        return self._url is not None
+
     def never_sends(self) -> str | None:
         """Why nothing is sent, whatever the user chooses (``None``: that decides)."""
         if self._url is None:
-            return "this is a development version of the add-on"
+            return "this version of the add-on sends no statistics"
         for variable in ("DO_NOT_TRACK", "CI"):
             if _set(variable):
                 return f"{variable} is set"

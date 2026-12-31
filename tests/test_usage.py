@@ -238,15 +238,18 @@ def test_a_day_that_arrives_after_midnight(collector):
 # When nothing is sent
 
 
-@pytest.mark.parametrize("why", ["off", "no notice", "DO_NOT_TRACK", "CI", "development"])
+@pytest.mark.parametrize(
+    "why", ["off", "no notice", "DO_NOT_TRACK", "CI", "development", "released"]
+)
 def test_nothing_is_sent_or_kept(collector, monkeypatch, why):
     if why == "off":
         UsageSettings(statistics=False, notice_shown=True).save()
     elif why == "no notice":
         UsageSettings().save()
-    elif why == "development":
+    elif why in ("development", "released"):
+        version = "1.3.0" if why == "released" else "1.3.0.dev0"
         monkeypatch.delenv(usage.URL_VARIABLE)
-        monkeypatch.setattr(usage.metadata, "version", lambda name: "1.3.0.dev0")
+        monkeypatch.setattr(usage.metadata, "version", lambda name: version)
         monkeypatch.setattr(usage, "COLLECTOR_URL", collector.url)
     else:
         monkeypatch.setenv(why, "1")
@@ -255,7 +258,9 @@ def test_nothing_is_sent_or_kept(collector, monkeypatch, why):
     assert collector.messages == [] and kept() is None
 
 
-def test_released_versions_send_to_the_developers_collector(collector, monkeypatch):
+def test_released_versions_would_send_to_the_developers_collector(collector, monkeypatch):
+    """Once they are switched on."""
+    monkeypatch.setattr(usage, "RELEASES_SEND", True)
     monkeypatch.delenv(usage.URL_VARIABLE)
     versions = {"orange3-cloud": "1.3.0", "orange3": "3.42.0.dev0+abc123"}
     monkeypatch.setattr(usage.metadata, "version", versions.get)
