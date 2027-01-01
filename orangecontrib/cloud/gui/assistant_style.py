@@ -33,6 +33,7 @@ __all__ = [
     "error_color",
     "is_dark",
     "paint_card",
+    "paint_turning_arrow",
     "paint_widget",
     "paint_workflow",
     "resized",
@@ -138,6 +139,29 @@ def paint_card(
     painter.setPen(QPen(border, width))
     painter.setBrush(fill)
     painter.drawRoundedRect(rect.adjusted(half, half, -half, -half), 9, 9)
+
+
+def paint_turning_arrow(painter: QPainter, rect: QRectF, color: QColor, forward: bool) -> None:
+    """Draw the sign for Undo, an arrow that turns back to the left, or for Redo, its mirror
+    image."""
+    head, top = rect.height() * 0.3, rect.top() + rect.height() * 0.3
+    bend = rect.bottom() - top
+    path = QPainterPath(QPointF(rect.left(), top))
+    path.lineTo(rect.right() - bend / 2, top)
+    path.arcTo(QRectF(rect.right() - bend, top, bend, bend), 90, -180)
+    path.lineTo(rect.left() + rect.width() * 0.3, rect.bottom())
+    path.moveTo(rect.left() + head, top - head)
+    path.lineTo(rect.left(), top)
+    path.lineTo(rect.left() + head, top + head)
+    painter.save()
+    if forward:
+        painter.translate(2 * rect.center().x(), 0)
+        painter.scale(-1, 1)
+    cap, join = Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
+    painter.setPen(QPen(color, 1.5, Qt.PenStyle.SolidLine, cap, join))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(path)
+    painter.restore()
 
 
 class WidgetPicture(NamedTuple):

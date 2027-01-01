@@ -20,7 +20,7 @@ from AnyQt.QtCore import pyqtSignal as Signal
 from AnyQt.QtCore import pyqtSlot as Slot
 from AnyQt.QtGui import QColor, QDesktopServices, QKeySequence, QPalette
 from AnyQt.QtTest import QTest
-from AnyQt.QtWidgets import QApplication, QLabel
+from AnyQt.QtWidgets import QAction, QApplication, QLabel
 from pydantic import SecretStr
 
 from orangecontrib.cloud.client.claude import MODELS
@@ -67,6 +67,11 @@ class FakeCanvas(QObject):
 
     changed = Signal()
     now = CanvasContents()
+
+    def __init__(self):
+        super().__init__()
+        self.undo_action = QAction("Undo", self, enabled=False)
+        self.redo_action = QAction("Redo", self, enabled=False)
 
     def contents(self):
         return self.now
@@ -447,6 +452,13 @@ def still_open(window) -> None:
         QTest.keySequence(panel.box, QKeySequence(QKeySequence.StandardKey.Undo))
         assert scheme.nodes == []
         QTest.keySequence(panel.box, QKeySequence(QKeySequence.StandardKey.Redo))
+        assert len(scheme.nodes) == 2 and len(scheme.links) == 1
+        assert (
+            panel.undo_button.isVisible() and "Assistant's workflow" in panel.undo_button.toolTip()
+        )
+        QTest.mouseClick(panel.undo_button, Qt.MouseButton.LeftButton)
+        assert scheme.nodes == [] and not panel.undo_button.isEnabled()
+        QTest.mouseClick(panel.redo_button, Qt.MouseButton.LeftButton)
         assert len(scheme.nodes) == 2 and len(scheme.links) == 1
 
         panel.box.setPlainText("Hello")

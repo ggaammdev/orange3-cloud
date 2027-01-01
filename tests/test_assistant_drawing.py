@@ -13,6 +13,7 @@ import fake_claude
 import pytest
 from AnyQt.QtCore import QSettings
 from AnyQt.QtTest import QTest
+from AnyQt.QtWidgets import QAction
 from fake_claude import answers, draws
 from Orange.canvas.config import Config
 from orangecanvas.document.schemeedit import SchemeEditWidget
@@ -181,6 +182,44 @@ def test_draw_change_and_undo(panel, claude_api):
     assert names(panel) == ["File"]
     assert ask(panel, claude_api, "What is 1 + 2?", answers("3")) == ["3"]
     assert names(panel) == ["File"]
+
+
+def test_the_undo_and_redo_buttons(panel, claude_api):
+    document, button, redo = panel.canvas.document, panel.undo_button, panel.redo_button
+    assert button.isVisible() and not button.isEnabled() and not redo.isEnabled()
+    assert not panel.new_button.isVisible()
+
+    ask(panel, claude_api, "Cluster my customers.", draws(*FIRST))
+    first = drawn(panel)
+    document.createNewNode(document.registry().widget(TABLE), position=(0, 400))
+    by_hand = drawn(panel)
+    ask(
+        panel, claude_api, "Start again.", draws("file: File", removed=["km", "plot", "data_table"])
+    )
+    assert names(panel) == ["File"] and "Assistant's workflow" in button.toolTip()
+    last = drawn(panel)
+    assert not redo.isEnabled()
+    for before in (by_hand, first):  # its own change, and then the user's
+        button.click()
+        assert drawn(panel) == before and button.isEnabled()
+    button.click()
+    assert names(panel) == [] and not button.isEnabled()
+    assert "Assistant's workflow" in redo.toolTip()
+    for after in (first, by_hand, last):
+        redo.click()
+        assert drawn(panel) == after
+    assert not redo.isEnabled()
+
+    panel.new_button.click()  # forgets the messages, not what is on the canvas
+    button.click()
+    assert button.isVisible() and drawn(panel) == by_hand
+    redo.click()
+
+    # While the user places a text on the canvas, Orange turns its own Undo and Redo off.
+    button.click()
+    assert button.isEnabled() and redo.isEnabled()
+    document.findChild(QAction, "new-text-action").trigger()
+    assert not button.isEnabled() and not redo.isEnabled()
 
 
 def test_what_claude_leaves_out_by_accident_stays(panel, claude_api):

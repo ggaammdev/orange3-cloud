@@ -30,6 +30,7 @@ from AnyQt.QtGui import (
     QTextCursor,
 )
 from AnyQt.QtWidgets import (
+    QAction,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -49,6 +50,7 @@ from orangecontrib.cloud.gui.assistant_style import (
     accent_text,
     error_color,
     paint_card,
+    paint_turning_arrow,
     paint_widget,
     paint_workflow,
     resized,
@@ -56,6 +58,7 @@ from orangecontrib.cloud.gui.assistant_style import (
 )
 
 __all__ = [
+    "ArrowButton",
     "ChoiceBar",
     "Composer",
     "ConversationView",
@@ -528,6 +531,46 @@ class ChoiceBar(QFrame):
     @Slot()
     def _say_yes(self) -> None:
         self.decided.emit(True)
+
+
+class ArrowButton(QPushButton):
+    """A click on ``action``, Orange's own Undo or, with ``forward``, its Redo. They take back
+    and repeat the last change on the canvas, whether the assistant or the user made it. The
+    tooltip says which change that is."""
+
+    WIDTH, ARROW = 30, QSize(14, 10)
+
+    def __init__(self, action: QAction, forward: bool = False, parent: QWidget | None = None):
+        super().__init__(parent, autoDefault=False)
+        self._action = action
+        self._forward = forward
+        self.clicked.connect(self._action.trigger)
+        self._action.changed.connect(self._follow)
+        self._follow()
+
+    @Slot()
+    def _follow(self) -> None:
+        self.setEnabled(self._action.isEnabled())
+        self.setToolTip(self._action.text())
+        self.setAccessibleName(self._action.text())
+
+    def sizeHint(self) -> QSize:
+        """As high as the buttons with a text."""
+        return QSize(self.WIDTH, super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        color = self.palette().color(QPalette.ColorRole.Text)
+        place = QRectF(0, 0, self.ARROW.width(), self.ARROW.height())
+        place.moveCenter(QRectF(self.rect()).center())
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = with_alpha(color, 0.9 if self.isEnabled() else 0.3)
+        paint_turning_arrow(painter, place, color, self._forward)
+        painter.end()
 
 
 class SecretField(QLineEdit):

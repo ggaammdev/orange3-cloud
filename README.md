@@ -100,7 +100,7 @@ Describe your data and what you want to find out, and Orange draws the workflow.
 - **It needs an Anthropic API key.** Open the panel with the button at the top right of the canvas, or with **View → Assistant**, and it leads you to the key. A claude.ai plan, such as Pro or Max, isn't an API key, and the key comes under Anthropic's [commercial terms](https://www.anthropic.com/legal/commercial-terms), not those of claude.ai. The "?" in the panel opens the help, which explains each step.
 - **Anthropic bills you for each message.** In our tests with Claude Sonnet 5.6, the first message of a conversation cost 3 to 8 cents, and each further one usually less than 1 cent. You can also choose Claude Opus 5.6, which costs up to twice as much. Set a monthly limit in the [Claude Console](https://platform.claude.com/spending/spend-limits).
 - **It doesn't see your data** and doesn't change settings inside widgets. Its answer says what you still have to choose, such as the file and the target column.
-- **Check what it draws:** Claude makes mistakes. One Undo takes a drawing back.
+- **Check what it draws:** Claude makes mistakes. One click on Undo in the panel takes a drawing back, and Redo brings it back again.
 
 What you write goes to Anthropic: see [What the assistant sends](#what-the-assistant-sends).
 

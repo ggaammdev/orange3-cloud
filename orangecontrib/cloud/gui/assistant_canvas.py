@@ -16,7 +16,7 @@ from weakref import WeakKeyDictionary
 from AnyQt.QtCore import QObject, Qt, QTimer
 from AnyQt.QtCore import pyqtSignal as Signal
 from AnyQt.QtCore import pyqtSlot as Slot
-from AnyQt.QtWidgets import QApplication
+from AnyQt.QtWidgets import QAction, QApplication
 from orangecanvas.scheme import Scheme, SchemeLink, SchemeNode
 
 from orangecontrib.cloud.gui.assistant_style import WidgetPicture
@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from orangecanvas.document.schemeedit import SchemeEditWidget
 
 __all__ = ["Canvas", "CanvasContents", "CanvasLink", "Snapshot", "WidgetIds"]
+
+#: Orange's names for the entries of its Edit menu.
+UNDO_ACTION, REDO_ACTION = "undo-action", "redo-action"
 
 
 class CanvasLink(NamedTuple):
@@ -96,6 +99,10 @@ class Canvas(QObject):
     def __init__(self, document: SchemeEditWidget, parent: QObject | None = None):
         super().__init__(parent)
         self.document = document
+        #: Edit > Undo and Edit > Redo. Orange turns them off while there is nothing to undo or to
+        #: redo, and while the user is in the middle of something that they would disturb.
+        self.undo_action: QAction = document.findChild(QAction, UNDO_ACTION)
+        self.redo_action: QAction = document.findChild(QAction, REDO_ACTION)
         self._scheme: QObject | None = None
         self._timer = QTimer(self, interval=0, singleShot=True)
         self._timer.timeout.connect(self.changed)

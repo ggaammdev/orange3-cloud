@@ -40,6 +40,7 @@ from orangecontrib.cloud.gui.assistant_account import ClaudeAccount
 from orangecontrib.cloud.gui.assistant_canvas import Canvas
 from orangecontrib.cloud.gui.assistant_examples import HINT, Example, fitting_examples
 from orangecontrib.cloud.gui.assistant_parts import (
+    ArrowButton,
     ChoiceBar,
     Composer,
     ConversationView,
@@ -141,12 +142,19 @@ class AssistantPanel(QWidget):
         self.examples_button = QPushButton("Examples", checkable=True, autoDefault=False)
         self.examples_button.setToolTip("Show examples of what you can write")
         self.examples_button.clicked.connect(self._update)
+        self.undo_button = ArrowButton(canvas.undo_action)
+        self.redo_button = ArrowButton(canvas.redo_action, forward=True)
         self.top_bar = QWidget()
         top = QHBoxLayout(self.top_bar)
         top.setContentsMargins(0, 0, 0, 0)
         top.addWidget(self.new_button)
         top.addWidget(self.examples_button)
         top.addStretch(1)
+        arrows = QHBoxLayout()
+        arrows.setSpacing(3)
+        arrows.addWidget(self.undo_button)
+        arrows.addWidget(self.redo_button)
+        top.addLayout(arrows)
 
         self.examples = ExamplesPage(self.use_example, canvas.picture)
         self.conversation = ConversationView()
@@ -188,6 +196,8 @@ class AssistantPanel(QWidget):
         for button, look in (
             (self.new_button, "plain"),
             (self.examples_button, "plain"),
+            (self.undo_button, "plain"),
+            (self.redo_button, "plain"),
             (self.settings_button, "quiet"),
             (self.help_button, "round"),
             (self.stop_button, "plain"),
@@ -253,7 +263,9 @@ class AssistantPanel(QWidget):
         if not self.account.has_key:
             self._settings_open = True  # until the user closes them
         settings, started = self._settings_open, bool(self.conversation.entries)
-        self.top_bar.setVisible(started and not settings)
+        self.top_bar.setVisible(not settings)  # also without messages: for Undo and Redo
+        for button in (self.new_button, self.examples_button):
+            button.setVisible(started)
         if not started:
             self.examples_button.setChecked(False)
         show_examples = not started or self.examples_button.isChecked()
@@ -280,6 +292,8 @@ class AssistantPanel(QWidget):
         order = (
             self.new_button,
             self.examples_button,
+            self.undo_button,
+            self.redo_button,
             *self.examples.buttons,
             self.conversation,
             self.choice.no_button,
